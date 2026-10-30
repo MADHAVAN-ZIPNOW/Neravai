@@ -1,0 +1,56 @@
+# API contract (dashboard <-> backend)
+
+Base URL: `http://localhost:8000`. Auth: HTTP Basic (`DASHBOARD_USER` / `DASHBOARD_PASSWORD`) on every `/api/*` route except `/api/health`.
+Pagination: `?limit=50&offset=0`, list responses are `{ "items": [...], "total": N }`. Timestamps are ISO 8601 UTC strings.
+
+## Pipeline stage names (ordered) — `GET /api/pipeline/stages` returns this array
+`DETECTED, VALIDATING, NORMALIZING, DUPLICATE_CHECK, VERSION_CHECK, JOB_CREATED, EXTRACTING, OCR_RUNNING, OCR_QUALITY, CLEANING, LAYOUT_PROCESSING, STRUCTURING, PARAGRAPH_GROUPING, CHUNKING, CHUNK_QUALITY, EMBEDDING, INDEXING, VERSION_CLEANUP, ACCEPTANCE_TESTING, COMPLETED`
+
+Job `status` values: DETECTED, VALIDATING, QUEUED, EXTRACTING, OCR_RUNNING, OCR_REVIEW, CLEANING, LAYOUT_PROCESSING, STRUCTURING, CHUNKING, EMBEDDING, INDEXING, ACCEPTANCE_TESTING, COMPLETED, COMPLETED_WITH_WARNINGS, FAILED, DEAD_LETTER, SUPERSEDED, ARCHIVED.
+Version `version_status`: ACTIVE, PROCESSING, SUPERSEDED, ARCHIVED, FAILED.
+
+## Endpoints
+- `GET /api/health` (no auth) -> `{status, postgres, redis, rabbitmq}` each `"ok"|"down"`
+- `GET /api/documents?status=&q=` -> items: `{id, version_id, file_name, matter_name, file_type, version_number, version_status, job_id, job_status, current_stage, page_count, chunk_count, embedding_count, created_at, completed_at}`
+- `GET /api/documents/{id}` -> document + `versions: [...]` + `latest_job`
+- `GET /api/documents/{id}/pages` -> `[{page_number, extraction_method("native_text"|"ocr"), ocr_confidence|null, ocr_status|null, layout_type, text_preview}]`
+- `GET /api/documents/{id}/chunks` -> items: `{chunk_index, start_page, end_page, section_title, token_count, content}`
+- `GET /api/documents/{id}/jobs` -> items (see jobs)
+- `GET /api/jobs?status=` -> items: `{id, document_version_id, file_name, status, current_stage, retry_count, error_message, created_at, updated_at, completed_at}`
+- `GET /api/jobs/{id}` -> job + `events: [{stage, status, message, duration_ms, created_at}]` + `errors: [{stage, page_number, error_type, message, retry_count, created_at}]`
+- `POST /api/jobs/{id}/retry` | `POST /api/documents/{id}/reprocess` | `DELETE /api/documents/{id}` -> `{ok: true}`
+- `POST /api/upload` (multipart `files`) -> `{accepted: [file names]}`
+- `GET /api/metrics/overview` -> `{documents_total, completed, processing, failed, needs_review, pages_total, chunks_total, vectors_total, queue_depth, dead_letter}`
+- `GET /api/metrics/queue` -> `{queues: [{name, messages_ready, messages_unacked}], dead_letter, workers: [{name, status, last_seen}]}`
+- `GET /api/metrics/ocr` -> `{pages_ocr, avg_confidence, low_confidence: [page], failed: [page], needs_review: [page]}` where page = `{document_id, file_name, page_number, ocr_confidence, ocr_status}`
+- `GET /api/metrics/database` -> `{chunks, vectors, index: {name, valid, size_bytes}, embedding_model, embedding_model_version, db_size_bytes}`
+- `GET /api/events` (Server-Sent Events, auth via Basic) -> `data: {"type":"job_event","job_id":1,"file_name":"x.pdf","stage":"CHUNKING","status":"CHUNKING","message":"...","created_at":"..."}`
+
+The dashboard is read-only except retry / reprocess / delete / upload / review actions.
+
+## Additions (approved v1 changes)
+- **Roles:** write actions (retry, reprocess, delete, upload, review actions) need role `admin`; others get `403 {"detail": "..."}`. `GET /api/me` -> `{username, role}`. The dashboard must hide/disable write buttons when `role != "admin"` and must not show them before login.
+- **Jobs** (list + detail) gain: `rollback_status` (`"NOT_NEEDED"|"ROLLED_BACK"|"ROLLBACK_FAILED"`) and `warnings: string[]`.
+- **`GET /api/documents/{id}`** `versions[]`: `{id, version_number, version_status, is_active, file_name, page_count, chunk_count, created_at, indexed_at, archived_at, alternate_of_version_id|null}`. Show old vs new version status and rollback status clearly (a Versions panel on Document detail and a rollback badge on job rows / pipeline view).
+- **Pages** (`/api/documents/{id}/pages`) gain `review_reason|null`, `table_status` (`"OK"|"TABLE_NEEDS_REVIEW"|null`), `ocr_dpi|null`. `ocr_status` values: `ACCEPTED, REVIEW, NEEDS_REVIEW, OCR_FAILED, APPROVED, REJECTED`.
+- **Review actions** (admin): `POST /api/documents/{id}/pages/{page_number}/approve` | `.../reject` | `.../reocr` with JSON body `{"dpi": 400}` (allowed 400 or 600) -> `{ok: true, job_id}`. The OCR Quality page is the review queue: needs-review list shows page, confidence, `review_reason`, table status, and the three buttons (confirm dialog). Approve & Index includes the page in chunks; Reject excludes it; Re-OCR re-runs OCR at higher DPI. Each starts a new job (the UI should follow it live).
+- `GET /api/metrics/ocr` page items gain `review_reason`, `table_status`; `needs_review` includes both NEEDS_REVIEW pages and TABLE_NEEDS_REVIEW pages.
+- **`GET /api/documents/{id}/validation`** (read-only, any role) — all validation results for the document's latest version, produced by the ingestion workers. The Document Detail page must show every block below in a "Validation results" panel with a clear pass / needs-review / fail badge each, and a one-line explanation:
+  ```
+  { version_id, job_id, job_status,
+    file_validation:      { status: "valid"|"quarantine"|"failed", file_type, detail|null },
+    duplicate_check:      { status: "passed"|"duplicate-of"|"pending", duplicate_of: {document_id, file_name}|null, detail|null },
+    page_mapping:         { expected, processed, missing: number[], status: "ok"|"mismatch" },
+    ocr:                  { native_pages, ocr_pages, method: "native_text"|"ocr", avg_confidence|null,
+                            status_counts: {ACCEPTED?,REVIEW?,NEEDS_REVIEW?,OCR_FAILED?,APPROVED?,REJECTED?,PENDING?}, status: "ok"|"needs_review" },
+    tamil_sanity:         { status: "passed"|"needs_review", pages: [{page_number, reason}] },
+    section_detection:    { headings, annexures, sections: [{kind, title, blocks}] },
+    table_validation:     { tables, status: "none"|"ok"|"needs_review", needs_review_pages: number[] },
+    chunk_validation:     { chunks, min_tokens, max_tokens, avg_tokens, token_limit, over_limit, short, duplicates, embedded, status: "ok"|"problem" },
+    embedding_validation: { expected, stored, status: "ok"|"mismatch" },
+    pgvector_insert:      { inserted, index_valid, status: "success"|"failed"|"no_chunks"|"pending" },
+    acceptance:           { status: "passed"|"warnings"|"failed"|"pending", tests: [{name, passed, details}] },
+    rollback:             { status: "NOT_NEEDED"|"ROLLED_BACK"|"ROLLBACK_FAILED", active_version_id|null, active_version_number|null, summary } }
+  ```
+  Display only; there are no actions on this panel. Section order on screen: file, duplicate, page mapping, OCR, Tamil sanity, sections, tables, chunks, embeddings, pgvector, acceptance, rollback/version status.
+- Job `status` can end as: `COMPLETED` (zero warnings), `COMPLETED_WITH_WARNINGS` (only warning-level issues), `FAILED` (mandatory check failed, rolled back), `DEAD_LETTER`.
