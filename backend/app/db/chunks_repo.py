@@ -1,0 +1,107 @@
+from typing import Optional
+
+from psycopg.types.json import Jsonb
+
+from app.core.config import settings
+
+
+def vector_literal(values) -> str:
+    return "[" + ",".join(f"{float(v):.7g}" for v in values) + "]"
+
+
+def live_tag() -> str:
+    return settings.embedding_model_version
+
+
+def staging_tag(job_id: int) -> str:
+    return f"{settings.embedding_model_version}~staging{job_id}"
+
+
+def replace_chunks(conn, document_id: int, version_id: int, chunks: list, tag: str) -> None:
+    conn.execute(
+        "DELETE FROM document_chunks WHERE document_version_id = %s AND embedding_model_version = %s",
+        (version_id, tag),
+    )
+    for chunk in chunks:
+        conn.execute(
+            "INSERT INTO document_chunks (document_id, document_version_id, chunk_index, start_page, "
+            "end_page, section_title, paragraph_numbers, content, token_count, content_hash, "
+            "embedding_model, embedding_model_version) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (document_id, version_id, chunk["chunk_index"], chunk["start_page"], chunk["end_page"],
+             chunk.get("section_title"), chunk.get("paragraph_numbers") or [], chunk["content"],
+             chunk["token_count"], chunk["content_hash"], settings.embedding_model, tag),
+        )
+
+
+def load_chunks(conn, version_id: int, tag: str) -> list:
+    return conn.execute(
+        "SELECT id, chunk_index, start_page, end_page, section_title, paragraph_numbers, content, "
+        "token_count, content_hash FROM document_chunks "
+        "WHERE document_version_id = %s AND embedding_model_version = %s ORDER BY chunk_index",
+        (version_id, tag),
+    ).fetchall()
+
+
+def fetch_unembedded(conn, version_id: int, tag: str, limit: int) -> list:
+    return conn.execute(
+        "SELECT id, content, content_hash, section_title FROM document_chunks "
+        "WHERE document_version_id = %s AND embedding_model_version = %s AND embedding IS NULL "
+        "ORDER BY chunk_index LIMIT %s",
+        (version_id, tag, limit),
+    ).fetchall()
+
+
+def set_embeddings(conn, items: list) -> None:
+    for chunk_id, vector in items:
+        conn.execute("UPDATE document_chunks SET embedding = %s::vector WHERE id = %s",
+                     (vector_literal(vector), chunk_id))
+
+
+def chunk_counts(conn, version_id: int, tag: str) -> dict:
+    return conn.execute(
+        "SELECT count(*) AS chunks, count(embedding) AS embedded FROM document_chunks "
+        "WHERE document_version_id = %s AND embedding_model_version = %s",
+        (version_id, tag),
+    ).fetchone()
+
+
+def delete_tagged_chunks(conn, version_id: int, tag: str) -> int:
+    return conn.execute(
+        "DELETE FROM document_chunks WHERE document_version_id = %s AND embedding_model_version = %s",
+        (version_id, tag),
+    ).rowcount
+
+
+def promote_staging(conn, version_id: int, staged: str) -> None:
+    """Swap freshly validated staged chunks in place of the live ones."""
+    delete_tagged_chunks(conn, version_id, live_tag())
+    conn.execute(
+        "UPDATE document_chunks SET embedding_model_version = %s "
+        "WHERE document_version_id = %s AND embedding_model_version = %s",
+        (live_tag(), version_id, staged),
+    )
+
+
+def activate_version(conn, document_id: int, version_id: int) -> list:
+    """Make version_id the only active version and drop old vectors. Returns archived version ids."""
+    old_ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM document_versions WHERE document_id = %s AND id <> %s "
+        "AND version_status IN ('ACTIVE', 'SUPERSEDED')", (document_id, version_id)).fetchall()]
+    for old_id in old_ids:
+        conn.execute("DELETE FROM document_chunks WHERE document_version_id = %s", (old_id,))
+        conn.execute(
+            "UPDATE document_versions SET version_status = 'ARCHIVED', archived_at = now(), "
+            "superseded_by_document_version = %s WHERE id = %s", (version_id, old_id))
+    conn.execute("UPDATE document_versions SET version_status = 'ACTIVE', indexed_at = now() WHERE id = %s",
+                 (version_id,))
+    conn.execute("UPDATE documents SET active_version_id = %s WHERE id = %s", (version_id, document_id))
+    return old_ids
+
+
+def save_test_results(conn, job_id: int, version_id: int, results: list) -> None:
+    conn.execute("DELETE FROM ingestion_test_results WHERE job_id = %s", (job_id,))
+    for name, passed, details in results:
+        conn.execute(
+            "INSERT INTO ingestion_test_results (job_id, document_version_id, test_name, passed, details) "
+            "VALUES (%s, %s, %s, %s, %s)", (job_id, version_id, name, passed, Jsonb(details or {})))

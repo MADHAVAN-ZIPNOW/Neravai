@@ -1,0 +1,127 @@
+from typing import List, Optional
+
+from app.db.connection import db
+from app.db.documents_repo import load_pages, replace_blocks, update_page
+from app.pipeline.clean_stage import EXCLUDED_STATUSES
+from app.pipeline.context import JobContext
+
+FULL_WIDTH_RATIO = 0.6
+MARKER_MAX_AREA_RATIO = 0.3
+MIN_COLUMN_BLOCKS = 2
+
+
+def inside(bbox: List[float], outer: List[float]) -> bool:
+    cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    return outer[0] <= cx <= outer[2] and outer[1] <= cy <= outer[3]
+
+
+def order_blocks(blocks: List[dict], width: float) -> tuple:
+    """Reading order: top to bottom, but left column before right column inside two-column bands."""
+    ordered, band, used_columns = [], [], False
+
+    def flush() -> None:
+        nonlocal used_columns
+        left = [b for b in band if (b["bbox"][0] + b["bbox"][2]) / 2 < width / 2]
+        right = [b for b in band if b not in left]
+        if len(left) >= MIN_COLUMN_BLOCKS and len(right) >= MIN_COLUMN_BLOCKS:
+            used_columns = True
+            ordered.extend(sorted(left, key=lambda b: b["bbox"][1]) + sorted(right, key=lambda b: b["bbox"][1]))
+        else:
+            ordered.extend(sorted(band, key=lambda b: (b["bbox"][1], b["bbox"][0])))
+        band.clear()
+
+    for block in sorted(blocks, key=lambda b: b["bbox"][1]):
+        if block["bbox"][2] - block["bbox"][0] >= FULL_WIDTH_RATIO * width:
+            flush()
+            ordered.append(block)
+        else:
+            band.append(block)
+    flush()
+    return ordered, used_columns
+
+
+def find_pdf_tables(pdf_page) -> List[dict]:
+    tables = []
+    try:
+        found = pdf_page.find_tables()
+    except Exception:
+        return tables
+    for table in found.tables:
+        rows = [[(c or "").strip().replace("\n", " ") for c in row] for row in table.extract()]
+        rows = [r for r in rows if any(r)]
+        if len(rows) < 2 or max(len(r) for r in rows) < 2:
+            continue
+        counts = [len(r) for r in rows]
+        modal = max(set(counts), key=counts.count)
+        empty = sum(1 for r in rows for c in r if not c) / max(sum(counts), 1)
+        tables.append({"kind": "table", "bbox": list(table.bbox), "uncertain": counts.count(modal) / len(rows) < 0.8 or empty > 0.5,
+                       "text": "\n".join(" | ".join(r) for r in rows)})
+    return tables
+
+
+def page_layout_blocks(page: dict, pdf_page: Optional[object]) -> tuple:
+    raw = page["raw_blocks"] or {}
+    blocks = list(raw.get("blocks", []))
+    width = raw.get("width") or 0
+    has_boxes = bool(width) and all("bbox" in b for b in blocks)
+    layout = "scanned" if page["extraction_method"] == "ocr" else "single_column"
+    if pdf_page is not None and page["extraction_method"] == "native_text":
+        tables = find_pdf_tables(pdf_page)
+        blocks = [b for b in blocks if b["kind"] != "text" or not any(inside(b["bbox"], t["bbox"]) for t in tables)] + tables
+    if has_boxes and page["extraction_method"] == "native_text":
+        blocks, columns = order_blocks(blocks, width)
+        layout = "multi_column" if columns else layout
+    if any(b["kind"] == "table" for b in blocks):
+        layout = "table" if layout == "single_column" else layout
+    return blocks, layout, width
+
+
+def to_block_records(page: dict, blocks: List[dict], width: float) -> tuple:
+    excluded = page["ocr_status"] in EXCLUDED_STATUSES
+    approved = page["ocr_status"] == "APPROVED"
+    height_limit = (raw := page["raw_blocks"] or {}).get("height") or 0
+    records, uncertain = [], False
+    for block in blocks:
+        if block["kind"] == "image":
+            small = width and height_limit and (block["bbox"][2] - block["bbox"][0]) * (block["bbox"][3] - block["bbox"][1]) < MARKER_MAX_AREA_RATIO * width * height_limit
+            if small:
+                records.append({"page_number": page["page_number"], "block_type": "marker", "text": "[image/stamp/signature]"})
+            continue
+        if block["kind"] == "table":
+            flagged = block.get("uncertain", False) and not approved
+            uncertain = uncertain or flagged
+            block_type = "excluded" if excluded else ("table_review" if flagged else "table")
+            records.append({"page_number": page["page_number"], "block_type": block_type, "text": block["text"]})
+            continue
+        for paragraph in [p.strip() for p in block["text"].split("\n\n") if p.strip()]:
+            records.append({"page_number": page["page_number"],
+                            "block_type": "excluded" if excluded else "paragraph", "text": paragraph})
+    return records, uncertain
+
+
+def layout(ctx: JobContext) -> None:
+    import fitz
+
+    pdf = fitz.open(ctx.normalized_pdf) if ctx.meta["normalized_kind"] == "pdf" else None
+    all_records, table_reviews = [], 0
+    with db() as conn:
+        pages = load_pages(conn, ctx.version_id)
+    try:
+        with db() as conn:
+            for page in pages:
+                pdf_page = pdf[page["page_number"] - 1] if pdf is not None else None
+                blocks, layout_type, width = page_layout_blocks(page, pdf_page)
+                records, uncertain = to_block_records(page, blocks, width)
+                for record in records:
+                    record["layout_type"] = layout_type
+                all_records.extend(records)
+                table_status = "TABLE_NEEDS_REVIEW" if uncertain else ("OK" if any(b["kind"] == "table" for b in blocks) else None)
+                update_page(conn, ctx.version_id, page["page_number"], layout_type=layout_type, table_status=table_status)
+                table_reviews += uncertain
+            replace_blocks(conn, ctx.version_id, all_records)
+    finally:
+        if pdf is not None:
+            pdf.close()
+    ctx.info("LAYOUT_PROCESSING", f"{len(all_records)} blocks built; {table_reviews} page(s) with uncertain tables")
+    if table_reviews:
+        ctx.warn("LAYOUT_PROCESSING", f"{table_reviews} page(s) have tables needing review (TABLE_NEEDS_REVIEW)")
