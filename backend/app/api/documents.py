@@ -3,6 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.auth import current_user
+from app.api.jobs import JOB_COLUMNS, JOB_FROM
 from app.db.connection import db
 
 router = APIRouter(prefix="/api/documents", dependencies=[Depends(current_user)])
@@ -46,9 +47,12 @@ def get_document(document_id: int):
             "FROM document_versions v JOIN documents d ON d.id = v.document_id "
             "WHERE v.document_id = %s ORDER BY v.version_number DESC", (document_id,)).fetchall()
         latest = conn.execute(
-            "SELECT j.* FROM ingestion_jobs j JOIN document_versions v ON v.id = j.document_version_id "
-            "WHERE v.document_id = %s ORDER BY j.id DESC LIMIT 1", (document_id,)).fetchone()
-    return {**document, "versions": versions, "latest_job": latest}
+            f"SELECT {JOB_COLUMNS} {JOB_FROM} WHERE v.document_id = %s ORDER BY j.id DESC LIMIT 1",
+            (document_id,)).fetchone()
+        summary = conn.execute(
+            LIST_SQL + " AND d.id = %(doc_id)s",
+            {"status": None, "q": None, "like": None, "doc_id": document_id}).fetchone()
+    return {**document, **(summary or {}), "id": document["id"], "versions": versions, "latest_job": latest}
 
 
 def latest_version_id(conn, document_id: int) -> int:
@@ -73,7 +77,10 @@ def get_chunks(document_id: int, limit: int = 50, offset: int = 0):
     with db() as conn:
         version_id = latest_version_id(conn, document_id)
         items = conn.execute(
-            "SELECT chunk_index, start_page, end_page, section_title, token_count, content FROM document_chunks "
+            "SELECT id, document_id, document_version_id, chunk_index, start_page, end_page, section_title, "
+            "paragraph_numbers, token_count, content_hash, embedding_model, embedding_model_version, "
+            "(embedding IS NOT NULL) AS has_embedding, vector_dims(embedding) AS embedding_dims, created_at, content "
+            "FROM document_chunks "
             "WHERE document_version_id = %s AND embedding_model_version NOT LIKE '%%~staging%%' "
             "ORDER BY chunk_index LIMIT %s OFFSET %s", (version_id, min(limit, 200), offset)).fetchall()
         total = conn.execute(

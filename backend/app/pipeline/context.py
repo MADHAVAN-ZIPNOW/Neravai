@@ -61,6 +61,7 @@ class JobContext:
         warnings = self.meta.setdefault("warnings", [])
         if message not in warnings:
             warnings.append(message)
+        self.save_meta()  # stages reload the job from the database, so unsaved warnings would be lost
         self.event(stage, "WARNING", message)
 
     def clean_work_dir(self) -> None:
