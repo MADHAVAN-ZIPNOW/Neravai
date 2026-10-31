@@ -79,7 +79,7 @@ def page_layout_blocks(page: dict, pdf_page: Optional[object]) -> tuple:
 def to_block_records(page: dict, blocks: List[dict], width: float) -> tuple:
     excluded = page["ocr_status"] in EXCLUDED_STATUSES
     approved = page["ocr_status"] == "APPROVED"
-    height_limit = (raw := page["raw_blocks"] or {}).get("height") or 0
+    height_limit = (page["raw_blocks"] or {}).get("height") or 0
     records, uncertain = [], False
     for block in blocks:
         if block["kind"] == "image":

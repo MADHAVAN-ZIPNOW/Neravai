@@ -1,18 +1,18 @@
 import json
 import time
-from typing import Optional
-
-import redis
+from importlib import import_module
+from typing import Any, Optional
 
 from app.core.config import settings
 
-_client: Optional[redis.Redis] = None
+_client: Optional[Any] = None
 
 
-def get_redis() -> redis.Redis:
+def get_redis() -> Any:
     global _client
     if _client is None:
-        _client = redis.Redis.from_url(settings.redis_url)
+        redis_module = import_module("redis")
+        _client = redis_module.Redis.from_url(settings.redis_url)
     return _client
 
 

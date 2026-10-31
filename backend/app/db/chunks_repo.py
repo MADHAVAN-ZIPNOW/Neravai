@@ -1,5 +1,3 @@
-from typing import Optional
-
 from psycopg.types.json import Jsonb
 
 from app.core.config import settings
