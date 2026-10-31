@@ -117,6 +117,26 @@ export interface PageRow {
   text_preview: string;
 }
 
+/** File-level metadata stored on every chunk row (plus the chunk's own fields, which ChunkRow already has). */
+export interface ChunkMetadata {
+  document_id: number;
+  file_name: string;
+  file_type: string;
+  matter_name: string | null;
+  folder_path: string;
+  version_number: number;
+  file_hash: string;
+  page_count: number;
+  ingested_at: string;
+  chunk_index: number;
+  start_page: number;
+  end_page: number;
+  section_title: string | null;
+  paragraph_numbers: string[];
+  token_count: number;
+  content_hash: string;
+}
+
 export interface ChunkRow {
   id: number;
   document_id: number;
@@ -133,6 +153,7 @@ export interface ChunkRow {
   has_embedding: boolean;
   embedding_dims: number | null;
   created_at: string;
+  metadata: ChunkMetadata;
   content: string;
 }
 
