@@ -29,7 +29,7 @@ export function LoginScreen() {
   const inputClass = 'mt-1 min-h-11 w-full rounded-md border border-slate-300 px-3 text-sm';
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
+    <div className="flex h-screen items-center justify-center overflow-hidden p-4">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-semibold text-slate-900">Lawyer AI Operations</h1>
         <p className="mt-1 text-sm text-slate-600">Sign in to monitor ingestion.</p>
@@ -49,7 +49,7 @@ export function LoginScreen() {
           />
         </label>
         {error && (
-          <p role="alert" className="mt-4 break-words text-sm text-red-700">
+          <p role="alert" className="mt-4 line-clamp-3 break-words text-sm text-red-700">
             {error}
           </p>
         )}

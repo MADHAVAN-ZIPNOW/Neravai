@@ -118,11 +118,21 @@ export interface PageRow {
 }
 
 export interface ChunkRow {
+  id: number;
+  document_id: number;
+  document_version_id: number;
   chunk_index: number;
   start_page: number;
   end_page: number;
   section_title: string | null;
+  paragraph_numbers: string[];
   token_count: number;
+  content_hash: string;
+  embedding_model: string;
+  embedding_model_version: string;
+  has_embedding: boolean;
+  embedding_dims: number | null;
+  created_at: string;
   content: string;
 }
 

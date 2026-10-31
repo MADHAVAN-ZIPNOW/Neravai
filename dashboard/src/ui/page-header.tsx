@@ -6,12 +6,13 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
+/** One compact line: the page's name is already lit in the button row, so keep this short. */
 export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
+    <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+        <h1 className="text-lg font-semibold text-slate-900">{title}</h1>
+        {subtitle && <p className="hidden min-w-0 truncate text-sm text-slate-600 md:block">{subtitle}</p>}
       </div>
       {actions}
     </div>

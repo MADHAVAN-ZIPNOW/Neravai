@@ -3,6 +3,7 @@ import { useLiveEvents } from '../../../hooks/live-events';
 import { useLiveData } from '../../../hooks/use-live-data';
 import { formatNumber, formatTime } from '../../../lib/format';
 import { Card } from '../../../ui/card';
+import { PagedList } from '../../../ui/paged-list';
 import { PageHeader } from '../../../ui/page-header';
 import { StatCard } from '../../../ui/stat-card';
 import { StatusBadge } from '../../../ui/status-badge';
@@ -29,59 +30,66 @@ function statCards(metrics: OverviewMetrics): { label: string; value: number; to
 
 export function OverviewPage() {
   const metrics = useLiveData(ingestionApi.overview, []);
-  const jobs = useLiveData(() => ingestionApi.jobs({ limit: 8 }), []);
+  const jobs = useLiveData(() => ingestionApi.jobs({ limit: 50 }), []);
   const { recentEvents } = useLiveEvents();
 
   return (
-    <>
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader title="Overview" subtitle="Live health of the ingestion pipeline." />
 
-      {metrics.loading && !metrics.data && <LoadingView />}
-      {metrics.error && !metrics.data && <ErrorView message={metrics.error} onRetry={metrics.reload} />}
-      {metrics.data && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-          {statCards(metrics.data).map((card) => (
-            <StatCard key={card.label} label={card.label} value={formatNumber(card.value)} tone={card.tone} />
-          ))}
-        </div>
-      )}
+      <div className="shrink-0">
+        {metrics.loading && !metrics.data && <LoadingView />}
+        {metrics.error && !metrics.data && <ErrorView message={metrics.error} onRetry={metrics.reload} />}
+        {metrics.data && (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            {statCards(metrics.data).map((card) => (
+              <StatCard key={card.label} label={card.label} value={formatNumber(card.value)} tone={card.tone} />
+            ))}
+          </div>
+        )}
+      </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card title="Recent jobs" actions={<Link to="/pipeline" className="text-sm font-medium text-blue-700 underline">Pipeline view</Link>}>
+      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
+        <Card fill title="Recent jobs" actions={<Link to="/pipeline" className="text-sm font-medium text-blue-700 underline">Pipeline view</Link>}>
           {jobs.loading && !jobs.data && <LoadingView />}
           {jobs.error && !jobs.data && <ErrorView message={jobs.error} onRetry={jobs.reload} />}
-          {jobs.data && jobs.data.items.length === 0 && <EmptyView title="No jobs yet" hint="Drop files into the incoming folder or use Upload." />}
-          {jobs.data && jobs.data.items.length > 0 && (
-            <ul className="divide-y divide-slate-100">
-              {jobs.data.items.map((job) => (
-                <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <Link to={`/pipeline?job=${job.id}`} className="min-w-0 break-words font-medium text-blue-700 underline">
+          {jobs.data && (
+            <PagedList
+              items={jobs.data.items}
+              itemHeight={48}
+              rowKey={(job) => job.id}
+              empty={<EmptyView title="No jobs yet" hint="Drop files into the incoming folder or use Upload." />}
+              renderItem={(job) => (
+                <div className="flex h-full items-center justify-between gap-2">
+                  <Link to={`/pipeline?job=${job.id}`} title={job.file_name} className="min-w-0 truncate font-medium text-blue-700 underline">
                     {job.file_name}
                   </Link>
                   <StatusBadge status={job.status} />
-                </li>
-              ))}
-            </ul>
+                </div>
+              )}
+            />
           )}
         </Card>
 
-        <Card title="Live activity">
-          {recentEvents.length === 0 ? (
-            <EmptyView title="Waiting for activity" hint="Pipeline events appear here as they happen." />
-          ) : (
-            <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
-              {recentEvents.map((event, index) => (
-                <li key={`${event.job_id}-${event.created_at}-${index}`} className="py-2 text-sm">
-                  <span className="text-slate-500">{formatTime(event.created_at)}</span>{' '}
-                  <span className="break-words font-medium">{event.file_name}</span>{' '}
+        <Card fill title="Live activity">
+          <PagedList
+            items={recentEvents}
+            itemHeight={56}
+            rowKey={(event) => `${event.job_id}-${event.created_at}-${event.stage}`}
+            empty={<EmptyView title="Waiting for activity" hint="Pipeline events appear here as they happen." />}
+            renderItem={(event) => (
+              <div className="flex h-full flex-col justify-center text-sm">
+                <p className="flex items-center gap-2">
+                  <span className="shrink-0 text-slate-500">{formatTime(event.created_at)}</span>
+                  <span className="min-w-0 truncate font-medium" title={event.file_name}>{event.file_name}</span>
                   <StatusBadge status={event.stage} />
-                  {event.message && <span className="block break-words text-slate-600">{event.message}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
+                </p>
+                {event.message && <p className="truncate text-slate-600" title={event.message}>{event.message}</p>}
+              </div>
+            )}
+          />
         </Card>
       </div>
-    </>
+    </div>
   );
 }

@@ -1,9 +1,12 @@
 import type { ReactElement } from 'react';
+import type { ButtonColor } from '../ui/button-colors';
 import { ingestionModule } from './ingestion';
 
-export interface NavItem {
+/** One big colourful button in the module's top row. */
+export interface ModulePage {
   path: string;
   label: string;
+  color: ButtonColor;
 }
 
 export interface ModuleRoute {
@@ -14,9 +17,25 @@ export interface ModuleRoute {
 export interface DashboardModule {
   id: string;
   title: string;
-  nav: NavItem[];
+  /** Short glyph shown in the (collapsed) sidebar. */
+  icon: string;
+  homePath: string;
+  pages: ModulePage[];
   routes: ModuleRoute[];
 }
 
-/** Add future modules (search, chat, ...) here; the sidebar and router pick them up. */
+/**
+ * The sidebar lists these. To add a module (Search, Chat, ...): create modules/<name>/index.tsx exporting a
+ * DashboardModule with its own pages and routes (give it its own URL prefix), and add it here.
+ */
 export const MODULES: DashboardModule[] = [ingestionModule];
+
+/** A page button is active for its own path and for nested paths (e.g. /documents/5 keeps Documents lit). */
+export function isPageActive(page: ModulePage, pathname: string): boolean {
+  if (page.path === '/') return pathname === '/';
+  return pathname === page.path || pathname.startsWith(`${page.path}/`);
+}
+
+export function findModuleForPath(pathname: string): DashboardModule {
+  return MODULES.find((module) => module.pages.some((page) => isPageActive(page, pathname))) ?? MODULES[0];
+}

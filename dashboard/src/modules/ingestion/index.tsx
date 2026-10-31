@@ -12,15 +12,17 @@ import { UploadPage } from './pages/upload-page';
 export const ingestionModule: DashboardModule = {
   id: 'ingestion',
   title: 'Ingestion',
-  nav: [
-    { path: '/', label: 'Overview' },
-    { path: '/documents', label: 'Documents' },
-    { path: '/pipeline', label: 'Pipeline View' },
-    { path: '/ocr', label: 'OCR Quality' },
-    { path: '/errors', label: 'Errors & Retries' },
-    { path: '/database', label: 'Database Health' },
-    { path: '/queue', label: 'Queue Health' },
-    { path: '/upload', label: 'Upload' },
+  icon: '📥',
+  homePath: '/',
+  pages: [
+    { path: '/', label: 'Overview', color: 'blue' },
+    { path: '/documents', label: 'Documents', color: 'emerald' },
+    { path: '/pipeline', label: 'Pipeline View', color: 'violet' },
+    { path: '/ocr', label: 'OCR Quality', color: 'orange' },
+    { path: '/errors', label: 'Errors & Retries', color: 'rose' },
+    { path: '/database', label: 'Database Health', color: 'cyan' },
+    { path: '/queue', label: 'Queue Health', color: 'indigo' },
+    { path: '/upload', label: 'Upload', color: 'fuchsia' },
   ],
   routes: [
     { path: '/', element: <OverviewPage /> },

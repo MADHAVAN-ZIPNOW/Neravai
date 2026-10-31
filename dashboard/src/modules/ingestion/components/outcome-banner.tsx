@@ -5,51 +5,40 @@ type Job = Pick<JobRow, 'status' | 'rollback_status' | 'warnings'>;
 
 interface Outcome {
   tone: string;
-  title: string;
-  detail?: string;
+  text: string;
 }
 
 function describeOutcome(job: Job): Outcome | null {
   switch (job.status) {
     case 'COMPLETED':
-      return { tone: 'border-green-300 bg-green-50 text-green-900', title: 'Completed with no warnings' };
+      return { tone: 'border-green-300 bg-green-50 text-green-900', text: 'Completed with no warnings.' };
     case 'COMPLETED_WITH_WARNINGS':
       return {
         tone: 'border-amber-300 bg-amber-50 text-amber-900',
-        title: `Completed with ${job.warnings.length} warning${job.warnings.length === 1 ? '' : 's'}`,
-        detail: 'Indexed, but only warning-level issues were found. Review them below.',
+        text: `Completed with ${job.warnings.length} warning${job.warnings.length === 1 ? '' : 's'} (see the Warnings tab). Indexed, but review them.`,
       };
     case 'FAILED':
       return {
         tone: 'border-red-300 bg-red-50 text-red-900',
-        title: 'Failed — a mandatory check did not pass',
-        detail: `Partial data rollback: ${formatLabel(job.rollback_status)}.`,
+        text: `Failed: a mandatory check did not pass. Partial data rollback: ${formatLabel(job.rollback_status)}.`,
       };
     case 'DEAD_LETTER':
       return {
         tone: 'border-rose-900 bg-rose-100 text-rose-950',
-        title: 'Dead-lettered — retries exhausted',
-        detail: 'This job needs a manual retry from Errors & Retries.',
+        text: 'Dead-lettered: retries exhausted. Needs a manual retry from Errors & Retries.',
       };
     default:
       return null;
   }
 }
 
+/** One-line final outcome (kept to one line so the page never needs to scroll). */
 export function OutcomeBanner({ job }: { job: Job }) {
   const outcome = describeOutcome(job);
   if (!outcome) return null;
   return (
-    <div role="status" className={`rounded-md border p-3 text-sm ${outcome.tone}`}>
-      <p className="font-semibold">{outcome.title}</p>
-      {outcome.detail && <p className="mt-1">{outcome.detail}</p>}
-      {job.warnings.length > 0 && (
-        <ul className="mt-2 list-inside list-disc break-words">
-          {job.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <p role="status" title={outcome.text} className={`shrink-0 truncate rounded-md border px-3 py-2 text-sm font-medium ${outcome.tone}`}>
+      {outcome.text}
+    </p>
   );
 }

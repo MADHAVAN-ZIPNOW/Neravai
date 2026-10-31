@@ -5,17 +5,17 @@ interface StatCardProps {
 }
 
 const TONES: Record<NonNullable<StatCardProps['tone']>, string> = {
-  default: 'text-slate-900',
-  good: 'text-green-700',
-  warn: 'text-amber-700',
-  bad: 'text-red-700',
+  default: 'border-slate-200 bg-white text-slate-900',
+  good: 'border-green-200 bg-green-50 text-green-800',
+  warn: 'border-amber-200 bg-amber-50 text-amber-800',
+  bad: 'border-red-200 bg-red-50 text-red-800',
 };
 
 export function StatCard({ label, value, tone = 'default' }: StatCardProps) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-sm text-slate-600">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${TONES[tone]}`}>{value}</p>
+    <div className={`rounded-lg border p-3 shadow-sm ${TONES[tone]}`}>
+      <p className="truncate text-sm text-slate-600">{label}</p>
+      <p className="mt-0.5 truncate text-2xl font-semibold">{value}</p>
     </div>
   );
 }

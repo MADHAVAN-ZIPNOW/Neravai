@@ -1,26 +1,25 @@
+import { formatNumber } from '../lib/format';
 import { Button } from './button';
 
-interface PagerProps {
-  offset: number;
-  limit: number;
-  total: number;
-  onChange: (offset: number) => void;
+interface PagerBarProps {
+  page: number;
+  pageCount: number;
+  total?: number;
+  onChange: (page: number) => void;
 }
 
-export function Pager({ offset, limit, total, onChange }: PagerProps) {
-  if (total <= limit) return null;
-  const from = offset + 1;
-  const to = Math.min(offset + limit, total);
+/** Fixed-height pager ("Page 2 of 5") that replaces scrolling everywhere. */
+export function PagerBar({ page, pageCount, total, onChange }: PagerBarProps) {
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
-      <span>
-        Showing {from}–{to} of {total}
+    <div className="flex h-12 shrink-0 items-center justify-between gap-2 text-sm text-slate-600">
+      <span aria-live="polite">
+        {total !== undefined && `${formatNumber(total)} total · `}Page {page} of {pageCount}
       </span>
       <div className="flex gap-2">
-        <Button variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
-          Previous
+        <Button variant="secondary" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page">
+          Prev
         </Button>
-        <Button variant="secondary" disabled={to >= total} onClick={() => onChange(offset + limit)}>
+        <Button variant="secondary" disabled={page >= pageCount} onClick={() => onChange(page + 1)} aria-label="Next page">
           Next
         </Button>
       </div>

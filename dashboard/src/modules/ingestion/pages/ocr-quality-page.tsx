@@ -1,76 +1,91 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useRole } from '../../../hooks/role';
 import { useLiveData } from '../../../hooks/use-live-data';
 import { formatNumber, formatPercent } from '../../../lib/format';
 import { Card } from '../../../ui/card';
+import { PagedTable, type Column } from '../../../ui/paged-table';
 import { PageHeader } from '../../../ui/page-header';
 import { StatCard } from '../../../ui/stat-card';
 import { StatusBadge } from '../../../ui/status-badge';
-import { Table, Td, Th } from '../../../ui/table';
+import { SubTabs } from '../../../ui/sub-tabs';
 import { EmptyView, ErrorView, LoadingView } from '../../../ui/view-states';
 import { ReviewQueue } from '../components/review-queue';
 import { ingestionApi } from '../services/ingestion-api';
 import type { OcrPage } from '../services/ingestion-types';
 
-function OcrPageTable({ title, hint, pages }: { title: string; hint: string; pages: OcrPage[] }) {
-  return (
-    <Card title={`${title} (${pages.length})`} className="mt-6">
-      {pages.length === 0 ? (
-        <EmptyView title="Nothing here" hint={hint} />
-      ) : (
-        <Table label={title}>
-          <thead>
-            <tr>
-              <Th>Document</Th>
-              <Th>Page</Th>
-              <Th>Confidence</Th>
-              <Th>Status</Th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {pages.map((page) => (
-              <tr key={`${page.document_id}-${page.page_number}`}>
-                <Td className="max-w-xs break-words">
-                  <Link to={`/documents/${page.document_id}`} className="font-medium text-blue-700 underline">
-                    {page.file_name}
-                  </Link>
-                </Td>
-                <Td>{page.page_number}</Td>
-                <Td>{formatPercent(page.ocr_confidence)}</Td>
-                <Td>
-                  <StatusBadge status={page.ocr_status} />
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-    </Card>
-  );
-}
+type Tab = 'review' | 'low' | 'failed';
+
+const PAGE_COLUMNS: Column<OcrPage>[] = [
+  {
+    header: 'Document',
+    cell: (page) => (
+      <Link to={`/documents/${page.document_id}`} title={page.file_name} className="font-medium text-blue-700 underline">
+        {page.file_name}
+      </Link>
+    ),
+    clamp: true,
+    width: 'w-72',
+  },
+  { header: 'Page', cell: (page) => page.page_number },
+  { header: 'Confidence', cell: (page) => formatPercent(page.ocr_confidence) },
+  { header: 'Status', cell: (page) => <StatusBadge status={page.ocr_status} /> },
+];
 
 export function OcrQualityPage() {
   const ocr = useLiveData(ingestionApi.ocr, []);
   const { isAdmin } = useRole();
+  const [tab, setTab] = useState<Tab>('review');
+  const data = ocr.data;
 
   return (
-    <>
-      <PageHeader title="OCR Quality & Review" subtitle="Confidence of scanned pages (85%+ accepted, 70–84% flagged, below 70% retried) and the review queue." />
-      {ocr.loading && !ocr.data && <LoadingView />}
-      {ocr.error && !ocr.data && <ErrorView message={ocr.error} onRetry={ocr.reload} />}
-      {ocr.data && (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <PageHeader title="OCR Quality & Review" subtitle="85%+ accepted, 70–84% flagged, below 70% retried. Pages that need a decision are in the review queue." />
+      {ocr.loading && !data && <LoadingView />}
+      {ocr.error && !data && <ErrorView message={ocr.error} onRetry={ocr.reload} />}
+      {data && (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <StatCard label="Pages OCR'd" value={formatNumber(ocr.data.pages_ocr)} />
-            <StatCard label="Average confidence" value={formatPercent(ocr.data.avg_confidence)} />
-            <StatCard label="Failed pages" value={formatNumber(ocr.data.failed.length)} tone={ocr.data.failed.length > 0 ? 'bad' : 'default'} />
-            <StatCard label="Needs review" value={formatNumber(ocr.data.needs_review.length)} tone={ocr.data.needs_review.length > 0 ? 'warn' : 'default'} />
+          <div className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-4">
+            <StatCard label="Pages OCR'd" value={formatNumber(data.pages_ocr)} />
+            <StatCard label="Average confidence" value={formatPercent(data.avg_confidence)} />
+            <StatCard label="Failed pages" value={formatNumber(data.failed.length)} tone={data.failed.length > 0 ? 'bad' : 'default'} />
+            <StatCard label="Needs review" value={formatNumber(data.needs_review.length)} tone={data.needs_review.length > 0 ? 'warn' : 'default'} />
           </div>
-          <ReviewQueue pages={ocr.data.needs_review} isAdmin={isAdmin} />
-          <OcrPageTable title="Low-confidence pages" hint="No low-confidence pages." pages={ocr.data.low_confidence} />
-          <OcrPageTable title="Failed OCR pages" hint="No OCR failures." pages={ocr.data.failed} />
+          <SubTabs
+            label="OCR sections"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'review', label: 'Review queue', color: 'orange', count: data.needs_review.length },
+              { id: 'low', label: 'Low confidence', color: 'violet', count: data.low_confidence.length },
+              { id: 'failed', label: 'Failed OCR', color: 'rose', count: data.failed.length },
+            ]}
+          />
+          <div className="min-h-0 flex-1">
+            <Card fill>
+              {tab === 'review' && <ReviewQueue pages={data.needs_review} isAdmin={isAdmin} />}
+              {tab === 'low' && (
+                <PagedTable
+                  label="Low-confidence pages"
+                  columns={PAGE_COLUMNS}
+                  rows={data.low_confidence}
+                  rowKey={(page) => `${page.document_id}-${page.page_number}`}
+                  empty={<EmptyView title="No low-confidence pages" />}
+                />
+              )}
+              {tab === 'failed' && (
+                <PagedTable
+                  label="Failed OCR pages"
+                  columns={PAGE_COLUMNS}
+                  rows={data.failed}
+                  rowKey={(page) => `${page.document_id}-${page.page_number}`}
+                  empty={<EmptyView title="No OCR failures" />}
+                />
+              )}
+            </Card>
+          </div>
         </>
       )}
-    </>
+    </div>
   );
 }
