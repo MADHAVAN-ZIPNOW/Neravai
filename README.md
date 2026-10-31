@@ -1,25 +1,17 @@
-# Lawyer AI — Document Ingestion System
+# Lawyer AI
 
-Drop any document (PDF, DOCX, images, spreadsheets, ...) into a folder. The system validates it, extracts and OCRs text (English + Tamil), structures legal content, chunks it, embeds it and stores vectors in PostgreSQL (pgvector). A live dashboard shows every file moving through the pipeline.
+A platform of modules for legal documents. Today: the **Ingestion** module. Drop any document (PDF, DOCX, images, spreadsheets, ...) into a folder or upload it in the dashboard. The system checks it, reads and OCRs the text (English and Tamil), splits it into chunks, embeds them locally and stores the vectors in PostgreSQL (pgvector). A live dashboard shows every file moving through the pipeline.
 
-Search, RAG and chat are out of scope for this module.
+Search, RAG and chat are future modules.
 
 ## How it works
-`/data/incoming` → validate → normalise format → dedupe/version → extract → OCR → clean → layout/tables → legal structure → chunk → embed → pgvector → acceptance tests → `/data/processed`
+`incoming` -> validate -> convert -> duplicate and version check -> extract -> OCR -> clean -> tables and layout -> legal structure -> chunk -> embed -> pgvector -> acceptance tests -> `processed`
 
-Full rules, stages and standards: see [CLAUDE.md](CLAUDE.md).
+## Run it
+See **[docs/team-setup.md](docs/team-setup.md)** for the copy-paste setup, branching, sharing a test link, and everyday commands.
 
-## Folders (host)
-```
-F:\Lawyer Ai\data\incoming     drop files here
-F:\Lawyer Ai\data\processing | processed | failed | quarantine
-F:\Lawyer Ai\storage\minio
-```
+Quick version: copy `.env.example` to `.env`, set passwords and folders, then `docker compose up -d --build`. Dashboard: http://localhost:5173 · API docs: http://localhost:8000/docs
 
-## Setup
-1. Copy `.env.example` to `.env` and set real passwords.
-2. `docker compose up -d` (compose file arrives with the first build step).
-3. Dashboard: http://localhost:5173 · API: http://localhost:8000/docs
-
-## Status
-Foundation only: project rules, `.env.example`, `.gitignore`. Services are not built yet.
+## More
+- Rules and approved decisions: [CLAUDE.md](CLAUDE.md)
+- Dashboard and API contract: [docs/api-contract.md](docs/api-contract.md)
