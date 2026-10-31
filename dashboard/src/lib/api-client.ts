@@ -1,6 +1,7 @@
 import { clearCredentials, getCredentials } from './auth-store';
 
-export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
+/** Unset or empty VITE_API_URL means same-origin: calls go to relative /api/... (dev/preview proxy or a tunnel). */
+export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export class ApiError extends Error {
   readonly status: number;

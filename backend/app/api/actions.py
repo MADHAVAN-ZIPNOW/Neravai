@@ -1,15 +1,15 @@
 import os
-from typing import List, Optional
+from typing import List
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from app.api.auth import require_admin
+from app.api.auth import require_admin, require_upload
 from app.core.fsutil import data_dir
 from app.services import job_actions
 from app.services.job_actions import ActionError
 
-router = APIRouter(prefix="/api", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api")
 
 
 class ReocrBody(BaseModel):
@@ -57,7 +57,7 @@ def reocr_page(document_id: int, page_number: int, body: ReocrBody, user: dict =
     return {"ok": True, "job_id": job_id}
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(require_upload)])
 async def upload(files: List[UploadFile] = File(...)):
     accepted = []
     for item in files:

@@ -1,4 +1,4 @@
-name: lawyer-ai
+﻿name: lawyer-ai
 
 x-backend: &backend
   build: ./backend
@@ -91,14 +91,51 @@ services:
       target: dev
     image: lawyer-ai-dashboard:dev
     environment:
-      VITE_API_URL: http://localhost:8000
+      VITE_API_URL: ""
+      API_PROXY_TARGET: http://api:8000
     ports:
       - "127.0.0.1:5173:5173"
     depends_on:
       - api
     restart: unless-stopped
 
+  # Fixed public address for outside testers (ngrok free domain; token and domain in .env). One link: dashboard + API.
+  ngrok:
+    image: ngrok/ngrok:latest
+    command: http --log=stdout --url=${NGROK_DOMAIN} dashboard:5173
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    depends_on:
+      - dashboard
+    restart: unless-stopped
+
+  # Optional: random Cloudflare link, no account needed (changes on restart). Start with:  docker compose --profile quick up -d tunnel-quick
+  tunnel-quick:
+    profiles: ["quick"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://dashboard:5173
+    depends_on:
+      - dashboard
+    restart: unless-stopped
+
+  # Fixed address (needs a domain in Cloudflare and TUNNEL_TOKEN in .env). Start with:  docker compose --profile named up -d tunnel
+  tunnel:
+    profiles: ["named"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      - dashboard
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+
+
+
+
+
+

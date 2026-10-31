@@ -15,9 +15,10 @@ def load_users() -> Dict[str, dict]:
     if admin_password in DEFAULT_PASSWORDS:
         raise RuntimeError("DASHBOARD_PASSWORD must be set to a real value before the API starts")
     users[os.environ.get("DASHBOARD_USER", "admin")] = {"password": admin_password, "role": "admin"}
-    viewer_user, viewer_password = os.environ.get("VIEWER_USER"), os.environ.get("VIEWER_PASSWORD")
-    if viewer_user and viewer_password and viewer_password not in DEFAULT_PASSWORDS:
-        users[viewer_user] = {"password": viewer_password, "role": "viewer"}
+    for role in ("uploader", "viewer"):
+        name, password = os.environ.get(f"{role.upper()}_USER"), os.environ.get(f"{role.upper()}_PASSWORD")
+        if name and password and password not in DEFAULT_PASSWORDS:
+            users[name] = {"password": password, "role": role}
     return users
 
 
@@ -35,4 +36,10 @@ def current_user(credentials: HTTPBasicCredentials = Depends(basic)) -> dict:
 def require_admin(user: dict = Depends(current_user)) -> dict:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="This action needs the admin role")
+    return user
+
+
+def require_upload(user: dict = Depends(current_user)) -> dict:
+    if user["role"] not in ("admin", "uploader"):
+        raise HTTPException(status_code=403, detail="Uploading needs the admin or uploader role")
     return user

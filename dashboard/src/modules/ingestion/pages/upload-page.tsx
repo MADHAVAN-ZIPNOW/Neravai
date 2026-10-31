@@ -13,7 +13,7 @@ import { ingestionApi } from '../services/ingestion-api';
 const SUBTITLE = 'Any document format. Uploaded files go through the same pipeline as the incoming folder.';
 
 export function UploadPage() {
-  const { isAdmin } = useRole();
+  const { canUpload, role } = useRole();
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -47,13 +47,15 @@ export function UploadPage() {
     }
   }
 
-  if (!isAdmin) {
+  if (!canUpload) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <PageHeader title="Upload" subtitle={SUBTITLE} />
         <Card>
           <p role="status" className="text-sm text-slate-700">
-            Uploading needs the admin role. You can still watch documents in the pipeline.
+            {role === 'viewer'
+              ? 'Your account is read-only (viewer), so uploading is not available. Ask an admin for the uploader role. You can still watch documents in the pipeline.'
+              : 'Uploading needs the uploader or admin role. You can still watch documents in the pipeline.'}
           </p>
         </Card>
       </div>

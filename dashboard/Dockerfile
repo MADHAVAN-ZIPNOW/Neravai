@@ -11,7 +11,8 @@ EXPOSE 5173
 CMD ["npm", "run", "dev"]
 
 FROM deps AS build
-ARG VITE_API_URL=http://localhost:8000
+# Empty = same-origin: the browser calls /api on this server, which proxies to API_PROXY_TARGET.
+ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 COPY . .
 RUN npm run build

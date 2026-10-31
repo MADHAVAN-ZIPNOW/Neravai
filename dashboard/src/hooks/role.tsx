@@ -1,14 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiRequest } from '../lib/api-client';
 
+export type Role = 'admin' | 'uploader' | 'viewer';
+
 interface RoleValue {
   username: string | null;
+  /** null until /api/me answers (or if it fails). */
   role: string | null;
-  /** Write actions (retry, reprocess, delete, upload, review) are admin-only. False until /api/me answers. */
+  /** retry, reprocess, delete and page-review actions: admin only. False until /api/me answers. */
   isAdmin: boolean;
+  /** Upload page form: admin and uploader. */
+  canUpload: boolean;
 }
 
-const RoleContext = createContext<RoleValue>({ username: null, role: null, isAdmin: false });
+const RoleContext = createContext<RoleValue>({ username: null, role: null, isAdmin: false, canUpload: false });
 
 export function RoleProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<{ username: string; role: string } | null>(null);
@@ -27,10 +32,15 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const value = useMemo<RoleValue>(
-    () => ({ username: identity?.username ?? null, role: identity?.role ?? null, isAdmin: identity?.role === 'admin' }),
-    [identity],
-  );
+  const value = useMemo<RoleValue>(() => {
+    const role = identity?.role ?? null;
+    return {
+      username: identity?.username ?? null,
+      role,
+      isAdmin: role === 'admin',
+      canUpload: role === 'admin' || role === 'uploader',
+    };
+  }, [identity]);
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;
 }
 
