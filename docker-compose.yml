@@ -13,6 +13,7 @@ x-backend: &backend
     - ${DATA_DIR}:/data
     - ${MODELS_DIR}:/models
     - ./backend/app:/app/app  # dev: code changes need only a restart, not an image rebuild
+    - ./backend/alembic:/app/alembic
   depends_on:
     postgres: {condition: service_healthy}
     redis: {condition: service_healthy}

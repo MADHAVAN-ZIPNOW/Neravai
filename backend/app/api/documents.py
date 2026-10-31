@@ -79,7 +79,8 @@ def get_chunks(document_id: int, limit: int = 50, offset: int = 0):
         items = conn.execute(
             "SELECT id, document_id, document_version_id, chunk_index, start_page, end_page, section_title, "
             "paragraph_numbers, token_count, content_hash, embedding_model, embedding_model_version, "
-            "(embedding IS NOT NULL) AS has_embedding, vector_dims(embedding) AS embedding_dims, created_at, content "
+            "(embedding IS NOT NULL) AS has_embedding, vector_dims(embedding) AS embedding_dims, created_at, "
+            "metadata, content "
             "FROM document_chunks "
             "WHERE document_version_id = %s AND embedding_model_version NOT LIKE '%%~staging%%' "
             "ORDER BY chunk_index LIMIT %s OFFSET %s", (version_id, min(limit, 200), offset)).fetchall()

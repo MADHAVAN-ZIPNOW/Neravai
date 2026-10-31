@@ -17,20 +17,42 @@ def staging_tag(job_id: int) -> str:
     return f"{settings.embedding_model_version}~staging{job_id}"
 
 
+def file_metadata(conn, version_id: int) -> dict:
+    """File-level facts copied onto every chunk so a chunk is self-describing."""
+    row = conn.execute(
+        "SELECT d.id AS document_id, d.file_name, d.file_type, d.matter_name, "
+        "split_part(d.logical_key, '|', 1) AS folder_path, v.version_number, v.file_hash, v.page_count, "
+        "v.created_at FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE v.id = %s",
+        (version_id,)).fetchone()
+    row["ingested_at"] = row.pop("created_at").isoformat()
+    return row
+
+
+def chunk_metadata(file_meta: dict, chunk: dict) -> dict:
+    return {
+        **file_meta,
+        "chunk_index": chunk["chunk_index"], "start_page": chunk["start_page"], "end_page": chunk["end_page"],
+        "section_title": chunk.get("section_title"), "paragraph_numbers": chunk.get("paragraph_numbers") or [],
+        "token_count": chunk["token_count"], "content_hash": chunk["content_hash"],
+    }
+
+
 def replace_chunks(conn, document_id: int, version_id: int, chunks: list, tag: str) -> None:
     conn.execute(
         "DELETE FROM document_chunks WHERE document_version_id = %s AND embedding_model_version = %s",
         (version_id, tag),
     )
+    file_meta = file_metadata(conn, version_id)
     for chunk in chunks:
         conn.execute(
             "INSERT INTO document_chunks (document_id, document_version_id, chunk_index, start_page, "
             "end_page, section_title, paragraph_numbers, content, token_count, content_hash, "
-            "embedding_model, embedding_model_version) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "embedding_model, embedding_model_version, metadata) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (document_id, version_id, chunk["chunk_index"], chunk["start_page"], chunk["end_page"],
              chunk.get("section_title"), chunk.get("paragraph_numbers") or [], chunk["content"],
-             chunk["token_count"], chunk["content_hash"], settings.embedding_model, tag),
+             chunk["token_count"], chunk["content_hash"], settings.embedding_model, tag,
+             Jsonb(chunk_metadata(file_meta, chunk))),
         )
 
 
