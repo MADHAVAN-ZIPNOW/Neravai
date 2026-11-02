@@ -87,7 +87,7 @@ services:
 
   dashboard:
     build:
-      context: ./dashboard
+      context: ./frontend
       target: dev
     image: lawyer-ai-dashboard:dev
     environment:
