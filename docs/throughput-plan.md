@@ -31,6 +31,15 @@ Fixed: `pipeline/pdf_lock.py` (one lock around every PDF open/render done from O
 ### 1c. What the F: mount costs (measured, same 5-page scan)
 Open + render page 1 at 300 dpi: **4.4-5.7 s from the F: bind mount, 0.57 s from the container's local disk** (about 10x). Full single-attempt OCR of one page: 10-30 s of which 5-21 s was the render. Data is small: `processing/` 0.17 GB (almost all `.work`), `processed/` 0.64 GB, so moving the active folders to a Docker volume is cheap. F: itself is a healthy NVMe SSD; the `Errno 5` errors come from the Windows file share, not the disk.
 
+### 1d. Deployed 2026-11-07 (evening) and measured
+- Live now: `/data/processing` on the local volume `lawyer-ai_processing_data` (1,400 files / 174,689,636 bytes copied and verified identical; the F: copy is untouched as a backup), queue split (`worker`, `worker-ocr` x1 with `OCR_MAX_WORKERS=2`, `worker-embed` x1, `worker-index` x1), `HF_HUB_OFFLINE=1`, memory caps 3g (OCR) / 4g (embed). Local PDF open+render: 0.12 s.
+- Same 10-document sample (`app.tools.benchmark_ingest`, embedding cache cleared): single queue 7.57 min (1.32 docs/min, 10.6 pages/min, 6.1 embeddings/min) -> split + local volume 6.39 min (1.57 docs/min, 12.5 pages/min, 7.2 embeddings/min), **+19%**. Per-stage times rose because ten jobs now overlap and compete for CPU (OCR alone used ~12 cores).
+- 30-minute monitor (`scratchpad/monitor-split.log`): 0 failed/retried events, 0 processing errors, 0 worker restarts, 1-2 DB connections, queues drained, dead-letter queue unchanged (28 old).
+- Limit of this benchmark: re-running an already-ingested file reads it from the F: archive (`processed/`), so it understates the storage gain; new files claimed from `incoming/` are processed on the local volume.
+- **Embedding profile** (host CPU: Intel i5-13420H laptop, 4 P + 4 E cores, AVX2 only, no AVX-512, no GPU): about 2 s per 512-token chunk (260 tokens/s), and that is the hardware ceiling for fp32 `multilingual-e5-base`. Raw matmul peaks at 4 threads (88 GFLOPS), falls at 8 (69) and collapses at 12 (14); a real encode of 8 chunks takes 38 s on 1 thread, 16.6 s on 4, 16.6 s on 8, 21.6 s on 12. The current `TORCH_THREADS=4` is already the best setting. More threads or a bigger batch will not help; running OCR and embedding at once makes each slower.
+- Model load takes about 40 s from the F: models folder on every embed-worker start (the first job pays it). Copying `/models` to a local volume would remove that.
+- Anything that makes embedding itself faster (smaller model, int8 or ONNX, GPU) changes the vectors: needs a retrieval evaluation and your approval.
+
 ## 2. Done in this step
 
 | Change | Files |
