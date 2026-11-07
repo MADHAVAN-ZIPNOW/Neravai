@@ -10,6 +10,7 @@ from app.pipeline.context import JobContext
 from app.pipeline.errors import PermanentError
 from app.pipeline.rollback import rollback_new_version
 from app.pipeline.structure_rules import heading_kind
+from app.pipeline.text_quality import assess
 
 Result = Tuple[str, bool, dict, bool]  # name, passed, details, mandatory
 
@@ -57,8 +58,10 @@ def run_checks(conn, ctx: JobContext, tag: str) -> List[Result]:
     contents = [c["content"] for c in chunks]
     tables = [b["text"].split("\n")[0] for b in blocks if b["block_type"] == "table"]
     page_total = version["page_count"] or 0
+    unreadable = sum(1 for text in contents if assess(text).verdict == "garbled")
     return [
         ("page_count", len(pages) == expected_pages == page_total, {"expected": expected_pages, "stored": len(pages)}, True),
+        ("readable_text", unreadable == 0, {"unreadable_chunks": unreadable}, True),
         ("no_missing_pages", page_numbers == list(range(1, expected_pages + 1)), {}, True),
         ("page_text_mapping", all(p["text"] is not None for p in pages), {}, True),
         ("no_duplicate_chunks", len({c["content_hash"] for c in chunks}) == len(chunks), {}, True),

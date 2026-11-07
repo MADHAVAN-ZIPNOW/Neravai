@@ -18,6 +18,7 @@ class ActionError(Exception):
         self.status_code = status_code
 
 
+
 def latest_job(conn, version_id: int) -> dict:
     job = conn.execute(
         "SELECT * FROM ingestion_jobs WHERE document_version_id = %s ORDER BY id DESC LIMIT 1", (version_id,)

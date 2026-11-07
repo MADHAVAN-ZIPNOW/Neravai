@@ -17,5 +17,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r requirements.txt
 
+# Own layer, so adding a small package does not re-download torch and the other big ones.
+# open-tamil: converts old-style Tamil fonts (Bamini, TSCII, ...) to Unicode.
+COPY requirements-extra.txt .
+RUN pip install --no-cache-dir -r requirements-extra.txt
+
 COPY . .
 CMD ["python", "-m", "app.workers.worker"]

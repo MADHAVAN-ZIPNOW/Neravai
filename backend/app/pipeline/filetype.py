@@ -3,13 +3,13 @@ import zipfile
 from typing import Optional, Tuple
 
 SUPPORTED_TYPES = {
-    "pdf", "docx", "doc", "odt", "pptx", "ppt", "rtf", "xlsx", "xls", "csv", "image", "html", "txt", "zip",
+    "pdf", "docx", "doc", "odt", "pptx", "ppt", "rtf", "xlsx", "xls", "csv", "image", "html", "txt", "zip", "lnk",
 }
 # Extensions whose content must really be that family, otherwise the file is suspicious.
 EXTENSION_FAMILY = {
     ".pdf": {"pdf"}, ".docx": {"docx"}, ".xlsx": {"xlsx"}, ".pptx": {"pptx"},
     ".doc": {"doc", "docx"}, ".xls": {"xls", "xlsx"}, ".jpg": {"image"}, ".jpeg": {"image"},
-    ".png": {"image"}, ".tif": {"image"}, ".tiff": {"image"},
+    ".png": {"image"}, ".tif": {"image"}, ".tiff": {"image"}, ".lnk": {"lnk"},
 }
 TEXT_EXTENSIONS = {".txt", ".text", ".md"}
 OLE_BY_EXTENSION = {".doc": "doc", ".xls": "xls", ".ppt": "ppt"}

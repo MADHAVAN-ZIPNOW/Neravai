@@ -18,12 +18,25 @@ SECTION_PATTERNS = [
 NUMBER_PREFIX_RE = re.compile(r"^\s*(?:\(?[ivx\d]{1,4}[\.\)]\s*)")
 PARAGRAPH_NUMBER_RE = re.compile(r"^\s*\(?(\d{1,3}|[a-z]|[ivx]{1,4})[\.\)]\s", re.I)
 MAX_HEADING_CHARS = 150
+MAX_HEADING_WORDS = 12
+
+
+def looks_like_sentence_fragment(text: str) -> bool:
+    """A line cut from the middle of a sentence is not a heading: it starts in lowercase or runs on like prose.
+
+    A sentence that crosses a page break leaves its second half at the top of the next page, for example
+    "order passed by this Hon'ble Court if ...". That must not be read as an ORDER heading.
+    """
+    first_letter = next((c for c in text if c.isalpha()), "")
+    return (first_letter.isascii() and first_letter.islower()) or len(text.split()) > MAX_HEADING_WORDS
 
 
 def heading_kind(text: str) -> Optional[str]:
     """Return the section kind when this block is a heading, else None."""
     stripped = text.strip()
     if not stripped or "\n" in stripped or len(stripped) > MAX_HEADING_CHARS:
+        return None
+    if looks_like_sentence_fragment(stripped):
         return None
     candidate = NUMBER_PREFIX_RE.sub("", stripped).strip(" :.-–")
     for kind, pattern in SECTION_PATTERNS:

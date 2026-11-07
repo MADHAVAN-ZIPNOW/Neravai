@@ -68,6 +68,19 @@ def open_jobs(conn) -> list:
     ).fetchall()
 
 
+def stale_open_jobs(conn, minutes: int) -> list:
+    """Unfinished jobs with no sign of life for a while (neither the job row nor its log has moved): parked.
+
+    A long OCR or embedding stage logs progress but leaves the job row alone, so the log counts as activity too.
+    """
+    return conn.execute(
+        "SELECT j.id, j.status, j.current_stage, j.file_name FROM ingestion_jobs j WHERE NOT (j.status = ANY(%s)) "
+        "AND GREATEST(j.updated_at, coalesce((SELECT max(e.created_at) FROM job_events e WHERE e.job_id = j.id), "
+        "j.updated_at)) < now() - make_interval(mins => %s) ORDER BY j.id",
+        (list(TERMINAL_STATUSES), minutes),
+    ).fetchall()
+
+
 def audit(conn, actor: str, action: str, target: str, detail: Optional[dict] = None) -> None:
     conn.execute(
         "INSERT INTO audit_log (actor, action, target, detail) VALUES (%s, %s, %s, %s)",

@@ -3,6 +3,8 @@ import re
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
+from app.pipeline.text_clean import TERMINATORS
+
 ABBREVIATIONS = (
     r"Mr|Mrs|Ms|Dr|Smt|Thiru|Tmt|Sri|Shri|No|Nos|Sec|Secs|Art|Vs|v|Crl|Cri|Rs|Ltd|Co|Hon|Adv|"
     r"Dt|St|Ex|Para|Paras|etc|viz|Inc|Pvt|W\.P|O\.S|C\.S|M\.P|S\.A|A\.S|i\.e|e\.g|Cr|Dy|Insp"
@@ -10,6 +12,7 @@ ABBREVIATIONS = (
 PROTECT_RE = re.compile(rf"\b(?:{ABBREVIATIONS})\.|\b[A-Z]\.(?=\s?[A-Z])|(?<=\d)\.(?=\d)")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?।])\s+(?=\S)")
 DOT_PLACEHOLDER = "\u0001"
+NUMERIC_CELL_RE = re.compile(r"^[\d\s.,/:\-–%()]+$")
 
 
 @dataclass
@@ -27,6 +30,8 @@ class Unit:
     page: int
     para: Optional[str] = None
     is_table: bool = False
+    table_header: Optional[str] = None  # column header carried over from the same table on the previous page
+    end_page: Optional[int] = None  # last page, when a sentence continued onto the next page was joined in
 
 
 @dataclass
@@ -38,6 +43,17 @@ class Piece:
     separator: str
     is_table: bool
     overlap: bool = False
+    end_page: int = 0  # 0 means the same page as `page`
+
+
+def continues_sentence(previous: str, current: str) -> bool:
+    """True when `current` is the second half of the sentence `previous` left unfinished (a page break in between).
+
+    The signs: the earlier text stops without an end mark, and the next one starts in lowercase.
+    """
+    first_letter = next((c for c in current if c.isalpha()), "")
+    return bool(first_letter) and first_letter.isascii() and first_letter.islower() \
+        and not previous.rstrip().endswith(TERMINATORS)
 
 
 def split_sentences(text: str) -> List[str]:
@@ -61,10 +77,23 @@ def hard_split(text: str, limit: int, count: Callable[[str], int]) -> List[str]:
     return pieces
 
 
+def find_table_header(table_text: str) -> Optional[str]:
+    """The row that names the columns: among the top rows, the first with 2+ filled cells that are mostly words."""
+    for row in table_text.split("\n")[:4]:
+        cells = [c.strip() for c in row.split("|") if c.strip()]
+        words = [c for c in cells if not NUMERIC_CELL_RE.match(c)]
+        if len(cells) >= 2 and len(words) * 2 >= len(cells):
+            return row
+    return None
+
+
 def explode_unit(unit: Unit, piece_limit: int, count: Callable[[str], int]) -> List[Piece]:
     if unit.is_table:
         rows = [r for r in unit.text.split("\n") if r.strip()]
-        header = rows[0] if rows else ""
+        own_header = find_table_header(unit.text)
+        header = own_header or unit.table_header or (rows[0] if rows else "")
+        if unit.table_header and own_header is None:
+            rows = [unit.table_header] + rows  # a continuation page: put the column names back on top
         groups, current = [], []
         for row in rows:
             trial = "\n".join(current + [row])
@@ -75,7 +104,7 @@ def explode_unit(unit: Unit, piece_limit: int, count: Callable[[str], int]) -> L
                 current.append(row)
         if current:
             groups.append("\n".join(current))
-        return [Piece(g, count(g), unit.page, unit.para, "\n\n" if i == 0 else "\n", True)
+        return [Piece(g, count(g), unit.page, unit.para, "\n\n" if i == 0 else "\n", True, end_page=unit.end_page or 0)
                 for i, g in enumerate(groups)]
     sentences = split_sentences(unit.text) or [unit.text]
     pieces = []
@@ -83,18 +112,41 @@ def explode_unit(unit: Unit, piece_limit: int, count: Callable[[str], int]) -> L
         parts = [sentence] if count(sentence) <= piece_limit else hard_split(sentence, piece_limit, count)
         for part in parts:
             separator = "\n\n" if not pieces else " "
-            pieces.append(Piece(part, count(part), unit.page, unit.para, separator, False))
+            pieces.append(Piece(part, count(part), unit.page, unit.para, separator, False,
+                                end_page=unit.end_page or 0))
     return pieces
 
 
-def overlap_tail(pieces: List[Piece], limit: int) -> List[Piece]:
+def last_words(piece: Piece, limit: int, count: Callable[[str], int]) -> Piece:
+    """The longest run of words at the END of a piece that still fits `limit` tokens (the piece itself is too long)."""
+    words = piece.text.split(" ")
+    low, high = 0, len(words)  # smallest start index whose tail fits; counting more words never counts fewer tokens
+    while low < high:
+        middle = (low + high) // 2
+        if count(" ".join(words[middle:])) <= limit:
+            high = middle
+        else:
+            low = middle + 1
+    tail = " ".join(words[low:])
+    return Piece(tail, count(tail), piece.page, piece.para, piece.separator, False, overlap=True,
+                 end_page=piece.end_page)
+
+
+def overlap_tail(pieces: List[Piece], limit: int, count: Callable[[str], int]) -> List[Piece]:
+    """What the next chunk repeats from the end of this one: whole sentences while they fit the limit.
+
+    A last sentence longer than the limit would repeat nothing at all, so its last words are repeated instead:
+    every chunk still starts with a little of the one before it. Tables are never repeated.
+    """
     tail, total = [], 0
     for piece in reversed(pieces):
         if piece.is_table or total + piece.tokens > limit:
             break
         tail.append(piece)
         total += piece.tokens
-    return [Piece(p.text, p.tokens, p.page, p.para, p.separator, p.is_table, overlap=True)
+    if not tail and pieces and not pieces[-1].is_table and pieces[-1].tokens > limit:
+        return [last_words(pieces[-1], limit, count)]
+    return [Piece(p.text, p.tokens, p.page, p.para, p.separator, p.is_table, overlap=True, end_page=p.end_page)
             for p in reversed(tail)]
 
 
@@ -118,7 +170,7 @@ def chunk_section(units: List[Unit], count: Callable[[str], int], limits: ChunkL
         soft_full = tokens >= limits.target_min and tokens + piece.tokens > limits.target_max
         if any(not p.overlap for p in current) and (too_big or soft_full):
             chunks.append(current)
-            current = overlap_tail(current, limits.overlap_max)
+            current = overlap_tail(current, limits.overlap_max, count)
             tokens = sum(p.tokens for p in current)
         current.append(piece)
         tokens += piece.tokens
@@ -148,7 +200,7 @@ def to_chunk_dict(pieces: List[Piece], section_title: Optional[str],
             numbers.append(piece.para)
     return {
         "start_page": min(p.page for p in pieces),
-        "end_page": max(p.page for p in pieces),
+        "end_page": max(p.end_page or p.page for p in pieces),
         "section_title": section_title,
         "paragraph_numbers": numbers,
         "content": content,

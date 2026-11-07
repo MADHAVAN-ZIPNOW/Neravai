@@ -4,7 +4,7 @@ import time
 
 from app.core.config import settings
 
-DATA_FOLDERS = ("incoming", "processing", "processed", "failed", "quarantine")
+DATA_FOLDERS = ("incoming", "processing", "processed", "failed", "quarantine", "images", "images_rejected")
 
 
 def data_dir(name: str) -> str:

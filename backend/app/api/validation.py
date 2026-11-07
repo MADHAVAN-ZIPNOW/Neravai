@@ -48,9 +48,11 @@ def ocr_summary(pages: list) -> dict:
 
 
 def tamil_sanity(pages: list) -> dict:
-    flagged = [{"page_number": p["page_number"], "reason": p["review_reason"]}
-               for p in pages if (p["review_reason"] or "").startswith("SCRIPT_SANITY")]
-    return {"status": "needs_review" if flagged else "passed", "pages": flagged}
+    """Unreadable pages need review; pages fixed by font conversion are listed too but do not fail the check."""
+    listed = [{"page_number": p["page_number"], "reason": p["review_reason"]}
+              for p in pages if (p["review_reason"] or "").startswith(("SCRIPT_SANITY", "TEXT_QUALITY", "CONVERTED"))]
+    unreadable = [item for item in listed if not item["reason"].startswith("CONVERTED")]
+    return {"status": "needs_review" if unreadable else "passed", "pages": listed}
 
 
 def chunk_validation(conn, version_id: int, limit: int) -> dict:

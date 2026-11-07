@@ -3,7 +3,8 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import actions, documents, events, jobs, metrics, validation
+from app.api import (actions, archive, chunk_vectors, document_files, documents, events, images, jobs, metrics,
+                     pipeline_control, quality, validation)
 from app.core.fsutil import ensure_data_dirs
 from app.core.logging_setup import setup_logging
 
@@ -18,5 +19,6 @@ app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["Authorization", "Content-Type"],
 )
 
-for module in (metrics, documents, validation, jobs, events, actions):
+for module in (metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
+               images, archive):
     app.include_router(module.router)

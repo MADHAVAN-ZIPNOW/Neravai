@@ -4,6 +4,9 @@ from app.db.connection import db
 from app.db.documents_repo import load_pages, replace_blocks, update_page
 from app.pipeline.clean_stage import EXCLUDED_STATUSES
 from app.pipeline.context import JobContext
+from app.pipeline.glyph_codes import SymbolFont, cell_text, decoded_words
+from app.pipeline.legacy_tamil import apply_encoding
+from app.pipeline.text_quality import assess
 
 FULL_WIDTH_RATIO = 0.6
 MARKER_MAX_AREA_RATIO = 0.3
@@ -40,33 +43,56 @@ def order_blocks(blocks: List[dict], width: float) -> tuple:
     return ordered, used_columns
 
 
-def find_pdf_tables(pdf_page) -> List[dict]:
+def tidy_table(rows: List[List[str]]) -> List[List[str]]:
+    """Drop empty rows and columns, so a table is not padded with '| | | |' that carries no information."""
+    rows = [r for r in rows if any(r)]
+    width = max((len(r) for r in rows), default=0)
+    padded = [r + [""] * (width - len(r)) for r in rows]
+    keep = [c for c in range(width) if any(r[c] for r in padded)]
+    return [[r[c] for c in keep] for r in padded]
+
+
+def table_rows(pdf_page, table, symbols: Optional[SymbolFont]) -> List[List[str]]:
+    """Cell texts of a table. With a learned symbol font each cell is rebuilt from the decoded words inside it."""
+    if symbols is None:
+        return [[(c or "").strip().replace("\n", " ") for c in row] for row in table.extract()]
+    words = decoded_words(pdf_page, symbols)
+    return [[cell_text(words, cell) if cell else "" for cell in row.cells] for row in table.rows]
+
+
+def find_pdf_tables(pdf_page, encoding: Optional[str] = None, symbols: Optional[SymbolFont] = None) -> List[dict]:
+    """Tables of a native-text page. `encoding` is the old-style Tamil font the page's text was converted from;
+    `symbols` is a symbol font learned from the file."""
     tables = []
     try:
         found = pdf_page.find_tables()
     except Exception:
         return tables
     for table in found.tables:
-        rows = [[(c or "").strip().replace("\n", " ") for c in row] for row in table.extract()]
-        rows = [r for r in rows if any(r)]
-        if len(rows) < 2 or max(len(r) for r in rows) < 2:
+        raw_rows = [r for r in table_rows(pdf_page, table, symbols) if any(r)]
+        rows = tidy_table(raw_rows)
+        if len(rows) < 2 or len(rows[0]) < 2:
             continue
-        counts = [len(r) for r in rows]
+        counts = [len(r) for r in raw_rows]
         modal = max(set(counts), key=counts.count)
-        empty = sum(1 for r in rows for c in r if not c) / max(sum(counts), 1)
-        tables.append({"kind": "table", "bbox": list(table.bbox), "uncertain": counts.count(modal) / len(rows) < 0.8 or empty > 0.5,
-                       "text": "\n".join(" | ".join(r) for r in rows)})
+        empty = sum(1 for r in raw_rows for c in r if not c) / max(sum(counts), 1)
+        text = "\n".join(" | ".join(r) for r in rows)
+        if encoding:
+            text = apply_encoding(text, encoding)
+        unreadable = assess(text).verdict == "garbled"
+        tables.append({"kind": "table", "bbox": list(table.bbox), "text": text,
+                       "uncertain": counts.count(modal) / len(raw_rows) < 0.8 or empty > 0.5 or unreadable})
     return tables
 
 
-def page_layout_blocks(page: dict, pdf_page: Optional[object]) -> tuple:
+def page_layout_blocks(page: dict, pdf_page: Optional[object], symbols: Optional[SymbolFont] = None) -> tuple:
     raw = page["raw_blocks"] or {}
     blocks = list(raw.get("blocks", []))
     width = raw.get("width") or 0
     has_boxes = bool(width) and all("bbox" in b for b in blocks)
     layout = "scanned" if page["extraction_method"] == "ocr" else "single_column"
     if pdf_page is not None and page["extraction_method"] == "native_text":
-        tables = find_pdf_tables(pdf_page)
+        tables = find_pdf_tables(pdf_page, raw.get("converted_encoding"), symbols)
         blocks = [b for b in blocks if b["kind"] != "text" or not any(inside(b["bbox"], t["bbox"]) for t in tables)] + tables
     if has_boxes and page["extraction_method"] == "native_text":
         blocks, columns = order_blocks(blocks, width)
@@ -103,6 +129,7 @@ def layout(ctx: JobContext) -> None:
     import fitz
 
     pdf = fitz.open(ctx.normalized_pdf) if ctx.meta["normalized_kind"] == "pdf" else None
+    symbols = SymbolFont.from_json(ctx.meta["symbol_font"]) if ctx.meta.get("symbol_font") else None
     all_records, table_reviews = [], 0
     with db() as conn:
         pages = load_pages(conn, ctx.version_id)
@@ -110,7 +137,7 @@ def layout(ctx: JobContext) -> None:
         with db() as conn:
             for page in pages:
                 pdf_page = pdf[page["page_number"] - 1] if pdf is not None else None
-                blocks, layout_type, width = page_layout_blocks(page, pdf_page)
+                blocks, layout_type, width = page_layout_blocks(page, pdf_page, symbols)
                 records, uncertain = to_block_records(page, blocks, width)
                 for record in records:
                     record["layout_type"] = layout_type

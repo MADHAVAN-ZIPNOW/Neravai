@@ -7,6 +7,8 @@ from app.core.fsutil import data_dir
 from app.pipeline.context import JobContext
 from app.pipeline.errors import EarlyFinish, PermanentError
 from app.pipeline.filetype import detect_type
+from app.pipeline.shortcuts import shortcut_target
+from app.services.image_hold import HOLD_FOLDER, is_approved, remember_held
 
 MAX_ZIP_MEMBERS = 20000
 MAX_ZIP_BYTES = 8 * 1024 ** 3
@@ -84,6 +86,16 @@ def validate(ctx: JobContext) -> None:
         matter_name=os.path.basename(rel_dir) or None,
     )
     ctx.save_meta()
+    if file_type == "lnk":  # a shortcut has no text: record what it points to, and set it aside
+        target = shortcut_target(path)
+        pointer = f"points to '{target}'" if target else "its target could not be read"
+        raise EarlyFinish("COMPLETED_WITH_WARNINGS",
+                          f"Windows shortcut ({pointer}); it holds no document text, so the real file is "
+                          "processed on its own when it is among the case files", "processed/_shortcuts")
+    if file_type == "image" and not is_approved(ctx.meta["file_hash"]):
+        remember_held(rel_path)
+        raise EarlyFinish("COMPLETED_WITH_WARNINGS",
+                          "image held in the images folder; send it on from the dashboard's Images tab", HOLD_FOLDER)
     if file_type == "zip":
         count = unpack_zip(ctx, rel_dir, os.path.splitext(name)[0])
         raise EarlyFinish("COMPLETED", f"unpacked {count} files into incoming", "processed")

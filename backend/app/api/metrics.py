@@ -10,6 +10,8 @@ from app.core.config import settings
 from app.core.queueing import DEAD_QUEUE
 from app.core.redis_client import get_redis, list_workers
 from app.db.connection import db
+from app.db.overview_repo import file_buckets
+from app.services import quality_audit
 
 router = APIRouter(prefix="/api")
 REVIEW_PAGE_SQL = (
@@ -62,23 +64,15 @@ def me(user: dict = Depends(current_user)):
 @router.get("/metrics/overview", dependencies=[Depends(current_user)])
 def overview():
     with db() as conn:
-        counts = conn.execute(
-            "SELECT count(*) AS documents_total, "
-            "count(*) FILTER (WHERE j.status IN ('COMPLETED', 'COMPLETED_WITH_WARNINGS')) AS completed, "
-            "count(*) FILTER (WHERE j.status NOT IN ('COMPLETED', 'COMPLETED_WITH_WARNINGS', 'FAILED', 'DEAD_LETTER')) AS processing, "
-            "count(*) FILTER (WHERE j.status IN ('FAILED', 'DEAD_LETTER')) AS failed "
-            "FROM documents d JOIN LATERAL (SELECT status FROM ingestion_jobs WHERE document_version_id IN "
-            "(SELECT id FROM document_versions WHERE document_id = d.id) ORDER BY id DESC LIMIT 1) j ON true"
-        ).fetchone()
         totals = conn.execute(
             "SELECT (SELECT count(*) FROM document_pages) AS pages_total, "
             "(SELECT count(*) FROM document_chunks WHERE embedding_model_version NOT LIKE '%%~staging%%') AS chunks_total, "
-            "(SELECT count(embedding) FROM document_chunks WHERE embedding_model_version NOT LIKE '%%~staging%%') AS vectors_total, "
-            "(SELECT count(DISTINCT document_version_id) FROM document_pages WHERE ocr_status IN ('NEEDS_REVIEW', 'REVIEW') "
-            " OR table_status = 'TABLE_NEEDS_REVIEW') AS needs_review"
+            "(SELECT count(embedding) FROM document_chunks WHERE embedding_model_version NOT LIKE '%%~staging%%') AS vectors_total"
         ).fetchone()
+        files = file_buckets(conn)
     _queues, pending, dead = queue_depth()
-    return {**counts, **totals, "queue_depth": pending, "dead_letter": dead}
+    return {**totals, **files, "unreadable_chunks": quality_audit.audit()["garbled"],
+            "queue_depth": pending, "dead_letter": dead}
 
 
 @router.get("/metrics/queue", dependencies=[Depends(current_user)])

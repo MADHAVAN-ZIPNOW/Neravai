@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.auth import current_user
 from app.db.connection import db
+from app.services.failure_summary import summarize_failure
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -15,6 +16,12 @@ coalesce(j.meta -> 'warnings', '[]'::jsonb) AS warnings
 JOB_FROM = "FROM ingestion_jobs j LEFT JOIN document_versions v ON v.id = j.document_version_id"
 
 
+def with_failure(job: dict) -> dict:
+    """Failed jobs also carry a plain-language reason and whether a retry can help."""
+    failed = job["status"] in ("FAILED", "DEAD_LETTER")
+    return {**job, "failure": summarize_failure(job["error_message"], job["current_stage"]) if failed else None}
+
+
 @router.get("/jobs")
 def list_jobs(status: Optional[str] = None, limit: int = 50, offset: int = 0):
     where, params = ("WHERE j.status = %s", [status]) if status else ("", [])
@@ -23,7 +30,7 @@ def list_jobs(status: Optional[str] = None, limit: int = 50, offset: int = 0):
             f"SELECT {JOB_COLUMNS} {JOB_FROM} {where} ORDER BY j.id DESC LIMIT %s OFFSET %s",
             [*params, min(limit, 200), offset]).fetchall()
         total = conn.execute(f"SELECT count(*) AS n FROM ingestion_jobs j {where}", params).fetchone()["n"]
-    return {"items": items, "total": total}
+    return {"items": [with_failure(item) for item in items], "total": total}
 
 
 @router.get("/jobs/{job_id}")
@@ -41,7 +48,7 @@ def get_job(job_id: int):
         tests = conn.execute(
             "SELECT test_name, passed, details FROM ingestion_test_results WHERE job_id = %s ORDER BY id",
             (job_id,)).fetchall()
-    return {**job, "events": events, "errors": errors, "tests": tests}
+    return {**with_failure(job), "events": events, "errors": errors, "tests": tests}
 
 
 @router.get("/documents/{document_id}/jobs")

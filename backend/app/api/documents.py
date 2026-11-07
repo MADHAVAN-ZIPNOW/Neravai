@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.auth import current_user
 from app.api.jobs import JOB_COLUMNS, JOB_FROM
 from app.db.connection import db
+from app.pipeline.text_quality import assess
 
 router = APIRouter(prefix="/api/documents", dependencies=[Depends(current_user)])
 LIVE_CHUNKS = "c.document_version_id = v.id AND c.embedding_model_version NOT LIKE '%%~staging%%'"
@@ -87,4 +88,5 @@ def get_chunks(document_id: int, limit: int = 50, offset: int = 0):
         total = conn.execute(
             "SELECT count(*) AS n FROM document_chunks WHERE document_version_id = %s "
             "AND embedding_model_version NOT LIKE '%%~staging%%'", (version_id,)).fetchone()["n"]
+    items = [{**item, "text_quality": assess(item["content"]).as_dict()} for item in items]
     return {"items": items, "total": total}

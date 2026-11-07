@@ -9,6 +9,8 @@ import pytesseract
 from pytesseract import Output
 
 from app.core.config import settings
+from app.pipeline.pdf_lock import PDF_LOCK
+from app.pipeline.text_quality import assess
 
 pytesseract.pytesseract.tesseract_cmd = os.environ.get("TESSERACT_CMD", "tesseract")
 
@@ -29,16 +31,26 @@ class OcrResult:
     dpi: int
 
 
-def render_gray(pdf_path: str, page_number: int, dpi: int) -> np.ndarray:
+def blank_boxes(gray: np.ndarray, boxes: List[List[float]], dpi: int) -> None:
+    """Paint photo areas white (boxes are in PDF points) so OCR does not read faces as words."""
+    scale = dpi / 72.0
+    for left, top, right, bottom in boxes:
+        gray[max(int(top * scale), 0):int(bottom * scale) + 1, max(int(left * scale), 0):int(right * scale) + 1] = 255
+
+
+def render_gray(pdf_path: str, page_number: int, dpi: int, mask_boxes: Optional[List[List[float]]] = None) -> np.ndarray:
     import fitz
 
-    with fitz.open(pdf_path) as document:
+    with PDF_LOCK, fitz.open(pdf_path) as document:  # MuPDF is not thread-safe: one thread at a time (see pdf_lock)
         page = document[page_number - 1]
         # Photos become PDF pages as large as their pixel size; never render beyond what OCR can use.
         longest_points = max(page.rect.width, page.rect.height)
         dpi = max(72, min(dpi, int(MAX_RENDER_PIXELS * 72 / longest_points)))
         pixmap = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY)
-        return np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width).copy()
+        gray = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width).copy()
+    if mask_boxes:
+        blank_boxes(gray, mask_boxes, dpi)
+    return gray
 
 
 def remove_shadows(gray: np.ndarray) -> np.ndarray:
@@ -156,9 +168,9 @@ def build_blocks(lines: List[dict], scale: float) -> List[dict]:
     return blocks
 
 
-def run_tesseract(image: np.ndarray, psm: int, dpi: int) -> OcrResult:
+def run_tesseract(image: np.ndarray, psm: int, dpi: int, lang: Optional[str] = None) -> OcrResult:
     data = pytesseract.image_to_data(
-        image, lang=settings.ocr_languages, config=f"--oem 1 --psm {psm}", output_type=Output.DICT
+        image, lang=lang or settings.ocr_languages, config=f"--oem 1 --psm {psm}", output_type=Output.DICT
     )
     lines = read_lines(data)
     scale = 72.0 / dpi
@@ -169,18 +181,33 @@ def run_tesseract(image: np.ndarray, psm: int, dpi: int) -> OcrResult:
                      image.shape[1] * scale, image.shape[0] * scale, dpi)
 
 
-def ocr_page(pdf_path: str, page_number: int, dpi: int) -> Optional[OcrResult]:
-    """OCR one page; retry with higher DPI and heavier cleanup when confidence is low."""
+def readable_rank(result: OcrResult) -> float:
+    """Confident gibberish must not beat plain readable text: weigh OCR confidence by the text's own quality."""
+    return result.confidence * assess(result.text).score
+
+
+def is_good_enough(result: OcrResult) -> bool:
+    return result.confidence >= RETRY_BELOW_CONFIDENCE and assess(result.text).verdict == "ok"
+
+
+def ocr_page(pdf_path: str, page_number: int, dpi: int,
+             mask_boxes: Optional[List[List[float]]] = None) -> Optional[OcrResult]:
+    """OCR one page. Weak results are retried with higher DPI, heavier cleanup and a Tamil-only reading.
+
+    The best attempt is the most readable one (confidence x text quality), so mixed Tamil and English pages
+    are not lost to a single OCR setting.
+    """
     best: Optional[OcrResult] = None
-    attempts = [(dpi, 3, False), (max(dpi, 300) + 100, 6, True)]
-    for attempt_dpi, psm, aggressive in attempts:
+    boosted = max(dpi, 300) + 100
+    attempts = [(dpi, 3, False, None), (boosted, 6, True, None), (boosted, 4, True, "tam")]
+    for attempt_dpi, psm, aggressive, lang in attempts:
         try:
-            image = preprocess(render_gray(pdf_path, page_number, attempt_dpi), aggressive)
-            result = run_tesseract(image, psm, attempt_dpi)
+            image = preprocess(render_gray(pdf_path, page_number, attempt_dpi, mask_boxes), aggressive)
+            result = run_tesseract(image, psm, attempt_dpi, lang)
         except Exception:
             continue
-        if best is None or result.confidence > best.confidence:
+        if best is None or readable_rank(result) > readable_rank(best):
             best = result
-        if best.confidence >= RETRY_BELOW_CONFIDENCE:
+        if is_good_enough(best):
             break
     return best
