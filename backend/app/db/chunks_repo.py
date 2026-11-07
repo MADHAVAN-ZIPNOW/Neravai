@@ -1,6 +1,7 @@
 from psycopg.types.json import Jsonb
 
 from app.core.config import settings
+from app.db.vector_copy import write_embeddings
 
 
 def vector_literal(values) -> str:
@@ -27,12 +28,15 @@ def file_metadata(conn, version_id: int) -> dict:
 
 
 def chunk_metadata(file_meta: dict, chunk: dict) -> dict:
-    return {
+    metadata = {
         **file_meta,
         "chunk_index": chunk["chunk_index"], "start_page": chunk["start_page"], "end_page": chunk["end_page"],
         "section_title": chunk.get("section_title"), "paragraph_numbers": chunk.get("paragraph_numbers") or [],
         "token_count": chunk["token_count"], "content_hash": chunk["content_hash"],
     }
+    if chunk.get("text_quality"):  # set by the chunk-quality stage: verdict, score and reasons for the text
+        metadata["text_quality"] = chunk["text_quality"]
+    return metadata
 
 
 def replace_chunks(conn, document_id: int, version_id: int, chunks: list, tag: str) -> None:
@@ -41,17 +45,19 @@ def replace_chunks(conn, document_id: int, version_id: int, chunks: list, tag: s
         (version_id, tag),
     )
     file_meta = file_metadata(conn, version_id)
-    for chunk in chunks:
-        conn.execute(
+    rows = [
+        (document_id, version_id, chunk["chunk_index"], chunk["start_page"], chunk["end_page"],
+         chunk.get("section_title"), chunk.get("paragraph_numbers") or [], chunk["content"],
+         chunk["token_count"], chunk["content_hash"], settings.embedding_model, tag,
+         Jsonb(chunk_metadata(file_meta, chunk)))
+        for chunk in chunks
+    ]
+    with conn.cursor() as cursor:  # executemany sends the rows pipelined: one network wait, not one per chunk
+        cursor.executemany(
             "INSERT INTO document_chunks (document_id, document_version_id, chunk_index, start_page, "
             "end_page, section_title, paragraph_numbers, content, token_count, content_hash, "
             "embedding_model, embedding_model_version, metadata) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (document_id, version_id, chunk["chunk_index"], chunk["start_page"], chunk["end_page"],
-             chunk.get("section_title"), chunk.get("paragraph_numbers") or [], chunk["content"],
-             chunk["token_count"], chunk["content_hash"], settings.embedding_model, tag,
-             Jsonb(chunk_metadata(file_meta, chunk))),
-        )
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", rows)
 
 
 def load_chunks(conn, version_id: int, tag: str) -> list:
@@ -72,10 +78,9 @@ def fetch_unembedded(conn, version_id: int, tag: str, limit: int) -> list:
     ).fetchall()
 
 
-def set_embeddings(conn, items: list) -> None:
-    for chunk_id, vector in items:
-        conn.execute("UPDATE document_chunks SET embedding = %s::vector WHERE id = %s",
-                     (vector_literal(vector), chunk_id))
+def set_embeddings(conn, items: list) -> int:
+    """Store (chunk id, vector) pairs in one bulk write; returns how many chunks were updated."""
+    return write_embeddings(conn, items, settings.embedding_dim)
 
 
 def chunk_counts(conn, version_id: int, tag: str) -> dict:

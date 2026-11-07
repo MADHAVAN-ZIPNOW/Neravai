@@ -9,6 +9,12 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
     DATA_ROOT: /data
+    # Models are cached in /models (checked: tokenizer + model load offline). No Hugging Face calls at start-up.
+    HF_HUB_OFFLINE: "1"
+    TRANSFORMERS_OFFLINE: "1"
+    # Heavy stages run on their own queues; every other stage stays on ingest.jobs. Needs the worker-ocr,
+    # worker-embed and worker-index services below (a stage mapped to a queue nobody consumes would stall).
+    STAGE_QUEUES_JSON: '{"OCR_RUNNING":"ingest.ocr","EMBEDDING":"ingest.embed","INDEXING":"ingest.index","VERSION_CLEANUP":"ingest.index","ACCEPTANCE_TESTING":"ingest.index"}'
   volumes:
     - ${DATA_DIR}:/data
     - ${MODELS_DIR}:/models
@@ -73,6 +79,12 @@ services:
     command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:  # same as the shared list, plus the unprocessed case files (read-only) for the dashboard's bulk-load button
+      - ${DATA_DIR}:/data
+      - ${MODELS_DIR}:/models
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+      - ${SOURCE_DIR:?set SOURCE_DIR in .env (folder holding the unprocessed case files)}:/source:ro
 
   watcher:
     <<: *backend
@@ -81,9 +93,37 @@ services:
       <<: *backend-env
       WATCHER_RECOVER: ${WATCHER_RECOVER:-true}
 
+  # Main queue: validate, extract, clean, layout, structure, chunk (cheap stages). Scale with --scale worker=N.
   worker:
     <<: *backend
     command: ["python", "-m", "app.workers.worker"]
+
+  # OCR: long and CPU-heavy, one job per worker at a time. Raise OCR_MAX_WORKERS (pages in parallel) before adding replicas.
+  worker-ocr:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    environment:
+      <<: *backend-env
+      WORKER_QUEUE: ingest.ocr
+      WORKER_PREFETCH: ${OCR_PREFETCH:-1}
+
+  # Embedding: holds the model in memory (CPU). Keep replicas low; each uses TORCH_THREADS cores.
+  worker-embed:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    environment:
+      <<: *backend-env
+      WORKER_QUEUE: ingest.embed
+      WORKER_PREFETCH: ${EMBED_PREFETCH:-2}
+
+  # Index, version cleanup, acceptance tests: short database work.
+  worker-index:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    environment:
+      <<: *backend-env
+      WORKER_QUEUE: ingest.index
+      WORKER_PREFETCH: ${INDEX_PREFETCH:-5}
 
   dashboard:
     build:

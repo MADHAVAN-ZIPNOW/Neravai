@@ -12,7 +12,6 @@ from app.pipeline.chunk_stage import chunk_tag
 from app.pipeline.context import JobContext
 from app.pipeline.errors import PermanentError, RetryableError
 
-BATCH_SIZE = 32
 MAX_ATTEMPTS = 3
 _model: Optional[object] = None
 
@@ -43,7 +42,8 @@ def cache_key(text: str) -> str:
 def encode_with_backoff(texts: List[str]) -> np.ndarray:
     for attempt in range(MAX_ATTEMPTS):
         try:
-            return get_model().encode(texts, batch_size=16, normalize_embeddings=True, convert_to_numpy=True)
+            return get_model().encode(texts, batch_size=settings.embed_model_batch, normalize_embeddings=True,
+                                      convert_to_numpy=True)
         except Exception as error:
             if attempt == MAX_ATTEMPTS - 1:
                 raise RetryableError(f"embedding failed: {error}")
@@ -61,9 +61,11 @@ def embed_rows(rows: list) -> list:
     missing = [i for i, v in enumerate(vectors) if v is None]
     if missing:
         fresh = encode_with_backoff([texts[i] for i in missing])
+        pipe = cache.pipeline()  # one round trip to Redis for the whole batch
         for slot, vector in zip(missing, fresh):
             vectors[slot] = vector.astype(np.float32)
-            cache.set(keys[slot], vectors[slot].tobytes())
+            pipe.set(keys[slot], vectors[slot].tobytes())
+        pipe.execute()
     return [(row["id"], vector) for row, vector in zip(rows, vectors)]
 
 
@@ -71,15 +73,14 @@ def embed(ctx: JobContext) -> None:
     tag, total = chunk_tag(ctx), 0
     while True:
         with db() as conn:
-            rows = fetch_unembedded(conn, ctx.version_id, tag, BATCH_SIZE)
+            rows = fetch_unembedded(conn, ctx.version_id, tag, settings.embed_write_batch)
         if not rows:
             break
-        items = embed_rows(rows)
+        items = embed_rows(rows)  # vectors are cached in Redis, so a crash before the write below costs little
         if any(len(vector) != settings.embedding_dim for _id, vector in items):
             raise PermanentError("embedding dimension does not match the database column", "failed")
         with db() as conn:
-            set_embeddings(conn, items)
+            set_embeddings(conn, items)  # one atomic bulk write; chunks that already have a vector are skipped
         total += len(items)
-        if total % (BATCH_SIZE * 5) == 0:
-            ctx.info("EMBEDDING", f"{total} chunks embedded")
+        ctx.info("EMBEDDING", f"{total} chunks embedded")
     ctx.info("EMBEDDING", f"{total} chunk embeddings stored (model {settings.embedding_model_version})")

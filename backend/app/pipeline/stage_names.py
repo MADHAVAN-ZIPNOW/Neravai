@@ -22,9 +22,10 @@ STAGE_STATUS = {
     "ACCEPTANCE_TESTING": "ACCEPTANCE_TESTING",
 }
 
-# Stage -> queue. v1 runs everything on one queue; to scale, point OCR_RUNNING / EMBEDDING at their own
-# queue names (env STAGE_QUEUES_JSON='{"OCR_RUNNING":"ingest.ocr"}') and start a worker per queue.
-STAGE_QUEUES = json.loads(os.environ.get("STAGE_QUEUES_JSON", "{}"))
+# Stage -> queue. Unset means everything runs on one queue. To split, map heavy stages to their own queues
+# (env STAGE_QUEUES_JSON='{"OCR_RUNNING":"ingest.ocr","EMBEDDING":"ingest.embed"}') and start a worker per queue
+# (WORKER_QUEUE=...). Unmapped stages stay on ingest.jobs; consecutive stages with the same queue run in place.
+STAGE_QUEUES = json.loads(os.environ.get("STAGE_QUEUES_JSON") or "{}")
 
 
 def queue_for(stage: str) -> str:

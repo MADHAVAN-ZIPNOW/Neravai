@@ -2,12 +2,13 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
+from typing import Optional
 
 from app.core.fsutil import move_unique
 from app.core.queueing import JOBS_QUEUE, publish_job
 from app.core.redis_client import acquire_lock, release_lock
 from app.db.connection import db
-from app.db.documents_repo import get_version, update_version
+from app.db.documents_repo import count_pages_needing_ocr, get_version, update_version
 from app.db.jobs_repo import TERMINAL_STATUSES, add_error, done_stages
 from app.pipeline.acceptance_stage import acceptance
 from app.pipeline.chunk_stage import chunk, chunk_quality
@@ -100,16 +101,25 @@ def run_stage(ctx: JobContext, name: str, handler) -> None:
     ctx.reload()
 
 
-def run_pipeline(ctx: JobContext, queue: str) -> None:
+def stage_is_noop(ctx: JobContext, name: str) -> bool:
+    """A stage with nothing to do runs in place instead of hopping queues (native-text files skip the OCR queue)."""
+    if name != "OCR_RUNNING" or not ctx.version_id:
+        return False
+    with db() as conn:
+        return count_pages_needing_ocr(conn, ctx.version_id) == 0
+
+
+def run_pipeline(ctx: JobContext, queue: str) -> Optional[str]:
+    """Runs stages owned by `queue`. Returns the queue of the next stage when another worker type owns it."""
     with db() as conn:
         finished = done_stages(conn, ctx.job_id)
     for name, handler in STAGES:
         if name in finished:
             continue
         target_queue = queue_for(name)
-        if target_queue != queue:
-            publish_job(ctx.job_id, target_queue)  # another worker type owns this stage
-            return
+        if target_queue != queue and not stage_is_noop(ctx, name):
+            ctx.info(name, f"queued for {target_queue}")  # also marks the start of the queue wait
+            return target_queue
         try:
             run_stage(ctx, name, handler)
         except EarlyFinish as early:
@@ -131,16 +141,24 @@ def run_pipeline(ctx: JobContext, queue: str) -> None:
     warnings = ctx.meta.get("warnings", [])
     status = "COMPLETED_WITH_WARNINGS" if warnings else "COMPLETED"
     finish(ctx, status, "; ".join(warnings) or "indexed and verified", "processed")
+    return None
 
 
 def run_job(job_id: int, queue: str = JOBS_QUEUE) -> bool:
-    """Returns False when another worker holds the job lock (caller re-queues it)."""
+    """Returns False when another worker holds the job lock (caller re-queues it).
+
+    The hand-off to the next stage's queue is published after the lock is released, so the receiving worker
+    never finds the job still locked. If that publish fails, the job is retried from its last finished stage.
+    """
     if not acquire_lock(f"job:{job_id}"):
         return False
+    next_queue = None
     try:
         ctx = JobContext(job_id)
         if ctx.job["status"] not in TERMINAL_STATUSES:
-            run_pipeline(ctx, queue)
-        return True
+            next_queue = run_pipeline(ctx, queue)
     finally:
         release_lock(f"job:{job_id}")
+    if next_queue:
+        publish_job(job_id, next_queue)
+    return True

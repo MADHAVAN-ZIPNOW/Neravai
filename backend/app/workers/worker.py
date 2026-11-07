@@ -8,8 +8,8 @@ import time
 from app.core.config import settings
 from app.core.fsutil import ensure_data_dirs
 from app.core.logging_setup import setup_logging
-from app.core.queueing import (DEAD_QUEUE, JOBS_QUEUE, RETRY_DELAYS_MS, connect, declare_topology, publish,
-                               retry_queue)
+from app.core.queueing import (DEAD_QUEUE, EMBED_QUEUE, INDEX_QUEUE, JOBS_QUEUE, OCR_QUEUE, RETRY_DELAYS_MS,
+                               connect, declare_topology, publish, retry_expiration_ms, retry_queue)
 from app.core.redis_client import heartbeat, refresh_lock
 from app.db.connection import db
 from app.db.jobs_repo import add_event, get_job, update_job
@@ -18,6 +18,10 @@ from app.pipeline.runner import dead_letter, run_job
 
 logger = logging.getLogger("worker")
 QUEUE = os.environ.get("WORKER_QUEUE", JOBS_QUEUE)
+# Jobs held by a worker (unacked) per queue. OCR jobs are long and CPU-heavy, so one at a time;
+# index jobs are short database work, so a few in flight. Override with WORKER_PREFETCH.
+PREFETCH_DEFAULTS = {OCR_QUEUE: 1, EMBED_QUEUE: 2, INDEX_QUEUE: 5}
+PREFETCH = int(os.environ.get("WORKER_PREFETCH", PREFETCH_DEFAULTS.get(QUEUE, 1)))
 NAME = f"worker-{QUEUE}-{socket.gethostname()}"
 state = {"status": "idle", "job_id": None}
 
@@ -42,7 +46,7 @@ def schedule_retry(channel, job_id: int, error: Exception) -> None:
             add_event(conn, job_id, job["current_stage"] or "QUEUED", "RETRY",
                       f"retry {attempt}/{settings.max_retries} in {RETRY_DELAYS_MS[min(attempt, 3) - 1] // 1000}s")
     if attempt <= settings.max_retries:
-        publish(channel, retry_queue(attempt), {"job_id": job_id})
+        publish(channel, retry_queue(attempt), {"job_id": job_id}, retry_expiration_ms(attempt))
         return
     dead_letter(job_id, str(error))
     publish(channel, DEAD_QUEUE, {"job_id": job_id, "error": str(error)[:500]})
@@ -75,9 +79,9 @@ def main() -> None:
             connection = connect()
             channel = connection.channel()
             declare_topology(channel)
-            channel.basic_qos(prefetch_count=1)
+            channel.basic_qos(prefetch_count=PREFETCH)
             channel.basic_consume(QUEUE, on_message)
-            logger.info("worker %s consuming %s", NAME, QUEUE)
+            logger.info("worker %s consuming %s (prefetch %d)", NAME, QUEUE, PREFETCH)
             channel.start_consuming()
         except Exception:
             logger.exception("worker connection lost; reconnecting in 5s")

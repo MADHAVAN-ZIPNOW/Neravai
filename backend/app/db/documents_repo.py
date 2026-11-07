@@ -54,6 +54,35 @@ def get_version(conn, version_id: int) -> Optional[dict]:
     return conn.execute("SELECT * FROM document_versions WHERE id = %s", (version_id,)).fetchone()
 
 
+def get_latest_version_files(conn, document_id: int) -> Optional[dict]:
+    """Stored file locations of the document's newest version."""
+    return conn.execute(
+        "SELECT v.id, v.file_name, v.storage_key, v.source_path FROM document_versions v "
+        "WHERE v.document_id = %s ORDER BY v.id DESC LIMIT 1",
+        (document_id,),
+    ).fetchone()
+
+
+def get_latest_normalized_pdf(conn, document_id: int) -> Optional[str]:
+    """Path of the PDF rendition (original PDF, or the converted DOCX/image) used for the newest version."""
+    row = conn.execute(
+        "SELECT j.meta->>'normalized_pdf' AS path FROM ingestion_jobs j "
+        "WHERE j.document_version_id = (SELECT max(id) FROM document_versions WHERE document_id = %s) "
+        "ORDER BY j.id DESC LIMIT 1",
+        (document_id,),
+    ).fetchone()
+    return row["path"] if row else None
+
+
+def get_latest_page_text(conn, document_id: int, page_number: int) -> Optional[dict]:
+    return conn.execute(
+        "SELECT p.page_number, coalesce(p.text, '') AS text FROM document_pages p "
+        "WHERE p.page_number = %s AND p.document_version_id = ("
+        "SELECT max(id) FROM document_versions WHERE document_id = %s)",
+        (page_number, document_id),
+    ).fetchone()
+
+
 def update_version(conn, version_id: int, **fields) -> None:
     unknown = set(fields) - VERSION_FIELDS
     if unknown:
@@ -95,6 +124,12 @@ def load_pages(conn, version_id: int) -> list:
         "SELECT * FROM document_pages WHERE document_version_id = %s ORDER BY page_number",
         (version_id,),
     ).fetchall()
+
+
+def count_pages_needing_ocr(conn, version_id: int) -> int:
+    return conn.execute(
+        "SELECT count(*) AS n FROM document_pages WHERE document_version_id = %s AND needs_ocr",
+        (version_id,)).fetchone()["n"]
 
 
 def update_page(conn, version_id: int, page_number: int, **fields) -> None:
