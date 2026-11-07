@@ -17,6 +17,10 @@ x-backend: &backend
     STAGE_QUEUES_JSON: '{"OCR_RUNNING":"ingest.ocr","EMBEDDING":"ingest.embed","INDEXING":"ingest.index","VERSION_CLEANUP":"ingest.index","ACCEPTANCE_TESTING":"ingest.index"}'
   volumes:
     - ${DATA_DIR}:/data
+    # Files being processed and their work folders live on a local Docker volume, not the Windows share (F:):
+    # opening and rendering a PDF there was ~10x slower and gave random "Errno 5" read errors. F: stays the
+    # drop-in folder (incoming) and the archive (processed, failed, quarantine).
+    - processing_data:/data/processing
     - ${MODELS_DIR}:/models
     - ./backend/app:/app/app  # dev: code changes need only a restart, not an image rebuild
     - ./backend/alembic:/app/alembic
@@ -81,6 +85,7 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:  # same as the shared list, plus the unprocessed case files (read-only) for the dashboard's bulk-load button
       - ${DATA_DIR}:/data
+      - processing_data:/data/processing
       - ${MODELS_DIR}:/models
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
@@ -102,6 +107,7 @@ services:
   worker-ocr:
     <<: *backend
     command: ["python", "-m", "app.workers.worker"]
+    mem_limit: 3g  # a runaway page kills this container, not the whole Docker VM
     environment:
       <<: *backend-env
       WORKER_QUEUE: ingest.ocr
@@ -111,6 +117,7 @@ services:
   worker-embed:
     <<: *backend
     command: ["python", "-m", "app.workers.worker"]
+    mem_limit: 4g
     environment:
       <<: *backend-env
       WORKER_QUEUE: ingest.embed
@@ -173,6 +180,7 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  processing_data:
 
 
 
