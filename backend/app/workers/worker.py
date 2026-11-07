@@ -11,6 +11,7 @@ from app.core.logging_setup import setup_logging
 from app.core.queueing import (DEAD_QUEUE, EMBED_QUEUE, INDEX_QUEUE, JOBS_QUEUE, OCR_QUEUE, RETRY_DELAYS_MS,
                                connect, declare_topology, publish, retry_expiration_ms, retry_queue)
 from app.core.redis_client import heartbeat, refresh_lock
+from app.workers.crash_guard import is_crash_loop, record_worker_death
 from app.db.connection import db
 from app.db.jobs_repo import add_event, get_job, update_job
 from app.pipeline.errors import RetryableError
@@ -56,6 +57,13 @@ def on_message(channel, method, _properties, body) -> None:
     job_id = json.loads(body)["job_id"]
     state.update(status="busy", job_id=job_id)
     try:
+        if method.redelivered:  # the previous worker died while holding this job
+            crashes = record_worker_death(job_id)
+            if is_crash_loop(crashes):
+                logger.error("job %s killed its worker %d times; dead-lettering it", job_id, crashes)
+                dead_letter(job_id, f"worker process died {crashes} times while processing this job")
+                publish(channel, DEAD_QUEUE, {"job_id": job_id, "error": "crash loop"})
+                return
         if not run_job(job_id, QUEUE):
             logger.info("job %s is locked by another worker; re-queued for later", job_id)
             publish(channel, retry_queue(1), {"job_id": job_id})  # comes back after the lock frees

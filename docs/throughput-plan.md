@@ -23,6 +23,14 @@ What this says:
    - `CHUNKING`: 27 x `ConnectionError huggingface.co`. `tokens.py` loads the tokenizer by name, so every process start calls the HF hub. Setting `HF_HUB_OFFLINE=1` stops that, once the model and tokenizer are confirmed to be in `/models`.
 3. Compute order of cost: embedding, then OCR, then normalising (conversion). My earlier claim that OCR dominates is true only for scanned files (p95), not on average.
 
+### 1b. Root cause found: a poison-pill job was crash-looping the worker
+Job 2156 (`Sc an.pdf`, 5 scanned pages) started `OCR_RUNNING` **53 times between 04:49 and 13:16 UTC** on 2026-11-07. Docker showed the worker dying with exit code 139 (segmentation fault). Reproduced in a throwaway process with `faulthandler`: with `OCR_MAX_WORKERS=2`, two threads call `fitz.open` in `render_gray` at the same moment and **MuPDF segfaults** (PyMuPDF is not thread-safe). RabbitMQ then redelivers the unacknowledged message to the restarted worker, which crashes again. Any multi-page scan can trigger it, so this is a likely cause of much of the idle time and "locked by another worker" re-queues.
+Fixed: `pipeline/pdf_lock.py` (one lock around every PDF open/render done from OCR threads; Tesseract and image clean-up still run in parallel) and `workers/crash_guard.py` (a redelivered job's crash count is stored in `meta.worker_crashes`; after more than `MAX_RETRIES` deaths it is dead-lettered instead of looping). After restarting the worker, job 2156 finished all stages and the worker has had 0 restarts since.
+**This changes the OCR plan below:** raising `OCR_MAX_WORKERS` is only safe with that lock; real CPU scaling needs OCR in separate processes (or one PDF render process feeding Tesseract workers).
+
+### 1c. What the F: mount costs (measured, same 5-page scan)
+Open + render page 1 at 300 dpi: **4.4-5.7 s from the F: bind mount, 0.57 s from the container's local disk** (about 10x). Full single-attempt OCR of one page: 10-30 s of which 5-21 s was the render. Data is small: `processing/` 0.17 GB (almost all `.work`), `processed/` 0.64 GB, so moving the active folders to a Docker volume is cheap. F: itself is a healthy NVMe SSD; the `Errno 5` errors come from the Windows file share, not the disk.
+
 ## 2. Done in this step
 
 | Change | Files |
@@ -44,7 +52,7 @@ Idempotency: a retried embedding batch rewrites nothing (`embedding IS NULL` gua
 ## 3. OCR parallelization plan (not implemented)
 Current: `ThreadPoolExecutor(OCR_MAX_WORKERS=2)`, Tesseract pinned to 1 thread, up to 3 attempts per page. Attempts 2 and 3 both use (boosted dpi, aggressive) so the identical image is rendered and denoised twice.
 1. **Reuse work between attempts**: cache the preprocessed image per (dpi, aggressive) for the page. Zero quality change, removes one render + denoise from every failing page.
-2. **One PDF handle per worker thread** (thread-local, opened once per job). PyMuPDF documents are **not thread-safe**, so one shared handle across threads is not an option.
+2. **PDF access stays serialised** (`PDF_LOCK`, done). One shared handle across threads is not an option: MuPDF is not thread-safe (see 1b). Cheapest safe speed-up: render a page once under the lock and reuse it for every attempt.
 3. **Cheap first**: attempt 1 = 300 dpi, `--psm 3`, current light preprocessing, skip the 33-rotation skew search (use a projection-variance estimate on a downscaled image, ±3°). Attempt 2 = alternate language / psm. Attempt 3 = denoise + full deskew. Keep `is_good_enough` as the gate.
 4. **Workers** = `OCR_MAX_WORKERS` default `max(1, cpu_count - 1)`, still configurable; keep `OMP_THREAD_LIMIT=1`. Memory guard: each worker holds ~100-150 MB at 4200 px.
 5. **Page cache** in Redis keyed `sha256(file_hash, page, dpi, psm, lang, preprocess-version)` -> OcrResult JSON (also speeds re-OCR and reprocess).

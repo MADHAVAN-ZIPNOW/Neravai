@@ -100,6 +100,23 @@ def wait_for(job_ids: List[int], timeout_minutes: int) -> bool:
     return False
 
 
+def clear_embedding_cache(document_ids: List[int]) -> int:
+    """Delete the Redis-cached vectors of these documents' chunks, so a re-run really runs the model.
+
+    Only a speed cache: vectors are recomputed identically. Without this a re-run of already-ingested files hits the
+    cache and the embedding stage looks almost free.
+    """
+    from app.core.redis_client import get_redis
+    from app.pipeline.embed_stage import cache_key, embedding_text
+
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT c.section_title, c.content FROM document_chunks c JOIN documents d "
+            "ON d.active_version_id = c.document_version_id WHERE d.id = ANY(%s)", (document_ids,)).fetchall()
+    keys = [cache_key(embedding_text(row)) for row in rows]
+    return get_redis().delete(*keys) if keys else 0
+
+
 def run_sample(args) -> None:
     with db() as conn:
         ids = [int(x) for x in args.document_ids.split(",")] if args.document_ids else pick_sample(conn, args.scanned, args.native)
@@ -107,6 +124,8 @@ def run_sample(args) -> None:
     if not args.confirm:
         print("dry run: nothing started. Add --confirm to re-run these documents through the pipeline.")
         return
+    if args.clear_embedding_cache:
+        print(f"cleared {clear_embedding_cache(ids)} cached vectors for the sample")
     job_ids = [reprocess_document(document_id, ACTOR) for document_id in ids]
     print(f"started jobs {job_ids}; waiting up to {args.timeout} min")
     if not wait_for(job_ids, args.timeout):
@@ -128,6 +147,8 @@ def main(argv: Optional[list] = None) -> None:
     run.add_argument("--native", type=int, default=5)
     run.add_argument("--label", default="run")
     run.add_argument("--timeout", type=int, default=120, help="minutes to wait for the jobs")
+    run.add_argument("--clear-embedding-cache", action="store_true",
+                     help="drop the sample's cached vectors first so embedding is really measured")
     run.add_argument("--confirm", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "run":
