@@ -17,6 +17,7 @@ from app.pipeline.text_quality import is_tamil
 MIN_AFFECTED_USES = 25  # fewer affected words than this: not worth treating the file as a symbol-font file
 SAMPLE_WORDS = 500  # unique affected words read with OCR
 STACK = 40  # word crops stacked into one OCR image
+MAX_BLANK_RETRIES = 80  # words whose stacked reading came back blank get one single-word read (most frequent first)
 ZOOM = 8
 MIN_VOTES = 2  # a symbol's meaning needs this many different words behind it ...
 MIN_USES_ALONE = 5  # ... or one word, unopposed, that occurs at least this often
@@ -27,6 +28,7 @@ GLYPH_AGREEMENT = 0.75
 GLYPH_MARGIN = 0.5  # points of space kept around a glyph when it is cropped: little, so neighbours stay out
 SIGN_LIKE_SHARE = 0.9  # share of a symbol's uses that follow a consonant for it to count as a vowel sign
 VOWEL_SIGNS = set("ாிீுூெேைொோௌ")  # ா ி ீ ு ூ ெ ே ை ொ ோ ௌ
+CONSONANT_WITH_PULLI = re.compile(f"[{CONSONANT}]்")  # ற் ல் ம் ...
 MAX_CODE_SPAN = 4  # a symbol stands for at most this many Tamil characters (ஸ்ரீ is four)
 SPAN_COST = {1: 0.4, 2: 0.0, 3: 0.5, 4: 1.0}
 MATCH_COST, OTHER_COST = 0.0, 2.0
@@ -140,6 +142,13 @@ def collect_words(pdf, numbers: Sequence[int], fonts: Sequence[str]):
     return uses, where
 
 
+def read_single(image) -> str:
+    """One word image read on its own (a single text line)."""
+    import pytesseract
+
+    return tamil_only(pytesseract.image_to_string(image, lang="tam", config="--psm 7 --oem 1"))
+
+
 def read_sample(pdf, uses: Counter, where) -> Dict[Key, str]:
     sample = [key for key, _count in uses.most_common(SAMPLE_WORDS)]
     readings: Dict[Key, str] = {}
@@ -147,6 +156,11 @@ def read_sample(pdf, uses: Counter, where) -> Dict[Key, str]:
         batch = sample[start:start + STACK]
         images = [render_box(pdf[where[key][0]], where[key][1]) for key in batch]
         readings.update(zip(batch, ocr_stack(images)))
+    # The stacked read can lose a word completely, and it is often the most frequent one (மற்றும் "and" was blank
+    # in every copy, so its symbols were never learned and every copy kept an undecoded mark). Read those alone.
+    blanks = [key for key in sample if not readings.get(key)][:MAX_BLANK_RETRIES]
+    for key in blanks:
+        readings[key] = read_single(render_box(pdf[where[key][0]], where[key][1]))
     return readings
 
 
@@ -202,11 +216,20 @@ def sign_like(key: Key, uses: Counter, after_consonant: Counter) -> bool:
     return uses[key] >= MIN_GLYPH_USES and after_consonant[key] / uses[key] >= SIGN_LIKE_SHARE
 
 
+def fits_a_sign_like_symbol(meaning: str) -> bool:
+    """A vowel sign, or a consonant with its dot (ற், ல், ம்): that also follows a consonant, as in மற்றும்."""
+    return meaning in VOWEL_SIGNS or bool(CONSONANT_WITH_PULLI.fullmatch(meaning))
+
+
 def restrict_to_signs(words: Dict[Key, Counter], signs: Sequence[Key]) -> None:
-    """For sign-like symbols only vowel signs are possible meanings: OCR noise about letters is dropped."""
+    """For sign-like symbols only signs are possible meanings: OCR noise about plain letters is dropped.
+
+    A consonant with its dot is kept: it is written right after a consonant too, so a symbol that always follows
+    one (the ற் of மற்றும்) looks like a vowel sign, and dropping its meaning left it undecoded in every copy.
+    """
     for key in signs:
         if key in words:
-            for meaning in [m for m in words[key] if m not in VOWEL_SIGNS]:
+            for meaning in [m for m in words[key] if not fits_a_sign_like_symbol(m)]:
                 del words[key][meaning]
 
 
