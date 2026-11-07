@@ -56,6 +56,22 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   return (await response.json()) as T;
 }
 
+/** Fetches a file with the login header (an iframe/img tag cannot send it) and returns it as a blob. */
+export async function apiBlob(path: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
+  } catch {
+    throw new ApiError(0, 'Cannot reach the API. Is the backend running?');
+  }
+  if (response.status === 401) {
+    clearCredentials();
+    throw new ApiError(401, 'Invalid or expired credentials');
+  }
+  if (!response.ok) throw new ApiError(response.status, await readErrorMessage(response));
+  return response.blob();
+}
+
 export function buildQuery(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {

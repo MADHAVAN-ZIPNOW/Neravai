@@ -8,7 +8,10 @@ import { ErrorBoundary } from './error-boundary';
 import { PageButtons } from './page-buttons';
 import { Sidebar } from './sidebar';
 
-/** Exactly one viewport tall; every region below clips instead of scrolling. */
+/**
+ * Exactly one viewport tall. Pages are laid out to fit it without scrolling; the main area only scrolls as a
+ * safety net, when a page has a minimum height and the window is shorter than that (small laptop screens, zoom).
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const { credentials, logout } = useAuth();
   const { role } = useRole();
@@ -36,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <PageButtons module={module} />
-        <main className="min-h-0 flex-1 overflow-hidden px-4 pb-4">
+        <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-4">
           <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
         </main>
       </div>

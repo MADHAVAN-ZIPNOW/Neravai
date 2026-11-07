@@ -19,7 +19,20 @@ export function buildJobColumns({ canRetry, retryDisabled, onRetry }: JobColumnO
     { header: 'Status', cell: (job) => <StatusBadge status={job.status} /> },
     { header: 'Rollback / warnings', cell: (job) => <RollbackBadge job={job} /> },
     { header: 'Stage', cell: (job) => job.current_stage ?? '—', clamp: true, width: 'w-40' },
-    { header: 'Error', cell: (job) => <span title={job.error_message ?? undefined}>{job.error_message ?? '—'}</span>, clamp: true, width: 'w-72' },
+    {
+      header: 'Why it failed',
+      cell: (job) =>
+        job.failure ? (
+          <span title={`${job.failure.reason}. ${job.failure.advice}${job.error_message ? ` (${job.error_message})` : ''}`}>
+            <span className="font-medium">{job.failure.reason}</span>
+            <span className="block text-xs text-slate-600">{job.failure.advice}</span>
+          </span>
+        ) : (
+          <span title={job.error_message ?? undefined}>{job.error_message ?? '—'}</span>
+        ),
+      clamp: true,
+      width: 'w-80',
+    },
     { header: 'Retries', cell: (job) => job.retry_count },
     { header: 'Updated', cell: (job) => formatDateTime(job.updated_at), className: 'whitespace-nowrap' },
     {
@@ -33,7 +46,11 @@ export function buildJobColumns({ canRetry, retryDisabled, onRetry }: JobColumnO
             Details
           </Link>
           {canRetry && (
-            <Button disabled={retryDisabled} onClick={() => onRetry(job)}>
+            <Button
+              disabled={retryDisabled || job.failure?.retryable === false}
+              title={job.failure?.retryable === false ? job.failure.advice : undefined}
+              onClick={() => onRetry(job)}
+            >
               Retry
             </Button>
           )}

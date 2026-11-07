@@ -46,6 +46,137 @@ export interface DocumentRow {
 
 export type RollbackStatus = 'NOT_NEEDED' | 'ROLLED_BACK' | 'ROLLBACK_FAILED';
 
+/** Plain-language reason a job failed, and whether the Retry button can help (null while the job is not failed). */
+export interface JobFailure {
+  reason: string;
+  retryable: boolean;
+  advice: string;
+}
+
+export interface PipelineBacklog {
+  source_available: boolean;
+  source_total: number;
+  remaining: number;
+  unfinished_jobs: number;
+  parked_jobs: number;
+  parked_files: string[];
+  /** Documents with unreadable or nothing-searchable text that the Run button will read again. */
+  rerun_documents: number;
+  batch_size: number;
+}
+
+export interface RetrievalScores {
+  probes: number;
+  hit_at_1: number | null;
+  hit_at_5: number | null;
+  mrr: number | null;
+}
+
+/** Result of the search check: how often a question built from stored text finds the chunk it came from. */
+export interface RetrievalCheck extends RetrievalScores {
+  note?: string;
+  top_k?: number;
+  by_group?: Record<string, RetrievalScores>;
+  misses?: { query: string; kind: string; expected: string }[];
+}
+
+export interface ScoreCriterion {
+  name: string;
+  label: string;
+  /** 0 to 1, or null when there is nothing to measure yet. */
+  value: number | null;
+  weight: number;
+  detail: string;
+}
+
+export interface QualityScorecard {
+  /** 0 to 100, or null when nothing is stored yet. */
+  score: number | null;
+  grade: string;
+  criteria: ScoreCriterion[];
+  not_measured: string[];
+  chunks: number;
+  unreadable_chunks: number;
+  documents_with_problems: { document_id: number; file_name: string; ok: number; suspect: number; garbled: number }[];
+}
+
+/** One Start-fresh archive: the time it ran and how many files it set aside, per folder they came from. */
+export interface ArchiveBatch {
+  name: string;
+  files: number;
+  by_folder: Record<string, number>;
+}
+
+export interface ArchiveFile {
+  /** 'folder/relative/path' inside the archive batch. */
+  path: string;
+  name: string;
+  folder: string;
+  size_bytes: number;
+  /** True when a later Run would load this file again from the source folder anyway. */
+  in_source: boolean;
+}
+
+export interface ArchiveFileList {
+  items: ArchiveFile[];
+  total: number;
+}
+
+export interface ArchiveFilter {
+  batch: string;
+  folder: string;
+  only_missing: boolean;
+}
+
+/** What Start fresh would remove and move. `blocked_reason` says why it cannot run right now (null when it can). */
+export interface FreshStartPreview {
+  documents: number;
+  pages: number;
+  chunks: number;
+  vectors: number;
+  jobs: number;
+  files: Record<string, number>;
+  archive_folder: string;
+  blocked_reason: string | null;
+}
+
+export interface FreshStartResult {
+  removed: { documents: number; pages: number; chunks: number; vectors: number; jobs: number };
+  archived_files: Record<string, number>;
+  archive_folder: string;
+  queue_messages_purged: number;
+}
+
+export interface RunResult {
+  resumed: number;
+  rerun: number;
+  copied: number;
+  failed: number;
+  remaining: number | null;
+  /** Why files were not loaded (for example: the pipeline is still busy), or null. */
+  note: string | null;
+}
+
+export interface VectorNeighbour {
+  chunk_id: number;
+  chunk_index: number;
+  document_id: number;
+  file_name: string;
+  similarity: number;
+  preview: string;
+}
+
+export interface VectorInfo {
+  chunk_id: number;
+  dims: number;
+  norm: number;
+  min: number;
+  max: number;
+  mean: number;
+  values: number[];
+  neighbours: VectorNeighbour[];
+}
+
 export interface JobRow {
   id: number;
   document_version_id: number | null;
@@ -56,6 +187,7 @@ export interface JobRow {
   error_message: string | null;
   rollback_status: RollbackStatus;
   warnings: string[];
+  failure: JobFailure | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -117,6 +249,11 @@ export interface PageRow {
   text_preview: string;
 }
 
+export interface PageText {
+  page_number: number;
+  text: string;
+}
+
 /** File-level metadata stored on every chunk row (plus the chunk's own fields, which ChunkRow already has). */
 export interface ChunkMetadata {
   document_id: number;
@@ -137,6 +274,34 @@ export interface ChunkMetadata {
   content_hash: string;
 }
 
+/** waiting = held until someone decides; rejected = decided "Not OK" and set aside (kept, not deleted). */
+export type ImageStatus = 'waiting' | 'rejected';
+
+export interface ImageItem {
+  path: string;
+  name: string;
+  size_bytes: number;
+  modified: number;
+}
+
+export interface ImageList {
+  items: ImageItem[];
+  total: number;
+  /** Where these files are on the machine, so unwanted ones can be deleted by hand. */
+  folder: string;
+  waiting: number;
+  rejected: number;
+}
+
+export interface TextQuality {
+  score: number;
+  /** ok = readable, suspect = readable but doubtful, garbled = unreadable (never indexed). */
+  verdict: 'ok' | 'suspect' | 'garbled';
+  reasons: string[];
+  tamil_tokens: number;
+  latin_tokens: number;
+}
+
 export interface ChunkRow {
   id: number;
   document_id: number;
@@ -155,19 +320,26 @@ export interface ChunkRow {
   created_at: string;
   metadata: ChunkMetadata;
   content: string;
+  text_quality: TextQuality;
 }
 
 export interface OverviewMetrics {
-  documents_total: number;
-  completed: number;
-  processing: number;
-  failed: number;
-  needs_review: number;
   pages_total: number;
   chunks_total: number;
   vectors_total: number;
   queue_depth: number;
   dead_letter: number;
+  /** Every received file is in exactly one of the five boxes below, so they add up to files_received. */
+  files_received: number;
+  in_vector_db: number;
+  partly_in_vector_db: number;
+  needs_review: number;
+  in_progress: number;
+  failed_or_skipped: number;
+  pages_held: number;
+  chunks_without_vector: number;
+  /** Chunks in the vector DB whose text is unreadable. Should be 0. */
+  unreadable_chunks: number;
 }
 
 export interface QueueMetrics {

@@ -2,9 +2,9 @@ import { Link } from 'react-router-dom';
 import { formatDateTime, formatNumber } from '../../../lib/format';
 import { Button } from '../../../ui/button';
 import type { Column } from '../../../ui/paged-table';
-import { StatusBadge } from '../../../ui/status-badge';
 import type { ActionTarget } from '../hooks/use-document-actions';
 import type { DocumentRow } from '../services/ingestion-types';
+import { DocumentStatus } from './document-status';
 
 interface DocumentColumnOptions {
   isAdmin: boolean;
@@ -26,7 +26,7 @@ export function buildDocumentColumns({ isAdmin, busy, onAction }: DocumentColumn
       width: 'w-60',
     },
     { header: 'Version', cell: (doc) => (doc.version_number === null ? '—' : `v${doc.version_number}`) },
-    { header: 'Status', cell: (doc) => <StatusBadge status={doc.job_status ?? doc.version_status} /> },
+    { header: 'Status', cell: (doc) => <DocumentStatus doc={doc} /> },
     { header: 'Pages', cell: (doc) => formatNumber(doc.page_count) },
     { header: 'Chunks', cell: (doc) => formatNumber(doc.chunk_count) },
     { header: 'Embeddings', cell: (doc) => formatNumber(doc.embedding_count) },

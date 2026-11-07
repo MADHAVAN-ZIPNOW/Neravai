@@ -8,10 +8,11 @@ import { StatusBadge } from '../../../ui/status-badge';
 import { EmptyView } from '../../../ui/view-states';
 import { usePageReview, type ReviewTarget } from '../hooks/use-page-review';
 import type { OcrPage, ReocrDpi } from '../services/ingestion-types';
+import { ReasonCell } from './reason-cell';
 
 const DPI_OPTIONS: ReocrDpi[] = [400, 600];
 
-function confirmCopy(target: ReviewTarget): { title: string; message: string; label: string; danger: boolean } {
+export function confirmCopy(target: ReviewTarget): { title: string; message: string; label: string; danger: boolean } {
   const where = `page ${target.page} of "${target.fileName}"`;
   if (target.action === 'approve') {
     return { title: 'Approve & index page?', message: `${where} will be included in the chunks and indexed. A new job starts.`, label: 'Approve & Index', danger: false };
@@ -22,7 +23,7 @@ function confirmCopy(target: ReviewTarget): { title: string; message: string; la
   return { title: 'Re-run OCR?', message: `${where} will be re-OCR'd at ${target.dpi} dpi. A new job starts.`, label: 'Re-OCR', danger: false };
 }
 
-function ReviewActions({ page, disabled, onAction }: { page: OcrPage; disabled: boolean; onAction: (target: ReviewTarget) => void }) {
+export function ReviewActions({ page, disabled, onAction }: { page: OcrPage; disabled: boolean; onAction: (target: ReviewTarget) => void }) {
   const [dpi, setDpi] = useState<ReocrDpi>(400);
   const base = { documentId: page.document_id, page: page.page_number, fileName: page.file_name };
   const selectId = `dpi-${page.document_id}-${page.page_number}`;
@@ -71,7 +72,7 @@ function buildColumns(isAdmin: boolean, busy: boolean, onAction: (target: Review
     },
     { header: 'Page', cell: (page) => page.page_number },
     { header: 'Confidence', cell: (page) => formatPercent(page.ocr_confidence) },
-    { header: 'Reason', cell: (page) => <span title={page.review_reason ?? undefined}>{page.review_reason ?? '—'}</span>, clamp: true, width: 'w-56' },
+    { header: 'Why held, and what to do', cell: (page) => <ReasonCell reason={page.review_reason} />, width: 'w-96' },
     { header: 'Table', cell: (page) => (page.table_status === 'TABLE_NEEDS_REVIEW' ? <StatusBadge status={page.table_status} /> : (page.table_status ?? '—')) },
   ];
   if (isAdmin) {

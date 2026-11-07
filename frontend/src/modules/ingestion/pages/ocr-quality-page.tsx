@@ -10,6 +10,7 @@ import { StatCard } from '../../../ui/stat-card';
 import { StatusBadge } from '../../../ui/status-badge';
 import { SubTabs } from '../../../ui/sub-tabs';
 import { EmptyView, ErrorView, LoadingView } from '../../../ui/view-states';
+import { ReasonCell } from '../components/reason-cell';
 import { ReviewQueue } from '../components/review-queue';
 import { ingestionApi } from '../services/ingestion-api';
 import type { OcrPage } from '../services/ingestion-types';
@@ -30,6 +31,7 @@ const PAGE_COLUMNS: Column<OcrPage>[] = [
   { header: 'Page', cell: (page) => page.page_number },
   { header: 'Confidence', cell: (page) => formatPercent(page.ocr_confidence) },
   { header: 'Status', cell: (page) => <StatusBadge status={page.ocr_status} /> },
+  { header: 'Why, and what to do', cell: (page) => <ReasonCell reason={page.review_reason} />, width: 'w-96' },
 ];
 
 export function OcrQualityPage() {

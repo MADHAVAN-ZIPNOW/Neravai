@@ -1,34 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { formatDateTime, formatNumber } from '../../../lib/format';
-import { Button } from '../../../ui/button';
 import { Modal } from '../../../ui/modal';
 import { SubTabs } from '../../../ui/sub-tabs';
 import { TextPager } from '../../../ui/text-pager';
 import type { ChunkMetadata, ChunkRow } from '../services/ingestion-types';
 
-/** Fixed card height (px): the tab computes how many fit from this. */
-export const CHUNK_CARD_HEIGHT = 136;
-
 function pagesText(chunk: ChunkRow): string {
   return chunk.end_page === chunk.start_page ? `${chunk.start_page}` : `${chunk.start_page}–${chunk.end_page}`;
-}
-
-export function ChunkCard({ chunk, onOpen }: { chunk: ChunkRow; onOpen: () => void }) {
-  return (
-    <article className="flex h-full flex-col overflow-hidden rounded-md border border-slate-200 bg-white p-3">
-      <div className="flex shrink-0 items-start justify-between gap-2">
-        <h3 className="line-clamp-2 text-sm font-semibold text-slate-900">
-          #{chunk.chunk_index} · pages {chunk.start_page}
-          {chunk.end_page !== chunk.start_page && `–${chunk.end_page}`} · {formatNumber(chunk.token_count)} tokens
-          {chunk.section_title && ` · ${chunk.section_title}`}
-        </h3>
-        <Button variant="secondary" onClick={onOpen} aria-label={`Details for chunk ${chunk.chunk_index}`}>
-          Details
-        </Button>
-      </div>
-      <p className="line-clamp-3 break-words text-sm text-slate-700">{chunk.content}</p>
-    </article>
-  );
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
