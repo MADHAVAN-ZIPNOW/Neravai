@@ -70,7 +70,7 @@ Quality gate before enabling 1-5: run the benchmark sample under old and new set
 
 ## 4. Database
 - **Now**: HNSW index kept; writes batched (256/transaction). No schema change.
-- **Bulk backfill** (the remaining ~3,255 case files): drop `ix_chunks_embedding_hnsw`, load, then `CREATE INDEX CONCURRENTLY ix_chunks_embedding_hnsw ... USING hnsw (embedding vector_cosine_ops)` (set `maintenance_work_mem` high for the build). Search is a sequential scan while it is dropped. *Needs approval (index change on production data).*
+- **Bulk backfill** (CORRECTION: the earlier "3,255 remaining" was stale. Checked against `data/`: only about 930 of the 3,255 extracted files are unprocessed, 843 of them .jpg photos, so a bulk HNSW rebuild is probably not worth it): drop `ix_chunks_embedding_hnsw`, load, then `CREATE INDEX CONCURRENTLY ix_chunks_embedding_hnsw ... USING hnsw (embedding vector_cosine_ops)` (set `maintenance_work_mem` high for the build). Search is a sequential scan while it is dropped. *Needs approval (index change on production data).*
 - Not done yet: connection pool (`psycopg_pool` is a new dependency), buffered OCR progress events, structured per-stage CPU/queue metrics, readiness endpoint, queue-depth backpressure in the watcher, chunker tokenizing once. Order by measured payoff after the first benchmark.
 
 ## 5. Benchmark procedure
