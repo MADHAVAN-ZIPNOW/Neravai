@@ -18,6 +18,21 @@ def inside(bbox: List[float], outer: List[float]) -> bool:
     return outer[0] <= cx <= outer[2] and outer[1] <= cy <= outer[3]
 
 
+def side_by_side(a: dict, b: dict) -> bool:
+    """Do two blocks share (at least half of) the same height, i.e. sit next to each other on the page?"""
+    top, bottom = max(a["bbox"][1], b["bbox"][1]), min(a["bbox"][3], b["bbox"][3])
+    smaller = min(a["bbox"][3] - a["bbox"][1], b["bbox"][3] - b["bbox"][1])
+    return smaller > 0 and bottom - top >= 0.5 * smaller
+
+
+def has_two_columns(left: List[dict], right: List[dict]) -> bool:
+    """Real columns have blocks beside each other. A centred heading above a left-aligned list is not a column:
+    it falls on the 'right' of the page centre but never shares a height with the left blocks."""
+    paired_left = [a for a in left if any(side_by_side(a, b) for b in right)]
+    paired_right = [b for b in right if any(side_by_side(a, b) for a in left)]
+    return len(paired_left) >= MIN_COLUMN_BLOCKS and len(paired_right) >= MIN_COLUMN_BLOCKS
+
+
 def order_blocks(blocks: List[dict], width: float) -> tuple:
     """Reading order: top to bottom, but left column before right column inside two-column bands."""
     ordered, band, used_columns = [], [], False
@@ -26,7 +41,7 @@ def order_blocks(blocks: List[dict], width: float) -> tuple:
         nonlocal used_columns
         left = [b for b in band if (b["bbox"][0] + b["bbox"][2]) / 2 < width / 2]
         right = [b for b in band if b not in left]
-        if len(left) >= MIN_COLUMN_BLOCKS and len(right) >= MIN_COLUMN_BLOCKS:
+        if has_two_columns(left, right):
             used_columns = True
             ordered.extend(sorted(left, key=lambda b: b["bbox"][1]) + sorted(right, key=lambda b: b["bbox"][1]))
         else:
