@@ -68,7 +68,7 @@ def recover(channel) -> None:
         publish(channel, JOBS_QUEUE, {"job_id": job["id"]})
     root = data_dir("processing")
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d != ".work"]
+        dirs[:] = [d for d in dirs if not d.startswith(".work")]  # .work and the .work_archive_* left by "start fresh"
         for name in files:
             path = os.path.join(folder, name)
             if path not in known:

@@ -39,3 +39,26 @@ def test_files_are_moved_into_a_dated_archive_not_deleted(tmp_path, monkeypatch)
     assert (archive / "processed" / "case" / "a.pdf").read_bytes() == b"deed"
     assert (archive / "images" / "p.jpg").read_bytes() == b"photo"
     assert not os.path.exists(tmp_path / "processed")  # moved away, so the pipeline starts with empty folders
+
+
+def test_work_folder_is_renamed_inside_processing_not_copied_to_the_archive(tmp_path, monkeypatch):
+    monkeypatch.setattr(fresh_start, "data_dir", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(fresh_start, "ensure_data_dirs", lambda: None)
+    work = tmp_path / "processing" / ".work" / "abc"
+    work.mkdir(parents=True)
+    (work / "normalized.pdf").write_bytes(b"converted")
+    moved = fresh_start.archive_files("20261108-100000")
+    kept = tmp_path / "processing" / ".work_archive_20261108-100000" / "abc" / "normalized.pdf"
+    assert moved["processing/.work".replace("/", os.sep)] == 1 and kept.read_bytes() == b"converted"
+    assert (tmp_path / "processing" / ".work").is_dir()  # a fresh, empty .work is ready for the next run
+
+
+def test_hidden_and_half_copied_files_do_not_block_a_fresh_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(fresh_start, "data_dir", lambda name: str(tmp_path / name))
+    folder = tmp_path / "incoming" / "deep" / "_rels"
+    folder.mkdir(parents=True)
+    (folder / ".rels").write_bytes(b"x")
+    (tmp_path / "incoming" / "big.pdf.part").write_bytes(b"x")
+    assert fresh_start.count_waiting("incoming") == 0
+    (tmp_path / "incoming" / "real.pdf").write_bytes(b"x")
+    assert fresh_start.count_waiting("incoming") == 1

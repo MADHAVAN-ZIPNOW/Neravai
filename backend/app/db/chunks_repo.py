@@ -1,7 +1,10 @@
+from typing import Optional
+
 from psycopg.types.json import Jsonb
 
 from app.core.config import settings
 from app.db.vector_copy import write_embeddings
+from app.pipeline.case_metadata import chunk_facts
 
 
 def vector_literal(values) -> str:
@@ -30,6 +33,7 @@ def file_metadata(conn, version_id: int) -> dict:
 def chunk_metadata(file_meta: dict, chunk: dict) -> dict:
     metadata = {
         **file_meta,
+        **chunk_facts(chunk["content"]),  # language, has_table, id_number_flags
         "chunk_index": chunk["chunk_index"], "start_page": chunk["start_page"], "end_page": chunk["end_page"],
         "section_title": chunk.get("section_title"), "paragraph_numbers": chunk.get("paragraph_numbers") or [],
         "token_count": chunk["token_count"], "content_hash": chunk["content_hash"],
@@ -39,12 +43,14 @@ def chunk_metadata(file_meta: dict, chunk: dict) -> dict:
     return metadata
 
 
-def replace_chunks(conn, document_id: int, version_id: int, chunks: list, tag: str) -> None:
+def replace_chunks(conn, document_id: int, version_id: int, chunks: list, tag: str,
+                   document_facts: Optional[dict] = None) -> None:
+    """Swap in this version's chunks. `document_facts` (case number, court, petition title...) goes on every chunk."""
     conn.execute(
         "DELETE FROM document_chunks WHERE document_version_id = %s AND embedding_model_version = %s",
         (version_id, tag),
     )
-    file_meta = file_metadata(conn, version_id)
+    file_meta = {**file_metadata(conn, version_id), **(document_facts or {})}
     rows = [
         (document_id, version_id, chunk["chunk_index"], chunk["start_page"], chunk["end_page"],
          chunk.get("section_title"), chunk.get("paragraph_numbers") or [], chunk["content"],

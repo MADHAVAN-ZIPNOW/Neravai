@@ -41,6 +41,23 @@ def count_files(folder: str) -> int:
     return sum(len(names) for _current, _dirs, names in os.walk(data_dir(folder)))
 
 
+IGNORED_SUFFIXES = (".part", ".crdownload", ".partial")  # the watcher skips these too
+
+
+def count_waiting(folder: str) -> int:
+    """Files the watcher would really pick up. It ignores hidden and half-copied files, so they must not block."""
+    return sum(1 for _current, _dirs, names in os.walk(data_dir(folder)) for name in names
+               if not name.startswith(".") and not name.lower().endswith(IGNORED_SUFFIXES))
+
+
+def archive_target(root: str, stamp: str, folder: str) -> str:
+    if folder == WORK_FOLDER:
+        # Kept inside the same Docker volume as the original, so this is an instant rename, not a slow copy across
+        # to the Windows share. The watcher's recovery scan skips folders that start with ".work".
+        return os.path.join(data_dir("processing"), f".work_archive_{stamp}")
+    return os.path.join(root, folder.replace(os.sep, "_"))
+
+
 def blocked_reason(unfinished_jobs: int, files_waiting: int) -> Optional[str]:
     """Starting fresh is refused while work is in flight: it would be wiped halfway through."""
     if unfinished_jobs:
@@ -56,7 +73,7 @@ def preview() -> dict:
         counts = conn.execute(COUNTS_SQL).fetchone()
         unfinished = unfinished_job_count(conn)
     files = {folder: count_files(folder) for folder in FILES_TO_ARCHIVE}
-    waiting = count_files("incoming")
+    waiting = count_waiting("incoming")
     return {**counts, "files": files, "archive_folder": os.environ.get("DATA_DIR", "data") + "\\" + ARCHIVE_FOLDER,
             "blocked_reason": blocked_reason(unfinished, waiting)}
 
@@ -71,7 +88,7 @@ def archive_files(stamp: str) -> Dict[str, int]:
         if count == 0:
             continue
         os.makedirs(root, exist_ok=True)
-        shutil.move(source, os.path.join(root, folder.replace(os.sep, "_")))
+        shutil.move(source, archive_target(root, stamp, folder))
         moved[folder] = count
     ensure_data_dirs()  # the emptied folders are needed again straight away
     os.makedirs(data_dir(WORK_FOLDER), exist_ok=True)

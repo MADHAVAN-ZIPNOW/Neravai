@@ -1,8 +1,11 @@
+import os
+
 from app.core.config import settings
 from app.db.chunks_repo import live_tag, load_chunks, replace_chunks, staging_tag
 from app.db.connection import db
-from app.db.documents_repo import get_version, load_blocks
+from app.db.documents_repo import first_page_texts, get_version, load_blocks
 from app.db.jobs_repo import add_error
+from app.pipeline.case_metadata import extract_document_facts
 from app.pipeline.chunker import (ChunkLimits, Unit, chunk_section, continues_sentence, find_table_header,
                                   to_chunk_dict)
 from app.pipeline.context import JobContext
@@ -55,6 +58,14 @@ def split_sections(blocks: list) -> list:
     return sections
 
 
+def case_facts(ctx: JobContext) -> dict:
+    """Case number, court, petition title, parties, date and folder levels, stored on every chunk of the document."""
+    rel_path = (ctx.meta.get("rel_path") or "").replace("\\", "/")
+    with db() as conn:
+        pages = first_page_texts(conn, ctx.version_id)
+    return extract_document_facts(pages, os.path.basename(rel_path), os.path.dirname(rel_path))
+
+
 def chunk(ctx: JobContext) -> None:
     with db() as conn:
         version = get_version(conn, ctx.version_id)
@@ -69,7 +80,7 @@ def chunk(ctx: JobContext) -> None:
     for index, item in enumerate(chunks):
         item["chunk_index"] = index
     with db() as conn:
-        replace_chunks(conn, ctx.document_id, ctx.version_id, chunks, chunk_tag(ctx))
+        replace_chunks(conn, ctx.document_id, ctx.version_id, chunks, chunk_tag(ctx), case_facts(ctx))
     ctx.info("CHUNKING", f"{len(chunks)} chunks created")
 
 
@@ -94,8 +105,9 @@ def chunk_quality(ctx: JobContext) -> None:
     short = sum(1 for c in valid if c["token_count"] < settings.chunk_min_tokens)
     oversize = sum(1 for c in valid if c["token_count"] > settings.chunk_max_tokens)
     doubtful = sum(1 for c in valid if c["text_quality"]["verdict"] == "suspect")
+    facts = case_facts(ctx)
     with db() as conn:
-        replace_chunks(conn, ctx.document_id, ctx.version_id, valid, tag)
+        replace_chunks(conn, ctx.document_id, ctx.version_id, valid, tag, facts)
         for row, quality in unreadable:
             add_error(conn, ctx.job_id, ctx.version_id, "CHUNK_QUALITY", "UNREADABLE_TEXT",
                       f"chunk dropped, not indexed: {'; '.join(quality.reasons)}", row["start_page"])

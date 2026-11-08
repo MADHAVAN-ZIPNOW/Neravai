@@ -126,6 +126,14 @@ def load_pages(conn, version_id: int) -> list:
     ).fetchall()
 
 
+def first_page_texts(conn, version_id: int, count: int = 2) -> list:
+    """Text of the first pages that have any (where the heading, court, case number and parties are)."""
+    rows = conn.execute(
+        "SELECT text FROM document_pages WHERE document_version_id = %s AND coalesce(text, '') <> '' "
+        "ORDER BY page_number LIMIT %s", (version_id, count)).fetchall()
+    return [row["text"] for row in rows]
+
+
 def count_pages_needing_ocr(conn, version_id: int) -> int:
     return conn.execute(
         "SELECT count(*) AS n FROM document_pages WHERE document_version_id = %s AND needs_ocr",

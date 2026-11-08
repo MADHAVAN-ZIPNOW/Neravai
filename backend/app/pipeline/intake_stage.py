@@ -7,6 +7,7 @@ from app.core.fsutil import data_dir
 from app.pipeline.context import JobContext
 from app.pipeline.errors import EarlyFinish, PermanentError
 from app.pipeline.filetype import detect_type
+from app.pipeline.image_triage import classify_image
 from app.pipeline.shortcuts import shortcut_target
 from app.services.image_hold import HOLD_FOLDER, is_approved, remember_held
 
@@ -93,9 +94,15 @@ def validate(ctx: JobContext) -> None:
                           f"Windows shortcut ({pointer}); it holds no document text, so the real file is "
                           "processed on its own when it is among the case files", "processed/_shortcuts")
     if file_type == "image" and not is_approved(ctx.meta["file_hash"]):
-        remember_held(rel_path)
-        raise EarlyFinish("COMPLETED_WITH_WARNINGS",
-                          "image held in the images folder; send it on from the dashboard's Images tab", HOLD_FOLDER)
+        verdict = classify_image(path)  # a photographed letter or notice is a document, not a photo
+        ctx.meta["image_triage"] = verdict.as_dict()
+        ctx.save_meta()
+        if verdict.kind != "document":
+            remember_held(rel_path)
+            raise EarlyFinish("COMPLETED_WITH_WARNINGS",
+                              f"image held in the images folder ({verdict.reason}); send it on from the dashboard's "
+                              "Images tab if it should be read", HOLD_FOLDER)
+        ctx.info("VALIDATING", f"image reads as a document ({verdict.reason}): processed, not held")
     if file_type == "zip":
         count = unpack_zip(ctx, rel_dir, os.path.splitext(name)[0])
         raise EarlyFinish("COMPLETED", f"unpacked {count} files into incoming", "processed")
