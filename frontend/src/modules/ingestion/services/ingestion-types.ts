@@ -272,6 +272,23 @@ export interface ChunkMetadata {
   paragraph_numbers: string[];
   token_count: number;
   content_hash: string;
+  /** Case-level facts read from the document (best effort, so every one can be empty). Older chunks lack them. */
+  document_type?: string | null;
+  petition_title?: string | null;
+  petition_title_source?: 'heading' | 'file_name' | null;
+  case_numbers?: string[];
+  case_number?: string | null;
+  case_year?: number | null;
+  court?: string | null;
+  petitioner?: string | null;
+  respondent?: string | null;
+  document_date?: string | null;
+  client_folder?: string | null;
+  case_folder?: string | null;
+  /** From the chunk's own text. */
+  language?: 'tamil' | 'english' | 'mixed';
+  has_table?: boolean;
+  id_number_flags?: string[];
 }
 
 /** waiting = held until someone decides; rejected = decided "Not OK" and set aside (kept, not deleted). */

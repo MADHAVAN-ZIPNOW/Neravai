@@ -60,6 +60,18 @@ def test_title_says_whether_it_came_from_the_heading_or_only_the_file_name():
     assert named["petition_title"] == "Sankar Rathika Petition" and named["petition_title_source"] == "file_name"
 
 
+def test_heading_decides_the_document_type_not_a_later_mention():
+    page = ("PETITION FILED UNDER ORDER IX RULE 9 R/W SECTION 151\nThe petitioner files this together with an "
+            "affidavit in support.")
+    assert extract_document_facts([page], "x.pdf", "")["document_type"] == "petition"
+
+
+def test_misspelt_role_word_does_not_stay_in_the_name():
+    text = ("O.S. No. 5 of 2020\nMinor. Valli, rep. by Umamageshwari  Appeallants/\nVs\nIdhayachandran  Respondent\n")
+    found = parties(text, "x.pdf")
+    assert found["petitioner"] == "Minor. Valli" and found["respondent"] == "Idhayachandran"
+
+
 def test_more_document_kinds_are_recognised():
     assert classify_document("To\nThe Sub Inspector of Police", "x.docx") == "letter"
     assert classify_document("", "PARAMESHWARAN HMOP COUNTER.pdf") == "counter_statement"

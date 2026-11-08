@@ -101,9 +101,43 @@ function FileFields({ metadata }: { metadata: ChunkMetadata }) {
   );
 }
 
-type DetailsTab = 'chunk' | 'file';
+const DASH = '—';
+const LANGUAGE_LABELS = { tamil: 'Tamil', english: 'English', mixed: 'Tamil and English' } as const;
 
-/** Full text (paged) beside the metadata; chunk fields and the File group are two non-scrolling views. */
+function words(value: string | null | undefined): string {
+  return value ? value.replace(/_/g, ' ') : DASH;
+}
+
+function CaseFields({ metadata }: { metadata: ChunkMetadata }) {
+  const numbers = metadata.case_numbers ?? [];
+  const flags = metadata.id_number_flags ?? [];
+  const titleNote = metadata.petition_title_source === 'file_name' ? ' (from the file name)' : '';
+  return (
+    <dl className="grid grid-cols-2 content-start gap-x-3 gap-y-2">
+      <Field label="Document type">{words(metadata.document_type)}</Field>
+      <Field label="Document date">{metadata.document_date ?? DASH}</Field>
+      <div className="col-span-2 min-w-0">
+        <Field label="Petition / title">{`${metadata.petition_title ?? DASH}${metadata.petition_title ? titleNote : ''}`}</Field>
+      </div>
+      <Field label="Case number">{numbers.length > 0 ? numbers.join(', ') : DASH}</Field>
+      <Field label="Case year">{metadata.case_year ?? DASH}</Field>
+      <div className="col-span-2 min-w-0">
+        <Field label="Court">{metadata.court ?? DASH}</Field>
+      </div>
+      <Field label="Petitioner">{metadata.petitioner ?? DASH}</Field>
+      <Field label="Respondent">{metadata.respondent ?? DASH}</Field>
+      <Field label="Client folder">{metadata.client_folder ?? DASH}</Field>
+      <Field label="Case folder">{metadata.case_folder ?? DASH}</Field>
+      <Field label="Language">{metadata.language ? LANGUAGE_LABELS[metadata.language] : DASH}</Field>
+      <Field label="Contains a table">{metadata.has_table ? 'Yes' : 'No'}</Field>
+      <Field label="ID numbers in text">{flags.length > 0 ? flags.map((flag) => words(flag)).join(', ') : 'None found'}</Field>
+    </dl>
+  );
+}
+
+type DetailsTab = 'chunk' | 'file' | 'case';
+
+/** Full text (paged) beside the metadata; chunk, file and case fields are three non-scrolling views. */
 export function ChunkModal({ chunk, onClose }: { chunk: ChunkRow; onClose: () => void }) {
   const [tab, setTab] = useState<DetailsTab>('chunk');
   return (
@@ -120,10 +154,13 @@ export function ChunkModal({ chunk, onClose }: { chunk: ChunkRow; onClose: () =>
             tabs={[
               { id: 'chunk', label: 'Chunk', color: 'cyan' },
               { id: 'file', label: 'File', color: 'indigo' },
+              { id: 'case', label: 'Case', color: 'emerald' },
             ]}
           />
           <div className="min-h-0 flex-1 overflow-hidden">
-            {tab === 'chunk' ? <ChunkFields chunk={chunk} /> : <FileFields metadata={chunk.metadata} />}
+            {tab === 'chunk' && <ChunkFields chunk={chunk} />}
+            {tab === 'file' && <FileFields metadata={chunk.metadata} />}
+            {tab === 'case' && <CaseFields metadata={chunk.metadata} />}
           </div>
         </div>
       </div>

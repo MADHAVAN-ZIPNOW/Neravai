@@ -1,7 +1,9 @@
 import os
 import shutil
+import threading
 import time
-from typing import Dict, Iterable, List, Set, Tuple
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from app.core.config import settings
 from app.core.fsutil import DATA_FOLDERS, data_dir
@@ -27,6 +29,10 @@ RERUN_KEY = f"pipeline:rerun:{QUALITY_VERSION}"
 _cache: Dict[str, Tuple[float, dict]] = {}
 SOURCE_CACHE_SECONDS = 300
 _source_cache: Dict[str, Tuple[float, Set[str]]] = {}
+COPY_WORKERS = 8  # the Windows share answers about one file per second per request, so copy several at once
+_loader = {"running": False, "total": 0, "copied": 0, "failed": 0}  # progress of the background copy
+_loader_lock = threading.Lock()
+_loader_thread: Optional[threading.Thread] = None
 
 
 def source_files() -> List[str]:
@@ -132,6 +138,7 @@ def compute_backlog() -> dict:
         "parked_files": [job["file_name"] for job in parked[:5]],
         "rerun_documents": len(rerun),
         "batch_size": BATCH_DEFAULT,
+        "loading": loader_status(),
     }
 
 
@@ -166,26 +173,56 @@ def copy_to_incoming(rel_path: str) -> None:
     os.replace(target + ".part", target)  # the watcher ignores .part, so it never reads a half-copied file
 
 
+def try_copy(rel_path: str) -> bool:
+    try:
+        copy_to_incoming(rel_path)
+        return True
+    except OSError:
+        return False
+
+
+def copy_in_background(batch: List[str], actor: str) -> None:
+    """Runs in its own thread, so closing or refreshing the browser cannot stop it halfway."""
+    failed: List[str] = []
+    try:
+        with ThreadPoolExecutor(max_workers=COPY_WORKERS) as pool:
+            for rel_path, copied in zip(batch, pool.map(try_copy, batch)):
+                _loader["copied" if copied else "failed"] += 1
+                if not copied:
+                    failed.append(rel_path)
+    finally:
+        with db() as conn:
+            audit(conn, actor, "pipeline_load_batch", "pipeline",
+                  {"copied": _loader["copied"], "failed": failed[:20], "total": len(batch)})
+        _cache.clear()
+        _loader["running"] = False
+
+
+def loader_status() -> dict:
+    """Progress of the background copy, for the dashboard."""
+    return dict(_loader)
+
+
 def load_batch(count: int, actor: str) -> dict:
-    """Copy the next unprocessed case files into incoming/; the watcher then runs them through the pipeline."""
+    """Start copying the next unprocessed case files into incoming/ and return at once; the watcher then runs each
+    file through the pipeline as it lands. The copy is a background thread (see copy_in_background)."""
+    global _loader_thread
     if not os.path.isdir(settings.source_root):
         raise ActionError("the source folder is not mounted (set SOURCE_DIR in .env)", 503)
     with db() as conn:
         unfinished = unfinished_job_count(conn)
     if unfinished >= MAX_UNFINISHED_JOBS:
         raise ActionError(f"{unfinished} jobs are still unfinished; let the pipeline catch up first", 409)
-    batch = not_yet_loaded()[: max(1, min(count, BATCH_MAX))]
-    copied, failed = [], []
-    for rel_path in batch:
-        try:
-            copy_to_incoming(rel_path)
-            copied.append(rel_path)
-        except OSError:
-            failed.append(rel_path)
-    with db() as conn:
-        audit(conn, actor, "pipeline_load_batch", "pipeline", {"copied": len(copied), "failed": failed[:20]})
-    _cache.clear()
-    return {"copied": len(copied), "failed": len(failed), "remaining": len(not_yet_loaded())}
+    with _loader_lock:
+        if _loader["running"]:
+            done = _loader["copied"] + _loader["failed"]
+            raise ActionError(f"still copying the previous batch ({done} of {_loader['total']} done)", 409)
+        waiting = not_yet_loaded()
+        batch = waiting[: max(1, min(count, BATCH_MAX))]
+        _loader.update(running=True, total=len(batch), copied=0, failed=0)
+        _loader_thread = threading.Thread(target=copy_in_background, args=(batch, actor), daemon=True)
+        _loader_thread.start()
+    return {"copied": len(batch), "failed": 0, "remaining": len(waiting) - len(batch), "background": True}
 
 
 def run_pipeline(actor: str, batch_size: int = BATCH_DEFAULT) -> dict:

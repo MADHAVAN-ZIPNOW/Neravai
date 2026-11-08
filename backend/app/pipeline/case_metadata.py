@@ -55,8 +55,8 @@ COURT = re.compile(
     r"(?:DISTRICT )?MUNSIF[ -](?:COURT|CUM)[A-Za-z ,.'-]{0,50}|JUDICIAL MAGISTRATE[A-Za-z .,'-]{0,50}|"
     r"FAMILY COURT[A-Za-z ,.'-]{0,40}|SESSIONS (?:COURT|JUDGE)[A-Za-z ,.'-]{0,50}))", re.I)
 VERSUS = re.compile(r"\s(?:V/?s\.?|VS\.?|Versus|VERSUS|-vs-)\s", re.I)
-ROLE = re.compile(r"\b(petitioners?|plaintiffs?|appellants?|complainants?|respondents?|defendants?|accused|opposite part(?:y|ies))\b.*",
-                  re.I | re.S)
+ROLE = re.compile(r"\b(petitioners?|plaintiffs?|appe\w{3,8}|complainants?|respondents?|defendants?|accused|"
+                  r"opposite part(?:y|ies))\b.*", re.I | re.S)  # appe\w{3,8}: Appellant and the common typo Appeallants
 DATE_NUMERIC = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b")
 DATE_DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?([A-Za-z]{3,9})[ ,.]*(\d{4})\b")
 DATE_MONTH_DAY = re.compile(r"\b([A-Za-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b")
@@ -65,7 +65,7 @@ PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 
 
 def squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip(" .,:;-_‌")
+    return re.sub(r"\s+", " ", text).strip(" .,:;-_/‌")
 
 
 def classify_document(head: str, file_name: str) -> str:
@@ -197,8 +197,12 @@ def extract_document_facts(pages: List[str], file_name: str, folder_path: str) -
     text = "\n".join(pages[:2])
     numbers = case_numbers(text)
     title, title_source = petition_title(pages[0] if pages else "", file_name)
+    # The heading names the document ("PETITION FILED UNDER ..."); a later mention of "affidavit" must not win.
+    kind = classify_document(title, "") if title_source == "heading" else "other"
+    if kind == "other":
+        kind = classify_document(pages[0] if pages else "", file_name)
     facts: Dict[str, object] = {
-        "document_type": classify_document(pages[0] if pages else "", file_name),
+        "document_type": kind,
         "petition_title": title,
         "petition_title_source": title_source,
         "case_numbers": numbers,
