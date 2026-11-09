@@ -22,7 +22,8 @@ BATCH_MAX = 5000  # the admin picks the size in the dashboard; this only stops a
 MAX_UNFINISHED_JOBS = 5000  # refuse to pile more work on while this much is still unfinished
 SKIP_NAMES = {"desktop.ini", "thumbs.db"}
 SKIP_SUFFIXES = (".exe", ".ini", ".part")  # shortcuts (.lnk) are loaded: the pipeline records what they point to
-CACHE_SECONDS = 30
+CACHE_SECONDS = 60
+_refresh_lock = threading.Lock()  # only one background refresh of the backlog at a time
 # Bump this when extraction or cleaning gets better: every flagged document is then re-run once more.
 QUALITY_VERSION = "2026-11-quality-1"
 RERUN_KEY = f"pipeline:rerun:{QUALITY_VERSION}"
@@ -84,12 +85,24 @@ def unfinished_job_count(conn) -> int:
     return row["n"]
 
 
+def refresh_backlog() -> None:
+    try:
+        _cache["backlog"] = (time.monotonic(), compute_backlog())
+    finally:
+        _refresh_lock.release()
+
+
 def backlog() -> dict:
-    """Counts for the dashboard card. Cached briefly because listing the folders takes a few seconds."""
+    """Counts for the dashboard card. Listing the folders takes 5-10 s across the Windows share, so a page that is
+    open never waits for it: an old answer is returned at once and a fresh one is computed in the background."""
     cached = _cache.get("backlog")
     if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
         return cached[1]
-    value = compute_backlog()
+    if cached:
+        if _refresh_lock.acquire(blocking=False):  # one refresh at a time, however many tabs ask
+            threading.Thread(target=refresh_backlog, daemon=True).start()
+        return cached[1]
+    value = compute_backlog()  # the very first call has nothing to show yet
     _cache["backlog"] = (time.monotonic(), value)
     return value
 
@@ -122,7 +135,7 @@ def documents_to_rerun(conn) -> List[int]:
 
 def compute_backlog() -> dict:
     available = os.path.isdir(settings.source_root)
-    files = source_files() if available else []
+    files = sorted(source_file_set()) if available else []  # the 5-minute cached listing, not a fresh walk
     taken = files_in_pipeline()
     remaining = [rel for rel in files if rel not in taken]
     with db() as conn:
