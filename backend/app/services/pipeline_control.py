@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import threading
 import time
@@ -49,6 +50,15 @@ def source_files() -> List[str]:
     return sorted(found)
 
 
+SET_ASIDE_FOLDERS = re.compile(r"^_(duplicates|shortcuts|photo_only|excluded)/")  # inside data/processed
+
+
+def original_path(rel_path: str) -> str:
+    """A file the pipeline set aside (a duplicate, a shortcut...) sits under processed/_duplicates/<original path>.
+    It is still a loaded file, so it must count as loaded under its original path."""
+    return SET_ASIDE_FOLDERS.sub("", rel_path)
+
+
 def files_in_pipeline() -> Set[str]:
     """Relative paths of every file already in the pipeline's data folders (it moves each file along them).
 
@@ -59,7 +69,8 @@ def files_in_pipeline() -> Set[str]:
         root = data_dir(folder)
         for current, dirs, names in os.walk(root):
             dirs[:] = [name for name in dirs if name != ".work"]
-            found.update(os.path.relpath(os.path.join(current, name), root).replace("\\", "/") for name in names)
+            found.update(original_path(os.path.relpath(os.path.join(current, name), root).replace("\\", "/"))
+                         for name in names)
     return found
 
 
