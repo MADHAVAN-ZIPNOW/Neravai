@@ -8,6 +8,7 @@ import { PageHeader } from '../../../ui/page-header';
 import { StatCard } from '../../../ui/stat-card';
 import { StatusBadge } from '../../../ui/status-badge';
 import { EmptyView, ErrorView, LoadingView } from '../../../ui/view-states';
+import { AllDonePopup } from '../components/all-done-popup';
 import { PipelineControl } from '../components/pipeline-control';
 import { ingestionApi } from '../services/ingestion-api';
 import type { OverviewMetrics } from '../services/ingestion-types';
@@ -70,6 +71,7 @@ export function OverviewPage() {
   return (
     <div className="flex h-full min-h-[46rem] flex-col">
       <PageHeader title="Overview" subtitle="Live health of the ingestion pipeline." />
+      <AllDonePopup metrics={metrics.data} />
 
       <div className="shrink-0 space-y-3">
         {metrics.loading && !metrics.data && <LoadingView />}
