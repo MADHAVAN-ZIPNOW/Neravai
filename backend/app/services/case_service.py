@@ -1,0 +1,164 @@
+"""Case operations: view, edit, choose a template, and generate the DOCX draft. Every function works only on the
+signed-in user's own case (another user's id is reported as 'not found'). Nothing here logs case data."""
+import copy
+import logging
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.core.ai_settings import usable_template_statuses
+from app.db.case_models import Case
+from app.db.case_repository import CaseRepository
+from app.db.template_definition_repository import TemplateDefinition, TemplateDefinitionRepository
+from app.db.template_selection_repository import TemplateSelectionRepository
+from app.schemas.chat_schema import CaseView, GenerateResponse
+from app.services import case_facts as cf
+from app.services.case_template_selector import run_selection
+from app.services.case_view import build_case_view
+from app.services.docx_builder import build_docx
+from app.services.field_labels import HIDDEN_FIELDS
+from app.services.field_values import InvalidValue, coerce_value
+from app.services.generated_storage import GeneratedStorage
+from app.services.local_template_storage import LocalTemplateStorage
+from app.services.template_catalog import (InvalidJurisdiction, InvalidLanguage, InvalidPetitionType,
+                                           normalize_jurisdiction, normalize_language, normalize_petition_type)
+from app.services.template_renderer import render
+
+log = logging.getLogger("app.cases")
+CORE_KEYS = ("petition_type", "jurisdiction", "language")
+
+
+class CaseNotFound(Exception):
+    pass
+
+
+class InvalidChange(Exception):
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("Some changes are not valid")
+        self.problems = problems
+
+
+class TemplateNotUsable(Exception):
+    """The template does not exist, or is not allowed in this environment (drafts are development-only)."""
+
+
+class NoTemplateSelected(Exception):
+    pass
+
+
+def own_case(repo: CaseRepository, user: str, case_id: int, lock: bool = False) -> Case:
+    case = repo.get_case(user, case_id, lock=lock)
+    if case is None:
+        raise CaseNotFound()
+    return case
+
+
+def load_definition(session: Session, case: Case) -> Optional[TemplateDefinition]:
+    return TemplateDefinitionRepository(session).load(case.template_id) if case.template_id else None
+
+
+def load_view(session: Session, case: Case) -> CaseView:
+    """Also moves a case between 'collecting' and 'ready' as its details become complete."""
+    definition = load_definition(session, case)
+    options = [] if definition else TemplateSelectionRepository(session).list_templates(usable_template_statuses())
+    latest = CaseRepository(session).latest_document(case.id)
+    view = build_case_view(case, definition, options, latest.id if latest else None)
+    if definition and case.status in ("collecting", "ready"):
+        case.status = "ready" if view.can_generate else "collecting"
+        view.status = case.status
+    return view
+
+
+def _apply_core(case: Case, data: dict, changes: dict, problems: list[str]) -> bool:
+    changed = False
+    for key in CORE_KEYS:
+        if key not in changes:
+            continue
+        try:
+            value = {"petition_type": normalize_petition_type, "jurisdiction": normalize_jurisdiction,
+                     "language": normalize_language}[key](changes[key])
+        except (InvalidPetitionType, InvalidJurisdiction, InvalidLanguage) as exc:
+            problems.append(f"{key}: {exc}")
+            continue
+        data["facts"][key] = value.lower() if key == "language" else value
+        changed = True
+    return changed
+
+
+def edit_case(session: Session, user: str, case_id: int, changes: dict) -> CaseView:
+    with session.begin():
+        repo = CaseRepository(session)
+        case = own_case(repo, user, case_id, lock=True)
+        definition = load_definition(session, case)
+        by_key = {d.key: d for d in definition.fields} if definition else {}
+        data = copy.deepcopy(case.case_data or {})
+        data.setdefault("facts", cf.empty_facts())
+        fields, problems = data.setdefault("fields", {}), []
+        core_changed = _apply_core(case, data, changes, problems)
+        for key, value in changes.items():
+            if key in CORE_KEYS:
+                continue
+            if key not in by_key or key in HIDDEN_FIELDS:
+                problems.append(f"{key}: unknown field")
+                continue
+            try:
+                cleaned = coerce_value(by_key[key], value)
+            except InvalidValue as exc:
+                problems.append(str(exc))
+                continue
+            fields.pop(key, None) if cleaned is None else fields.__setitem__(key, cleaned)
+        if problems:
+            raise InvalidChange(problems)
+        if fields.get("children") and "has_children" not in changes:
+            fields["has_children"] = True
+        case.case_data = data
+        if core_changed and not data.get("template_manual"):
+            case.petition_type = None if "petition_type" in changes else case.petition_type
+            case.template_id = case.template_version = None
+            run_selection(TemplateSelectionRepository(session), case, data["facts"], "", user)
+        return load_view(session, case)
+
+
+def select_template(session: Session, user: str, case_id: int, template_id: int) -> CaseView:
+    with session.begin():
+        case = own_case(CaseRepository(session), user, case_id, lock=True)
+        record = TemplateSelectionRepository(session).get_record(template_id)
+        if record is None or record.status not in usable_template_statuses():
+            raise TemplateNotUsable()
+        data = dict(case.case_data or {})
+        data.pop("template_option_ids", None)
+        data["template_manual"] = True
+        case.case_data, case.template_id, case.template_version = data, record.template_id, record.version
+        case.status = "collecting"
+        return load_view(session, case)
+
+
+def generate_document(session: Session, user: str, case_id: int, template_storage: Optional[LocalTemplateStorage] = None,
+                      generated_storage: Optional[GeneratedStorage] = None) -> GenerateResponse:
+    """Validates, renders, builds the DOCX and stores it, all in one transaction; the file is removed if the
+    database step fails. Raises the renderer's errors for missing details, bad dates or leftover placeholders."""
+    template_storage, generated_storage = template_storage or LocalTemplateStorage(), generated_storage or GeneratedStorage()
+    written: Optional[str] = None
+    try:
+        with session.begin():
+            repo = CaseRepository(session)
+            case = own_case(repo, user, case_id, lock=True)
+            definition = load_definition(session, case)
+            if definition is None:
+                raise NoTemplateSelected()
+            if definition.status not in usable_template_statuses():
+                raise TemplateNotUsable()
+            result = render(definition, case.case_data or {})  # the lawyer's own gaps are reported first
+            template_file = template_storage.get_template_file_path(definition.template_id, lambda _id: definition.file_path)
+            data = build_docx(template_file, result.blocks)
+            document = repo.add_document(case, user)
+            written = generated_storage.write(case.id, document.id, data)
+            document.file_path, case.status = written, "generated"
+            response = GenerateResponse(document_id=document.id, status="draft", pending_sections=result.pending_sections,
+                                        download_url=f"/api/generated-documents/{document.id}/download")
+    except Exception:
+        if written:
+            generated_storage.delete(written)
+        raise
+    log.info("document generated case_id=%s document_id=%s user=%s", case_id, response.document_id, user)
+    return response

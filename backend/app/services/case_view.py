@@ -1,0 +1,60 @@
+"""Builds what the screen shows for a case: template, field checklist, missing items and whether it can be
+generated. No model is involved."""
+from typing import Optional
+
+from app.db.case_models import Case
+from app.db.template_definition_repository import TemplateDefinition
+from app.db.template_selection_repository import TemplateRecord
+from app.schemas.chat_schema import CaseView, FieldView
+from app.schemas.template_select_schema import TemplateSummary
+from app.services import case_facts as cf
+from app.services.field_labels import CHAT_FIELDS, HIDDEN_FIELDS, labels_for
+
+CORE_FIELDS = ("petition_type", "jurisdiction", "language")
+
+
+def summary(record: TemplateRecord) -> TemplateSummary:
+    return TemplateSummary(template_id=record.template_id, template_name=record.template_name, version=record.version,
+                           jurisdiction=record.jurisdiction, language=record.language, file_path=record.file_path)
+
+
+def core_missing(case: Case) -> list[str]:
+    return [k for k in CORE_FIELDS if not getattr(case, k)]
+
+
+def build_case_view(case: Case, definition: Optional[TemplateDefinition], options: list[TemplateRecord],
+                    latest_document_id: Optional[int]) -> CaseView:
+    values = cf.effective_fields(case.case_data or {})
+    fields: list[FieldView] = []
+    missing = core_missing(case)
+    problems: list[str] = []
+    if definition is not None:
+        by_key = {d.key: d for d in definition.fields}
+        required = set(cf.required_keys(definition.fields, values))
+        missing = [k for k in cf.missing_keys(definition.fields, values)]
+        problems = cf.validate_dates(values)
+        for d in definition.fields:
+            if d.key in HIDDEN_FIELDS:
+                continue
+            english, tamil = labels_for(d.key, d.label)
+            is_required = d.key in required
+            fields.append(FieldView(key=d.key, label_en=english, label_ta=tamil, type=d.type, required=is_required,
+                                    missing=d.key in missing, value=values.get(d.key),
+                                    options=cf.enum_values(d) if d.type == "enum" else [],
+                                    group="chat" if d.key in CHAT_FIELDS else "form"))
+        missing = [k for k in missing if k in by_key]
+    fields.sort(key=lambda f: CHAT_FIELDS.index(f.key) if f.group == "chat" else len(CHAT_FIELDS))  # stable: the rest keep template order
+    chosen = (case.case_data or {}).get("template_option_ids") or []
+    shown = [o for o in options if (not chosen or o.template_id in chosen)] if case.status != "no_template" else options
+    template = None
+    if definition is not None:
+        template = TemplateSummary(template_id=definition.template_id, template_name=definition.name,
+                                   version=definition.version, jurisdiction=definition.jurisdiction,
+                                   language=definition.language, file_path=None)
+    can_generate = definition is not None and not missing and not problems
+    return CaseView(id=case.id, status=case.status, petition_type=case.petition_type, jurisdiction=case.jurisdiction,
+                    language=case.language, template=template,
+                    template_status=definition.status if definition else None,
+                    template_options=[summary(o) for o in shown] if definition is None else [],
+                    fields=fields, missing=missing, date_problems=problems, can_generate=can_generate,
+                    latest_document_id=latest_document_id)

@@ -81,6 +81,15 @@ services:
   api:
     <<: *backend
     command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *backend-env
+      APP_ENV: development  # draft templates allowed; in production only approved templates can be used
+      OLLAMA_BASE_URL: http://host.docker.internal:11434  # the Ollama installed on this PC
+      OLLAMA_MODEL: qwen2.5:7b
+      TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
+      GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:  # same as the shared list, plus the unprocessed case files (read-only) for the dashboard's bulk-load button
@@ -90,6 +99,7 @@ services:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
       - ${SOURCE_DIR:?set SOURCE_DIR in .env (folder holding the unprocessed case files)}:/source:ro
+      - legal_app_storage:/var/legal_app/storage  # private: template DOCX files and generated drafts
 
   watcher:
     <<: *backend
@@ -140,6 +150,8 @@ services:
     environment:
       VITE_API_URL: ""
       API_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./frontend/src:/app/src  # live edit: the new Petition Assistant screen is picked up without a rebuild
     ports:
       - "127.0.0.1:5173:5173"
     depends_on:
@@ -181,6 +193,7 @@ volumes:
   redis_data:
   rabbitmq_data:
   processing_data:
+  legal_app_storage:
 
 
 
