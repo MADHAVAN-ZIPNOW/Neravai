@@ -1,5 +1,5 @@
 /** Screen text in English and Tamil. Each entry is shown as "English · தமிழ்" (or on two lines where it is a title). */
-export interface Label {
+interface Label {
   en: string;
   ta: string;
 }
@@ -44,7 +44,6 @@ export function both(label: Label): string {
   return `${label.en} · ${label.ta}`;
 }
 
-export const MESSAGE_ROW_HEIGHT = 96;
 export const CHAT_ROW_HEIGHT = 64;
 export const CHECK_ROW_HEIGHT = 52;
 export const OPTION_ROW_HEIGHT = 76;

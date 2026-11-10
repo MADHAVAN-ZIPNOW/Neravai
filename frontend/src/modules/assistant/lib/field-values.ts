@@ -13,7 +13,7 @@ export function textOf(value: unknown): string {
   return '';
 }
 
-export function boolTextOf(value: unknown): string {
+function boolTextOf(value: unknown): string {
   return typeof value === 'boolean' ? String(value) : '';
 }
 

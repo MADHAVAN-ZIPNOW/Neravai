@@ -1,4 +1,4 @@
-export type MessageRole = 'user' | 'assistant' | 'system';
+type MessageRole = 'user' | 'assistant' | 'system';
 
 export interface ChatSummary {
   id: number;

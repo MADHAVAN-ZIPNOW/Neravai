@@ -1,0 +1,64 @@
+"""Case endpoints: edit details, choose a template, generate the DOCX draft, download it as DOCX or PDF."""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+
+from app.petition.api.assistant_deps import assistant_errors
+from app.api.auth import require_upload
+from app.petition.api.template_deps import get_session
+from app.petition.db.case_repository import CaseRepository
+from app.petition.schemas.chat_schema import CaseEditRequest, CaseView, GenerateResponse, SelectTemplateRequest
+from app.petition.services import case_service
+from app.petition.services.generated_storage import GeneratedStorage
+from app.petition.services.local_template_storage import DOCX_TYPE, InvalidTemplatePath, StorageError, TemplateFileMissing
+from app.petition.services.pdf_export import PdfError, docx_to_pdf
+
+router = APIRouter(prefix="/api", tags=["assistant"])
+NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+@router.patch("/cases/{case_id}", response_model=CaseView)
+def edit_case(case_id: int, request: CaseEditRequest, session: Session = Depends(get_session),
+              user: dict = Depends(require_upload)) -> CaseView:
+    with assistant_errors():
+        return case_service.edit_case(session, user["username"], case_id, request.changes)
+
+
+@router.post("/cases/{case_id}/select-template", response_model=CaseView)
+def select_template(case_id: int, request: SelectTemplateRequest, session: Session = Depends(get_session),
+                    user: dict = Depends(require_upload)) -> CaseView:
+    with assistant_errors():
+        return case_service.select_template(session, user["username"], case_id, request.template_id)
+
+
+@router.post("/cases/{case_id}/generate", response_model=GenerateResponse)
+def generate(case_id: int, session: Session = Depends(get_session), user: dict = Depends(require_upload)) -> GenerateResponse:
+    with assistant_errors():
+        return case_service.generate_document(session, user["username"], case_id)
+
+
+@router.get("/generated-documents/{document_id}/download")
+def download_document(document_id: int, session: Session = Depends(get_session), user: dict = Depends(require_upload),
+                      format: Literal["docx", "pdf"] = Query("docx")) -> FileResponse:
+    """Only the owner's documents; the file name is generated, never taken from stored text.
+    format=pdf makes the PDF from the DOCX on first request (a few seconds) and keeps it for next time."""
+    with assistant_errors():
+        document = CaseRepository(session).get_document(user["username"], document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    storage = GeneratedStorage()
+    try:
+        path = storage.path_for(document.file_path)
+        if format == "pdf":
+            path = storage.existing_pdf(document.file_path) or storage.write_pdf(
+                document.file_path, docx_to_pdf(path.read_bytes()))
+    except TemplateFileMissing as exc:
+        raise HTTPException(status_code=404, detail="Document file not found") from exc
+    except (InvalidTemplatePath, StorageError) as exc:
+        raise HTTPException(status_code=500, detail="Document file is unavailable") from exc
+    except PdfError as exc:
+        raise HTTPException(status_code=503, detail="Could not prepare the PDF. Please try again.") from exc
+    media_type = "application/pdf" if format == "pdf" else DOCX_TYPE
+    return FileResponse(path, media_type=media_type, headers=NO_STORE, filename=f"petition_{document.id}.{format}")
