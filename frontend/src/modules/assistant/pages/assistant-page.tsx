@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../../ui/button';
 import { ConfirmDialog } from '../../../ui/confirm-dialog';
 import { LoadingView } from '../../../ui/view-states';
@@ -26,7 +27,9 @@ const NOTICE_STYLES: Record<Notice['kind'], string> = {
 export function AssistantPage() {
   const sessions = useChatSessions();
   const model = useModelStatus();
-  const [activeId, setActiveId] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  const chatParam = Number(params.get('chat'));
+  const [activeId, setActiveId] = useState<number | null>(Number.isInteger(chatParam) && chatParam > 0 ? chatParam : null);
   const [editing, setEditing] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -98,7 +101,7 @@ export function AssistantPage() {
 
       <div className="hidden min-h-0 lg:block">
         {view ? (
-          <CasePanel view={view} busy={working} onPickTemplate={(id) => void chat.selectTemplate(id)} onEdit={() => setEditing(true)} onOpenAdvanced={() => setAdvanced(true)} />
+          <CasePanel view={view} busy={working} onPickTemplate={(id) => void chat.selectTemplate(id)} onChangeTemplate={() => void chat.send('another version')} onEdit={() => setEditing(true)} onOpenAdvanced={() => setAdvanced(true)} />
         ) : (
           <div className="h-full rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-600">{both(LABELS.caseDetails)}</div>
         )}

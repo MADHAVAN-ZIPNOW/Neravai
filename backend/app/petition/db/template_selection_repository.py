@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.petition.db.template_models import Template
 
 RECORD_COLUMNS = (Template.id, Template.template_name, Template.version, Template.status, Template.petition_type,
-                  Template.jurisdiction, Template.language, Template.file_path)
+                  Template.jurisdiction, Template.language, Template.file_path, Template.variant_label,
+                  Template.variant_description)
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class TemplateRecord:
     jurisdiction: str
     language: str
     file_path: Optional[str]
+    variant_label: Optional[str] = None
+    variant_description: Optional[str] = None
 
 
 def _record(row) -> TemplateRecord:

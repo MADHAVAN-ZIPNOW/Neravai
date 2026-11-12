@@ -12,6 +12,7 @@ from app.petition.schemas.template_select_schema import SelectRequest, TemplateS
 from app.petition.services.template_catalog import (InvalidJurisdiction, InvalidLanguage, normalize_jurisdiction,
                                            normalize_language)
 from app.petition.services.template_intake_classifier import classify
+from app.petition.services.template_question import PENDING_KEY, Question, build_question
 from app.petition.services.template_selection_service import TemplateSelectionService, version_key
 
 Kind = Literal["selected", "multiple", "not_found", "not_approved", "incomplete"]
@@ -24,6 +25,8 @@ class SelectionOutcome:
     templates: list[TemplateSummary] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     assumed: bool = False  # True when the only template of the kind was used without the lawyer naming it
+    question: Optional[Question] = None  # what to ask next, with the real options, when no template is chosen yet
+    others: int = 0  # other matching templates (variants) that were NOT used; shown only if the lawyer asks for another
 
 
 def _sentence(facts: dict, latest_text: str) -> str:
@@ -68,11 +71,38 @@ def _only_template(repository, prefix: Optional[str]):
     return next(iter(newest.values())) if len(newest) == 1 else None
 
 
+def _default_template(repository, templates: list[TemplateSummary]) -> TemplateSummary:
+    """The variant used when several fit: an approved one before a draft, then the one that was stored first (the original)."""
+    def rank(template: TemplateSummary) -> tuple[int, int]:
+        record = repository.get_record(template.template_id)
+        return (0 if record is not None and record.status == "approved" else 1, template.template_id)
+
+    return min(templates, key=rank)
+
+
+def _with_question(outcome: SelectionOutcome, repository, case: Case, petition_type: Optional[str],
+                   jurisdiction: Optional[str], language: Optional[str]) -> SelectionOutcome:
+    """Adds the numbered question to ask and remembers it on the case, so a reply of '2' can be understood."""
+    records = repository.list_templates(usable_template_statuses())
+    outcome.question = build_question(outcome.kind, outcome.missing, records, petition_type, jurisdiction, language,
+                                      outcome.templates)
+    data = dict(case.case_data or {})
+    if outcome.question:
+        data[PENDING_KEY] = outcome.question.to_data()
+    else:
+        data.pop(PENDING_KEY, None)
+    case.case_data = data
+    return outcome
+
+
 def run_selection(repository, case: Case, facts: dict, latest_text: str, user: str) -> SelectionOutcome:
     """Updates the case's petition_type, jurisdiction, language, template and status."""
     stated = classify(_sentence(facts, latest_text), None)
     petition_type = resolve_petition_type(case, facts, latest_text)
     jurisdiction, language = _normalised(facts, stated.jurisdiction, stated.language)
+    # what the lawyer said earlier in the chat still counts: a later message may only answer one question
+    jurisdiction = jurisdiction or case.jurisdiction
+    language = language or (case.language.capitalize() if case.language in ("tamil", "english") else None)
     assumed = False
     if None in (petition_type, jurisdiction, language):
         family = petition_type or (stated.petition_type or "").split("_")[0] or None
@@ -86,20 +116,24 @@ def run_selection(repository, case: Case, facts: dict, latest_text: str, user: s
     missing = [name for name, value in (("petition_type", petition_type), ("jurisdiction", jurisdiction),
                                         ("language", language)) if value is None]
     if missing:
-        return SelectionOutcome("incomplete", missing=missing)
+        return _with_question(SelectionOutcome("incomplete", missing=missing), repository, case, petition_type, jurisdiction, language)
     service = TemplateSelectionService(repository, usable_template_statuses())
     answer = service.select(SelectRequest(petition_type=petition_type, jurisdiction=jurisdiction,
                                           language=language), user)
     data = dict(case.case_data or {})
     data.pop("template_option_ids", None)
+    data.pop(PENDING_KEY, None)  # re-added below if there is still something to ask
     if answer.status == "template_selected":
         case.template_id, case.template_version, case.status = answer.template.template_id, answer.template.version, "collecting"
         case.case_data = data
         return SelectionOutcome("selected", [answer.template], assumed=assumed)
     case.template_id, case.template_version = None, None
     if answer.status == "multiple_templates_found":
-        data["template_option_ids"] = [t.template_id for t in answer.templates]
-        case.case_data, case.status = data, "template_choice_needed"
-        return SelectionOutcome("multiple", answer.templates)
+        # Several variants fit. The lawyer is NOT asked to choose: the default one is used, and the others are offered
+        # only if the lawyer asks for another version or format (see template_question.other_templates_question).
+        chosen = _default_template(repository, answer.templates)
+        case.template_id, case.template_version, case.status = chosen.template_id, chosen.version, "collecting"
+        case.case_data = data
+        return SelectionOutcome("selected", [chosen], assumed=assumed, others=len(answer.templates) - 1)
     case.case_data, case.status = data, "no_template"
     return SelectionOutcome("not_approved" if answer.status == "template_not_approved" else "not_found")

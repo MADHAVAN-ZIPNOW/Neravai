@@ -6,7 +6,7 @@ from typing import Optional
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.petition.db.template_selection_repository import TemplateRecord, TemplateSelectionRepository
-from app.petition.schemas.template_select_schema import SelectRequest, SelectResponse, TemplateSummary
+from app.petition.schemas.template_select_schema import OlderVersion, SelectRequest, SelectResponse, TemplateSummary
 from app.petition.services.template_catalog import (normalize_jurisdiction, normalize_language, normalize_petition_type,
                                            state_of)
 
@@ -48,10 +48,19 @@ def _newest_first(records: list[TemplateRecord]) -> list[TemplateRecord]:
     return kept
 
 
-def _summary(record: TemplateRecord) -> TemplateSummary:
+def older_versions(record: TemplateRecord, siblings: list[TemplateRecord]) -> Optional[list[OlderVersion]]:
+    """Earlier versions of the same variant, newest first, so a lawyer can still pick one."""
+    older = [r for r in siblings if r.template_name == record.template_name and version_key(r.version) < version_key(record.version)]
+    return [OlderVersion(template_id=r.template_id, version=r.version)
+            for r in sorted(older, key=lambda r: version_key(r.version), reverse=True)] or None
+
+
+def _summary(record: TemplateRecord, siblings: Optional[list[TemplateRecord]] = None) -> TemplateSummary:
     return TemplateSummary(template_id=record.template_id, template_name=record.template_name,
                            version=record.version, jurisdiction=record.jurisdiction, language=record.language,
-                           file_path=record.file_path)
+                           file_path=record.file_path, variant_label=record.variant_label,
+                           variant_description=record.variant_description,
+                           older_versions=older_versions(record, siblings or []))
 
 
 class TemplateSelectionService:
@@ -76,14 +85,15 @@ class TemplateSelectionService:
         unapproved_seen = False
         for level in LEVELS:
             matches = [r for r in records if _level_matches(level, r, jurisdiction, language)]
-            approved = _newest_first([r for r in matches if r.status in self.allowed_statuses])
+            usable = [r for r in matches if r.status in self.allowed_statuses]
+            approved = _newest_first(usable)
             unapproved_seen = unapproved_seen or any(r.status not in self.allowed_statuses for r in matches)
             if len(approved) == 1:
                 return SelectResponse(status="template_selected", match_level=level,
-                                      template=_summary(approved[0])), level
+                                      template=_summary(approved[0], usable)), level
             if approved:
                 return SelectResponse(status="multiple_templates_found", match_level=level,
-                                      templates=[_summary(r) for r in approved]), level
+                                      templates=[_summary(r, usable) for r in approved]), level
         if unapproved_seen:
             return SelectResponse(status="template_not_approved", message=NOT_APPROVED), None
         return SelectResponse(status="template_not_found", message=NOT_FOUND, available_templates=[]), None

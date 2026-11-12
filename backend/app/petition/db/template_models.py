@@ -60,6 +60,11 @@ class Template(TemplateBase):
     raw_template_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
     created_by: Mapped[str] = mapped_column(Text, nullable=False)
     approved_by: Mapped[Optional[str]] = mapped_column(Text)
+    # A variant is one template_name; its versions share it. The label and description tell lawyers the variants apart.
+    variant_label: Mapped[Optional[str]] = mapped_column(Text)
+    variant_description: Mapped[Optional[str]] = mapped_column(Text)
+    content_fingerprint: Mapped[Optional[str]] = mapped_column(Text)
+    build_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("template_builds.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 

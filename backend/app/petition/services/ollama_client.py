@@ -5,9 +5,9 @@ import json
 import logging
 import urllib.error
 import urllib.request
-from typing import Callable, Optional
+from typing import Callable, Optional, Type, TypeVar
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.petition.core.ai_settings import (OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX, OLLAMA_NUM_PREDICT, OLLAMA_TIMEOUT_SECONDS,
                                   ollama_base_url, ollama_model)
@@ -16,6 +16,7 @@ from app.petition.services.ollama_prompt import EXTRACTION_PROMPT, known_facts_t
 
 log = logging.getLogger("app.ollama")
 Transport = Callable[[str, str, Optional[bytes], float], bytes]
+T = TypeVar("T", bound=BaseModel)
 
 
 
@@ -92,6 +93,24 @@ class OllamaClient:
         if not isinstance(content, str):
             raise OllamaBadResponse("Ollama answered without any text")
         return content
+
+    def ask_json(self, prompt: str, schema: Type[T]) -> T:
+        """One small question with a fixed JSON answer shape, checked with Pydantic; one retry that names the problem.
+        Used by the template builder for single yes/no style decisions. The prompt and answer are never logged."""
+        messages = [{"role": "user", "content": prompt}]
+        reply = self._chat(messages, json_mode=True)
+        try:
+            return schema.model_validate_json(reply)
+        except (ValidationError, ValueError) as first:
+            summary = _error_summary(first)
+        messages += [{"role": "assistant", "content": reply},
+                     {"role": "user", "content": f"That JSON was invalid ({summary}). Return corrected JSON only."}]
+        retry = self._chat(messages, json_mode=True)
+        try:
+            return schema.model_validate_json(retry)
+        except (ValidationError, ValueError) as second:
+            log.error("ask_json failed after retry: reply_chars=%s problem=%s", len(retry), _error_summary(second))
+            raise OllamaBadResponse("The model did not return a usable answer.") from second
 
     def extract_case_facts(self, user_text: str, existing_case_facts: dict) -> ExtractedFacts:
         """Structured JSON (format=json), checked with Pydantic; one retry that includes the validation error."""

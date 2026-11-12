@@ -125,7 +125,9 @@ def test_sensitive_section_needs_the_lawyers_approval():
     assert "sensitive_grounds_section" in run().skipped_sections
     data = complete_case_data(sensitive_allegations_approved=True, sensitive_allegations_input="Lawyer supplied fact.")
     result = run(data)
-    assert "2. Lawyer supplied fact." in text(result) and result.pending_sections == []  # the approved facts, as supplied
+    # numbering continues after the grounds paragraph (2.), so the approved facts are 3. - not a second paragraph 2.
+    assert "2. Example grounds facts." in text(result) and "3. Lawyer supplied fact." in text(result)
+    assert result.pending_sections == []
 
 
 # jurisdiction variants

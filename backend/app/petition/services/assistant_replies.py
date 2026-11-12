@@ -38,8 +38,12 @@ TEXT = {
                   "பொருந்தும் வார்ப்புரு இல்லை. பட்டியலில் இருந்து ஒன்றைத் தேர்ந்தெடுக்கவும் அல்லது புதிதாகப் பதிவேற்றவும்."),
     "not_approved": ("The matching template is not approved for production use.",
                      "பொருந்தும் வார்ப்புரு உற்பத்தி பயன்பாட்டிற்கு அங்கீகரிக்கப்படவில்லை."),
+    "default_used": ("I used the '{label}' template (v{version}). Say \"another version\" to see the other {n} template(s) for this petition.",
+                     "'{label}' வார்ப்புருவை (v{version}) பயன்படுத்தினேன். இந்த மனுவிற்கான மற்ற {n} வார்ப்புருக்களைக் காண \"வேறு வடிவம்\" என்று சொல்லுங்கள்."),
+    "more": ("...and {n} more after these.", "...இவற்றுக்குப் பிறகு இன்னும் {n}."),
     "fallback": ("Details noted.", "விவரங்கள் பதிவு செய்யப்பட்டன."),
 }
+MAX_ASKED = 10  # at most this many questions at once; the rest follow
 LANGUAGE_NAME = {"tamil": ("Tamil", "தமிழ்"), "english": ("English", "ஆங்கிலம்")}
 
 
@@ -78,6 +82,8 @@ def _intro(view: CaseView, index: int) -> str:
 def _no_template(view: CaseView, outcome: Optional[SelectionOutcome], index: int) -> str:
     if outcome is None:
         return ""
+    if outcome.question is not None:  # a numbered question with the real options beats a plain list of what is missing
+        return outcome.question.render(index)
     if outcome.kind == "incomplete":
         items = ", ".join(labels_for(k)[index] for k in outcome.missing)
         return _t("incomplete", index, items=items)
@@ -92,14 +98,22 @@ def build_reply(view: CaseView, outcome: Optional[SelectionOutcome], lang: str, 
     blocks: list[str] = []
     if outcome is not None and outcome.kind == "selected":
         blocks.append(_intro(view, index))
-    chat = [f for f in view.fields if f.key in CHAT_FIELDS]
+        if outcome.others > 0:
+            used = view.template
+            label = (used.variant_label or used.template_name.replace("_", " ")) if used else ""
+            blocks.append(_t("default_used", index, label=label, version=used.version if used else "", n=str(outcome.others)))
+    chat = [f for f in view.fields if f.group == "chat"]
+    chat_keys = {f.key for f in chat}
     known = [f for f in chat if not is_blank(f.value)]
     missing = [f for f in chat if f.missing]
     if known:
         blocks.append(_t("known", index) + "\n" + "\n".join(f"- {_label(f, index)}: {_value(f)}" for f in known))
     if missing:
-        blocks.append(_t("please", index) + "\n" + "\n".join(f"{n}. {_label(f, index)}" for n, f in enumerate(missing, 1)))
-    form_missing = [k for k in view.missing if k not in CHAT_FIELDS]
+        lines = [f"{n}. {_label(f, index)}" for n, f in enumerate(missing[:MAX_ASKED], 1)]
+        if len(missing) > MAX_ASKED:
+            lines.append(_t("more", index, n=str(len(missing) - MAX_ASKED)))
+        blocks.append(_t("please", index) + "\n" + "\n".join(lines))
+    form_missing = [k for k in view.missing if k not in chat_keys]
     if not missing and form_missing:
         blocks.append(_t("form", index, n=str(len(form_missing))))
     if unreadable:

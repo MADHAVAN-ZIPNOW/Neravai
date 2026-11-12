@@ -98,3 +98,23 @@ class ModelStatus(BaseModel):
 
 class ClearResult(BaseModel):
     status: Literal["cleared"] = "cleared"
+
+
+class GeneratedDocumentItem(BaseModel):
+    document_id: int
+    case_id: int
+    chat_id: Optional[int] = None
+    petition_type: Optional[str] = None
+    template_name: str
+    variant_label: Optional[str] = None
+    template_version: str
+    language: Optional[str] = None
+    status: str
+    petitioner_name: Optional[str] = None
+    respondent_name: Optional[str] = None
+    created_at: datetime
+
+
+class GeneratedDocumentList(BaseModel):
+    items: list[GeneratedDocumentItem]
+    total: int

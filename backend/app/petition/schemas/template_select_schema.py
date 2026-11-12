@@ -13,6 +13,11 @@ class SelectRequest(BaseModel):
     legal_ground: Optional[str] = Field(default=None, max_length=120)
 
 
+class OlderVersion(BaseModel):
+    template_id: int
+    version: str
+
+
 class TemplateSummary(BaseModel):
     template_id: int
     template_name: str
@@ -20,6 +25,9 @@ class TemplateSummary(BaseModel):
     jurisdiction: str
     language: str
     file_path: Optional[str]
+    variant_label: Optional[str] = None
+    variant_description: Optional[str] = None
+    older_versions: Optional[list[OlderVersion]] = None  # left out when there are none
 
 
 SelectStatus = Literal["template_selected", "multiple_templates_found", "template_not_found",

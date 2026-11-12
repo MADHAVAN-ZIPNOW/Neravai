@@ -127,6 +127,7 @@ def select_template(session: Session, user: str, case_id: int, template_id: int)
             raise TemplateNotUsable()
         data = dict(case.case_data or {})
         data.pop("template_option_ids", None)
+        data.pop("pending_question", None)  # the lawyer answered by clicking
         data["template_manual"] = True
         case.case_data, case.template_id, case.template_version = data, record.template_id, record.version
         case.status = "collecting"
@@ -162,3 +163,25 @@ def generate_document(session: Session, user: str, case_id: int, template_storag
         raise
     log.info("document generated case_id=%s document_id=%s user=%s", case_id, response.document_id, user)
     return response
+
+
+def list_generated_documents(session: Session, user: str, limit: int, offset: int):
+    """Every petition this user has generated, for the 'Generated Petitions' screen. Names come from the case's own facts."""
+    from app.petition.schemas.chat_schema import GeneratedDocumentItem, GeneratedDocumentList
+
+    with session.begin():
+        repo = CaseRepository(session)
+        rows, total = repo.list_documents(user, limit, offset)
+        chats = {c.case_id: c.id for c in repo.list_chats(user, 500)}
+        items = []
+        for document, case, template_name, variant_label in rows:
+            values = cf.effective_fields(case.case_data or {})
+            facts = (case.case_data or {}).get("facts") or {}
+            items.append(GeneratedDocumentItem(
+                document_id=document.id, case_id=case.id, chat_id=chats.get(case.id), petition_type=case.petition_type,
+                template_name=template_name, variant_label=variant_label, template_version=document.template_version,
+                language=case.language, status=document.status,
+                petitioner_name=values.get("petitioner_name") or (facts.get("petitioner") or {}).get("full_name"),
+                respondent_name=values.get("respondent_name") or (facts.get("respondent") or {}).get("full_name"),
+                created_at=document.created_at))
+        return GeneratedDocumentList(items=items, total=total)

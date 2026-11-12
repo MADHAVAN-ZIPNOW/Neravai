@@ -6,6 +6,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.petition.db.case_models import Case, ChatMessage, ChatSession, GeneratedDocument
+from app.petition.db.template_models import Template
 
 
 class CaseRepository:
@@ -43,6 +44,12 @@ class CaseRepository:
         self.session.flush()
         return message
 
+    def set_message_content(self, message_id: int, content: str) -> ChatMessage:
+        message = self.session.get(ChatMessage, message_id)
+        message.content = content
+        self.session.flush()
+        return message
+
     def list_messages(self, chat_id: int) -> list[ChatMessage]:
         stmt = select(ChatMessage).where(ChatMessage.chat_session_id == chat_id).order_by(ChatMessage.id)
         return list(self.session.execute(stmt).scalars().all())
@@ -63,6 +70,17 @@ class CaseRepository:
         stmt = (select(GeneratedDocument).join(Case, Case.id == GeneratedDocument.case_id)
                 .where(GeneratedDocument.id == document_id, Case.user_id == user_id))
         return self.session.execute(stmt).scalar_one_or_none()
+
+    def list_documents(self, user_id: str, limit: int, offset: int) -> tuple[list[tuple], int]:
+        """The signed-in user's own generated petitions, newest first, with the case and template they came from."""
+        mine = (Case.user_id == user_id, GeneratedDocument.file_path.is_not(None))
+        base = (select(GeneratedDocument, Case, Template.template_name, Template.variant_label)
+                .join(Case, Case.id == GeneratedDocument.case_id).join(Template, Template.id == GeneratedDocument.template_id)
+                .where(*mine))
+        rows = self.session.execute(base.order_by(GeneratedDocument.id.desc()).limit(limit).offset(offset)).all()
+        total = len(self.session.execute(select(GeneratedDocument.id).join(Case, Case.id == GeneratedDocument.case_id)
+                                         .where(*mine)).all())
+        return [tuple(r) for r in rows], total
 
     def latest_document(self, case_id: int) -> Optional[GeneratedDocument]:
         stmt = (select(GeneratedDocument).where(GeneratedDocument.case_id == case_id,

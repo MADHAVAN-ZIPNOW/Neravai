@@ -2,12 +2,15 @@ import type { ReactElement } from 'react';
 import type { ButtonColor } from '../ui/button-colors';
 import { assistantModule } from './assistant';
 import { ingestionModule } from './ingestion';
+import { templateBuilderModule } from './template-builder';
 
 /** One big colourful button in the module's top row. */
 export interface ModulePage {
   path: string;
   label: string;
   color: ButtonColor;
+  /** Lit only on exactly this path, not on nested ones (a sibling page may live under it). */
+  exact?: boolean;
 }
 
 export interface ModuleRoute {
@@ -29,11 +32,11 @@ export interface DashboardModule {
  * The sidebar lists these. To add a module (Search, Chat, ...): create modules/<name>/index.tsx exporting a
  * DashboardModule with its own pages and routes (give it its own URL prefix), and add it here.
  */
-export const MODULES: DashboardModule[] = [ingestionModule, assistantModule];
+export const MODULES: DashboardModule[] = [ingestionModule, templateBuilderModule, assistantModule];
 
 /** A page button is active for its own path and for nested paths (e.g. /documents/5 keeps Documents lit). */
 export function isPageActive(page: ModulePage, pathname: string): boolean {
-  if (page.path === '/') return pathname === '/';
+  if (page.path === '/' || page.exact) return pathname === page.path;
   return pathname === page.path || pathname.startsWith(`${page.path}/`);
 }
 

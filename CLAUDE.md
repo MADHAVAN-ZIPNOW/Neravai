@@ -51,5 +51,18 @@ Automatic any-format document ingestion into pgvector (PDF, DOCX, DOC, images, X
 Detect, Validate, Normalise, Duplicate check, Version check, Job, Extract, OCR, OCR quality, Clean, Layout and tables, Structure, Paragraph grouping, Chunk, Chunk quality, Embed, Index, Version cleanup, Acceptance tests, Complete.
 Each stage writes a `job_events` row; every failure writes `processing_errors`; no silent failures.
 
+# Module: Template Builder
+
+## Scope
+Turns one uploaded petition (PDF or DOCX) into a draft petition template with every case-specific fact removed, then lets a lawyer save it as a new template, variant or version and approve it. Separate from Ingestion: no ingestion job, queue or table is used. Code: `backend/app/petition/builder/` (engine), `services/build_service.py`, `build_save.py`, `catalog_service.py`, `api/template_builds.py`; screens in `frontend/src/modules/template-builder`. Details: `docs/template-builder.md`.
+
+## Rules
+- Rules and checks do the work; the local model (qwen2.5:7b) only settles doubtful sentences, after facts are masked. Never ask a model to rewrite or generate template text.
+- When unsure, treat text as case story (remove it). Wrongly keeping a client's fact is the worst failure.
+- A build is saved as `draft` by default; only an admin can approve it, or use **Publish** (save + approve in one step) for an upload that is not the same as a stored template. An identical upload is never stored (delete it). A failed check blocks saving and publishing.
+- No client text in logs, reports or the database: only ids, stages, counts, fact types and variable names. The uploaded file is deleted when the build is saved or discarded.
+- Reuse the divorce template's variable names (`builder/vocabulary.py`). A variant is one `template_name`; versions are numbered under it.
+- Test with made-up petitions only (`tests/petition/builder/sample_petitions.py`). Never read real case files to test this module without asking.
+
 # Future modules
 Add a `# Module: <name>` section here for each new pipeline (its own scope, choices, decisions and stages).

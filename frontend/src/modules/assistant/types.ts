@@ -21,6 +21,37 @@ export interface TemplateSummary {
   jurisdiction: string;
   language: string;
   file_path: string | null;
+  variant_label?: string | null;
+  variant_description?: string | null;
+  older_versions?: TemplateVersionRef[];
+}
+
+export interface TemplateVersionRef {
+  template_id: number;
+  version: string;
+}
+
+export interface CatalogVersion {
+  template_id: number;
+  version: string;
+  status: string;
+  created_at: string;
+  is_latest: boolean;
+}
+
+export interface CatalogVariant {
+  variant_key: string;
+  label: string;
+  description: string | null;
+  petition_type: string;
+  jurisdiction: string;
+  language: string;
+  latest_template_id: number;
+  versions: CatalogVersion[];
+}
+
+export interface TemplateCatalog {
+  variants: CatalogVariant[];
 }
 
 /** One template field as the case panel shows it. `value` is whatever the field holds (text, number, rows...). */
@@ -96,4 +127,24 @@ export type CaseChanges = Record<string, unknown>;
 export interface Notice {
   kind: 'ok' | 'warn' | 'error';
   text: string;
+}
+
+export interface GeneratedPetition {
+  document_id: number;
+  case_id: number;
+  chat_id: number | null;
+  petition_type: string | null;
+  template_name: string;
+  variant_label: string | null;
+  template_version: string;
+  language: string | null;
+  status: 'draft' | 'reviewed' | 'approved';
+  petitioner_name: string | null;
+  respondent_name: string | null;
+  created_at: string;
+}
+
+export interface GeneratedPetitionList {
+  items: GeneratedPetition[];
+  total: number;
 }

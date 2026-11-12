@@ -9,7 +9,8 @@ from app.petition.api.assistant_deps import assistant_errors
 from app.api.auth import require_upload
 from app.petition.api.template_deps import get_session
 from app.petition.db.case_repository import CaseRepository
-from app.petition.schemas.chat_schema import CaseEditRequest, CaseView, GenerateResponse, SelectTemplateRequest
+from app.petition.schemas.chat_schema import (CaseEditRequest, CaseView, GeneratedDocumentList, GenerateResponse,
+                                              SelectTemplateRequest)
 from app.petition.services import case_service
 from app.petition.services.generated_storage import GeneratedStorage
 from app.petition.services.local_template_storage import DOCX_TYPE, InvalidTemplatePath, StorageError, TemplateFileMissing
@@ -37,6 +38,14 @@ def select_template(case_id: int, request: SelectTemplateRequest, session: Sessi
 def generate(case_id: int, session: Session = Depends(get_session), user: dict = Depends(require_upload)) -> GenerateResponse:
     with assistant_errors():
         return case_service.generate_document(session, user["username"], case_id)
+
+
+@router.get("/generated-documents", response_model=GeneratedDocumentList)
+def list_generated(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), session: Session = Depends(get_session),
+                   user: dict = Depends(require_upload)) -> GeneratedDocumentList:
+    """The signed-in user's own generated petitions, newest first."""
+    with assistant_errors():
+        return case_service.list_generated_documents(session, user["username"], limit, offset)
 
 
 @router.get("/generated-documents/{document_id}/download")

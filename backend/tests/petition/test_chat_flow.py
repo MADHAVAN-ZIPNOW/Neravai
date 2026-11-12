@@ -44,15 +44,25 @@ def test_a_different_state_falls_back_to_the_same_language(monkeypatch):
     assert session.cases[chat.case_id].template_id == 1
 
 
-# 8 multiple matches
-def test_several_templates_are_shown_to_the_user_and_the_choice_is_saved(monkeypatch):
+# 8 multiple matches: the default variant is used without asking; the others are shown only on request
+def test_several_variants_use_the_default_without_asking_and_the_others_are_offered_on_request(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", status="approved"), rec(2, "tn_b", status="approved"))
-    reply = say(session, chat, FakeOllama(facts(**CRUELTY)))
-    assert reply.case.status == "template_choice_needed" and [t.template_id for t in reply.case.template_options] == [1, 2]
-    assert "More than one template fits" in reply.assistant_message.content and reply.case.template is None
-    chosen = case_service.select_template(session, "alice", chat.case_id, 2)
+    model = FakeOllama(facts(**CRUELTY))
+    reply = say(session, chat, model)
     case = session.cases[chat.case_id]
-    assert chosen.template.template_id == 2 and (case.template_id, case.status) == (2, "collecting")
+    assert (case.template_id, case.status) == (1, "collecting") and reply.case.template.template_id == 1
+    assert "More than one template fits" not in reply.assistant_message.content and "Which template" not in reply.assistant_message.content
+    assert "I used the '" in reply.assistant_message.content and 'Say "another version"' in reply.assistant_message.content
+    other = say(session, chat, model, "another version")
+    assert "2. " not in other.assistant_message.content and "1. tn b" in other.assistant_message.content
+    say(session, chat, model, "1")
+    assert session.cases[chat.case_id].template_id == 2
+
+
+def test_an_approved_variant_is_the_default_over_a_draft(monkeypatch):
+    session, chat = start(monkeypatch, rec(1, "tn_a", status="draft"), rec(2, "tn_b", status="approved"))
+    say(session, chat, FakeOllama(facts(**CRUELTY)))
+    assert session.cases[chat.case_id].template_id == 2
 
 
 # 9 no match
@@ -126,7 +136,8 @@ def test_english_cases_get_english_only_replies(monkeypatch):
 def test_missing_petition_details_are_asked_for_before_a_template_is_chosen(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="approved"))
     reply = say(session, chat, FakeOllama(facts(petitioner={"full_name": "Meena"})))
-    assert "To choose the right template I still need" in reply.assistant_message.content
+    # nothing names the petition, so the chat asks which one, listing the petitions that really exist
+    assert "Which petition do you need?" in reply.assistant_message.content and "1. " in reply.assistant_message.content
     assert session.cases[chat.case_id].template_id is None and reply.case.missing == ["petition_type", "jurisdiction", "language"]
 
 

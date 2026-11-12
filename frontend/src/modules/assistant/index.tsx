@@ -1,5 +1,6 @@
 import type { DashboardModule } from '../registry';
 import { AssistantPage } from './pages/assistant-page';
+import { GeneratedPetitionsPage } from './pages/generated-petitions-page';
 
 /** Petition drafting assistant. It has its own URL prefix (/assistant) so it never clashes with another module. */
 export const assistantModule: DashboardModule = {
@@ -7,6 +8,12 @@ export const assistantModule: DashboardModule = {
   title: 'Petition Assistant',
   icon: '⚖️',
   homePath: '/assistant',
-  pages: [{ path: '/assistant', label: 'Petition Assistant', color: 'violet' }],
-  routes: [{ path: '/assistant', element: <AssistantPage /> }],
+  pages: [
+    { path: '/assistant', label: 'Petition Assistant', color: 'violet', exact: true },
+    { path: '/assistant/petitions', label: 'Generated Petitions', color: 'emerald' },
+  ],
+  routes: [
+    { path: '/assistant', element: <AssistantPage /> },
+    { path: '/assistant/petitions', element: <GeneratedPetitionsPage /> },
+  ],
 };

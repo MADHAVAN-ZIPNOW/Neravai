@@ -12,14 +12,19 @@ DOWNLOAD_ROLES = ("admin", "uploader")  # viewers can choose a template but cann
 _session_factory = None
 
 
-def get_session() -> Iterator[Session]:
-    """One SQLAlchemy session per request (psycopg 3 driver, same database as the rest of the API)."""
+def session_factory() -> sessionmaker:
+    """The shared factory (psycopg 3 driver, same database as the rest of the API). Also used by background builds."""
     global _session_factory
     if _session_factory is None:
         url = os.environ["DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://").replace(
             "postgresql://", "postgresql+psycopg://", 1)
         _session_factory = sessionmaker(bind=create_engine(url, pool_pre_ping=True), expire_on_commit=False)
-    with _session_factory() as session:
+    return _session_factory
+
+
+def get_session() -> Iterator[Session]:
+    """One SQLAlchemy session per request."""
+    with session_factory()() as session:
         yield session
 
 

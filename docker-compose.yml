@@ -88,6 +88,7 @@ services:
       OLLAMA_MODEL: qwen2.5:7b
       TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
       GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
+      BUILDER_STORAGE_ROOT: /var/legal_app/storage/builds  # uploaded petitions, kept only while a build is open
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

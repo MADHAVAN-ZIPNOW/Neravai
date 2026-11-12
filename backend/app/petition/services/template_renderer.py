@@ -165,7 +165,7 @@ def render(definition: TemplateDefinition, case_data: dict, today: Optional[date
             result.skipped_sections.append(section.section_id)
             continue
         if section.section_id in definition.ai_section_ids and not context.get(section.section_id):
-            from_facts = _from_lawyer_facts(section.section_id, values)
+            from_facts = _from_lawyer_facts(section.section_id, values, _next_number(result.blocks))
             if from_facts:
                 context[section.section_id] = from_facts
             else:  # no grounds text and no incidents given: say so clearly instead of leaving a gap
@@ -187,11 +187,21 @@ AI_SECTION_SOURCE = {"grounds_section": "grounds_facts_input", "sensitive_ground
 NUMBERED_LINE = re.compile(r"^\d+[.)]\s")
 
 
-def _from_lawyer_facts(section_id: str, values: dict) -> str:
-    """The lawyer's incident text as numbered paragraphs (from 2: paragraph 1 is the marriage). Not rewritten or
-    added to; text that already carries its own numbers is kept as typed."""
+def _next_number(blocks: list[Block]) -> int:
+    """The number after the last numbered paragraph already written; 2 when there is none (paragraph 1 is the marriage)."""
+    last = 0
+    for block in blocks:
+        match = NUMBERED_LINE.match(block.text) if isinstance(block, Paragraph) else None
+        if match:
+            last = int(re.match(r"\d+", block.text).group())  # type: ignore[union-attr]
+    return last + 1 if last else 2
+
+
+def _from_lawyer_facts(section_id: str, values: dict, start: int = 2) -> str:
+    """The lawyer's incident text as numbered paragraphs, continuing after the clauses already written. Not rewritten
+    or added to; text that already carries its own numbers is kept as typed."""
     text = values.get(AI_SECTION_SOURCE.get(section_id, ""))
     lines = [line.strip() for line in str(text or "").splitlines() if line.strip()] if not cf.is_blank(text) else []
     if lines and all(NUMBERED_LINE.match(line) for line in lines):
         return "\n".join(lines)
-    return "\n".join(f"{number}. {line}" for number, line in enumerate(lines, start=2))
+    return "\n".join(f"{number}. {line}" for number, line in enumerate(lines, start=start))

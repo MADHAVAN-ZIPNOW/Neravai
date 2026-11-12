@@ -1,4 +1,4 @@
-import { apiBlob, apiRequest } from '../../../lib/api-client';
+import { apiBlob, apiRequest, buildQuery } from '../../../lib/api-client';
 import type {
   CaseChanges,
   CaseView,
@@ -7,6 +7,8 @@ import type {
   GenerateResponse,
   ModelStatus,
   SendMessageResponse,
+  GeneratedPetitionList,
+  TemplateCatalog,
 } from '../types';
 
 const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
@@ -24,6 +26,9 @@ function saveBlob(blob: Blob, fileName: string): void {
 }
 
 export const assistantApi = {
+  templateCatalog: (filter: { petition_type?: string; jurisdiction?: string; language?: string } = {}) =>
+    apiRequest<TemplateCatalog>(`/api/templates/catalog${buildQuery({ ...filter })}`),
+  generatedPetitions: () => apiRequest<GeneratedPetitionList>('/api/generated-documents?limit=200&offset=0'),
   modelStatus: () => apiRequest<ModelStatus>('/api/ai/status'),
   listChats: () => apiRequest<ChatSummary[]>('/api/chats'),
   createChat: () => apiRequest<ChatSummary>('/api/chats', json({})),

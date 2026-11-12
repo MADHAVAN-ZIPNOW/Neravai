@@ -53,6 +53,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     throw new ApiError(401, 'Invalid or expired credentials');
   }
   if (!response.ok) throw new ApiError(response.status, await readErrorMessage(response));
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

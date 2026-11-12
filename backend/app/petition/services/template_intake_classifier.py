@@ -8,7 +8,7 @@ import re
 from typing import Optional
 
 from app.petition.schemas.template_select_schema import ClassifyResult
-from app.petition.services.template_catalog import INDIAN_STATES
+from app.petition.services.template_catalog import INDIAN_STATES, TAMIL_STATE_STEMS, TAMIL_STATE_STEMS
 
 CONFIDENCE_FLOOR = 0.80
 SPECIFIC_BASE, BONUS, MAX_CONFIDENCE, LANGUAGE_MISMATCH_PENALTY = 0.90, 0.02, 0.98, 0.25
@@ -23,7 +23,7 @@ GROUNDS = {
     "desertion": (r"\bdesertion\b|\b13\s*\(\s*1\s*\)\s*\(\s*ib\s*\)", "divorce_contested_desertion"),
     "adultery": (r"\badultery\b", "divorce_contested_adultery"),
 }
-MUTUAL = r"\bmutual\b|\b13\s*\(?\s*b\s*\)?(?!\w)"
+MUTUAL = r"\bmutual\b|\b13\s*\(?\s*b\s*\)?(?!\w)|பரஸ்பர"
 CONTESTED = r"\bcontested\b"
 QUESTIONS = {
     "contested_or_mutual_consent": "Is this a contested divorce or mutual-consent divorce?",
@@ -52,6 +52,7 @@ def detect_jurisdiction(text: str) -> tuple[Optional[str], bool]:
     found = {s for s in INDIAN_STATES if _has(r"\b" + re.escape(s.lower()) + r"\b", text)}
     if _has(r"\btamilnadu\b", text):
         found.add("Tamil Nadu")
+    found |= {state for stem, state in TAMIL_STATE_STEMS.items() if stem in text}
     return (next(iter(found)), False) if len(found) == 1 else (None, len(found) > 1)
 
 

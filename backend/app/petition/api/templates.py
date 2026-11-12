@@ -2,7 +2,9 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,9 +15,12 @@ from app.petition.api.template_deps import get_session
 from app.petition.db.template_selection_repository import TemplateSelectionRepository
 from app.petition.schemas.template_schema import SaveResult, TemplateDocument
 from app.petition.schemas.template_select_schema import ClassifyRequest, ClassifyResult, SelectRequest, SelectResponse
-from app.petition.services import template_service
+from app.petition.schemas.builder_schema import ApproveRequest, CatalogResponse, VersionRef
+from app.petition.services import build_save, catalog_service, template_service
+from app.petition.services.build_service import BuildError
 from app.petition.services.local_template_storage import MAX_DOCX_BYTES, DocxInvalid, StorageError
-from app.petition.services.template_catalog import InvalidJurisdiction, InvalidLanguage, InvalidPetitionType
+from app.petition.services.template_catalog import (InvalidJurisdiction, InvalidLanguage, InvalidPetitionType, normalize_jurisdiction,
+                                                    normalize_language, normalize_petition_type)
 from app.petition.services.template_intake_classifier import classify
 from app.petition.services.template_selection_service import TemplateSelectionService, TemplateSelectionUnavailable
 from app.petition.services.template_service import TemplateConflict, TemplateInvalid, TemplateLocked
@@ -94,3 +99,35 @@ def classify_request(request: ClassifyRequest, session: Session = Depends(get_se
              "confidence=%.2f", user["username"], result.status, result.petition_type, result.jurisdiction,
              result.language, result.legal_ground, result.confidence)
     return result
+
+
+@router.get("/catalog", response_model=CatalogResponse)
+def catalog(petition_type: Optional[str] = Query(None, max_length=120), jurisdiction: Optional[str] = Query(None, max_length=120),
+            language: Optional[str] = Query(None, max_length=30), session: Session = Depends(get_session),
+            user: dict = Depends(current_user)) -> CatalogResponse:
+    """Every usable variant of a petition type with all its versions, newest first. Filters are optional."""
+    try:
+        wanted = (normalize_petition_type(petition_type) if petition_type else None,
+                  normalize_jurisdiction(jurisdiction) if jurisdiction else None,
+                  normalize_language(language) if language else None)
+    except (InvalidPetitionType, InvalidJurisdiction, InvalidLanguage) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        return catalog_service.list_variants(session, *wanted)
+    except SQLAlchemyError as exc:
+        log.error("template_catalog database_error=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
+
+
+@router.post("/{template_id}/approve", response_model=VersionRef)
+def approve(template_id: int, request: ApproveRequest, session: Session = Depends(get_session),
+            user: dict = Depends(require_admin)) -> VersionRef:
+    """A lawyer's approval makes the template usable in production. Admin only; recorded in the audit log."""
+    try:
+        row = build_save.approve_template(session, user["username"], template_id)
+    except BuildError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    except SQLAlchemyError as exc:
+        log.error("template_approve database_error=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
+    return VersionRef(template_id=row.id, version=row.version, status=row.status)

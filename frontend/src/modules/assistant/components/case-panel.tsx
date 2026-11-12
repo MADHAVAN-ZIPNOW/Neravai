@@ -9,6 +9,8 @@ interface CasePanelProps {
   view: CaseView;
   busy: boolean;
   onPickTemplate: (templateId: number) => void;
+  /** Asks the chat for another version or variant of the same petition; the details already given are kept. */
+  onChangeTemplate: () => void;
   onEdit: () => void;
   onOpenAdvanced: () => void;
 }
@@ -48,7 +50,7 @@ function MissingRow({ field }: { field: FieldView }) {
 }
 
 /** Right-hand panel: what the assistant understood, and the details still missing (Tamil first). */
-export function CasePanel({ view, busy, onPickTemplate, onEdit, onOpenAdvanced }: CasePanelProps) {
+export function CasePanel({ view, busy, onPickTemplate, onChangeTemplate, onEdit, onOpenAdvanced }: CasePanelProps) {
   const chooseTemplate = view.template === null;
   const chatMissing = view.fields.filter((field) => field.group === 'chat' && field.missing);
   const formMissing = view.fields.filter((field) => field.group === 'form' && field.missing);
@@ -56,6 +58,11 @@ export function CasePanel({ view, busy, onPickTemplate, onEdit, onOpenAdvanced }
     <aside aria-label={LABELS.caseDetails.en} className="flex h-full min-h-0 flex-col rounded-lg border border-slate-200 bg-white p-3">
       <h2 className="shrink-0 pb-2 text-base font-semibold text-slate-900">{both(LABELS.caseDetails)}</h2>
       <Summary view={view} />
+      {!chooseTemplate && (
+        <Button variant="secondary" onClick={onChangeTemplate} disabled={busy} className="mt-2 shrink-0">
+          {both(LABELS.changeTemplate)}
+        </Button>
+      )}
       <div className="min-h-0 flex-1 pt-2">
         {chooseTemplate ? (
           view.template_options.length > 0 || view.status === 'no_template' || view.status === 'template_choice_needed' ? (

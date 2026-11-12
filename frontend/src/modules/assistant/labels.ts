@@ -21,6 +21,7 @@ export const LABELS = {
   noTemplate: { en: 'No template selected yet', ta: 'இன்னும் வார்ப்புரு தேர்ந்தெடுக்கப்படவில்லை' },
   chooseTemplate: { en: 'Choose a template', ta: 'வார்ப்புருவைத் தேர்ந்தெடுக்கவும்' },
   useTemplate: { en: 'Use', ta: 'பயன்படுத்து' },
+  changeTemplate: { en: 'Change template (same details)', ta: 'வேறு வார்ப்புரு (அதே விவரங்கள்)' },
   placeholder: { en: 'Type the case facts in Tamil or English…', ta: 'வழக்கு விவரங்களை தமிழ் அல்லது ஆங்கிலத்தில் தட்டச்சு செய்யுங்கள்…' },
   send: { en: 'Send', ta: 'அனுப்பு' },
   advanced: { en: 'Advanced', ta: 'மேம்பட்டது' },
@@ -46,5 +47,5 @@ export function both(label: Label): string {
 
 export const CHAT_ROW_HEIGHT = 64;
 export const CHECK_ROW_HEIGHT = 52;
-export const OPTION_ROW_HEIGHT = 76;
+export const OPTION_ROW_HEIGHT = 92;
 export const FIELDS_PER_PAGE = 4;

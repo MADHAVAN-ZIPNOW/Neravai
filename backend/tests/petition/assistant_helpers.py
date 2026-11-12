@@ -130,6 +130,11 @@ class FakeCaseRepo:
         self.s.messages.append(message)
         return message
 
+    def set_message_content(self, message_id, content):
+        message = next(m for m in self.s.messages if m.id == message_id)
+        message.content = content
+        return message
+
     def list_messages(self, chat_id):
         return [m for m in self.s.messages if m.chat_session_id == chat_id]
 
