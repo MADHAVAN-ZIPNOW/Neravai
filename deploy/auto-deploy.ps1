@@ -31,7 +31,7 @@ function Invoke-DeployIfMainChanged([ref]$FailedSha) {
     git -C $LiveDir reset --hard origin/main --quiet
     Push-Location $LiveDir
     try {
-        & "$LiveDir\deploy\deploy-main.ps1" -EnvFile $EnvFile *>> $logFile
+        & "$LiveDir\deploy\deploy-main.ps1" -EnvFile $EnvFile *>&1 | ForEach-Object { Add-Content $logFile "$_" }  # plain text log, not UTF-16
         Set-Content $shaFile $remoteSha
         Write-Log "deployed $($remoteSha.Substring(0, 7)) OK"
     } catch {
