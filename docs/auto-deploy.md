@@ -9,7 +9,7 @@ Flow: `feature/*` -> PR into `development` -> PR into `main` -> within about a m
 ## Files
 - `deploy/auto-deploy.ps1`: the watcher (fetch, compare, deploy, log).
 - `deploy/deploy-main.ps1`: one deploy: copy `.env`, `docker compose up -d --build`, `alembic upgrade head`,
-  restart api/workers, then check `http://localhost:8000/health`.
+  restart api/workers, then check `http://localhost:8000/api/health`.
 - `deploy/install-auto-deploy.ps1`: registers the watcher as the scheduled task `LawyerAI-AutoDeploy` (at logon).
 
 ## Already installed on the deploy PC

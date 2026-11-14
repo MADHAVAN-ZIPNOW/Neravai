@@ -5,8 +5,13 @@ $ErrorActionPreference = 'Stop'
 
 function Invoke-Step([string]$Title, [scriptblock]$Action) {
     Write-Host "=== $Title"
-    & $Action
-    if ($LASTEXITCODE -ne 0) { throw "Step failed ($LASTEXITCODE): $Title" }
+    # Docker prints normal progress on stderr; PowerShell must not treat that as an error. Only the exit code counts.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & $Action 2>&1 | ForEach-Object { Write-Host "$_" }
+    $exitCode = $LASTEXITCODE
+    $ErrorActionPreference = $previous
+    if ($exitCode -ne 0) { throw "Step failed ($exitCode): $Title" }
 }
 
 if (-not (Test-Path $EnvFile)) { throw "Env file not found: $EnvFile" }
@@ -23,7 +28,7 @@ Write-Host '=== Health check'
 $healthy = $false
 foreach ($attempt in 1..20) {
     try {
-        $response = Invoke-WebRequest -Uri 'http://localhost:8000/health' -UseBasicParsing -TimeoutSec 5
+        $response = Invoke-WebRequest -Uri 'http://localhost:8000/api/health' -UseBasicParsing -TimeoutSec 5
         if ($response.StatusCode -eq 200) { $healthy = $true; break }
     } catch { }
     Start-Sleep -Seconds 6
