@@ -1,0 +1,1477 @@
+{
+  "validation_summary": {
+    "template_name": "tn_divorce_contested_13_1_ia_tamil",
+    "previous_version": "1.1",
+    "final_version": "1.2",
+    "status": "draft",
+    "is_valid": true,
+    "changes_made": [
+      "children_details text field replaced by the structured array field children (name, date_of_birth, gender); backend renders the Tamil clause.",
+      "documents_table text field replaced by the structured array field documents (serial_number, document_date, document_name, document_type: original|certified_copy|photocopy).",
+      "Added the enum field who_left_matrimonial_home and split the jurisdiction paragraph into jurisdiction_opening, three variants (jurisdiction_respondent_left, jurisdiction_petitioner_left, jurisdiction_both_left) and jurisdiction_closing.",
+      "Rebuilt conditional_logic: a true row and a false row for each optional section, using empty marker sections (dowry_clause_omitted, children_clause_omitted, sensitive_grounds_omitted), and six rows for the jurisdiction variants. No row includes and excludes the same section.",
+      "Added depends_on to every field; set for dowry_details, children, sensitive_allegations_input and sensitive_grounds_section. A missing dependent value returns needs_information.",
+      "Added date rules: marriage_date in the past; separation_date after marriage_date and not after signing_date; signing_date today or later; child date_of_birth after marriage_date.",
+      "Replaced all example values with invented ones, and rewrote pii_found so it holds no name initials, ages, genders, districts or PIN prefixes.",
+      "Added affidavit and interim application to separate_templates.",
+      "Marked advocate_phone_number as used only in separate templates, so it no longer counts as an unused field.",
+      "Version raised from 1.1 to 1.2 because the structure and fields changed; status stays draft."
+    ],
+    "errors_found": [
+      "v1.1 conditional_logic listed the same section as both include and exclude, which can be read as 'included and excluded at once'.",
+      "v1.1 example values for marriage_date, separation_date, signing_date and the child's birth date were the real client's dates, and the signing_date example was in the past.",
+      "v1.1 examples used the real court city and signing place.",
+      "v1.1 pii_found kept the first letter of names, 'female, 40', the district and a PIN prefix.",
+      "v1.1 children and documents were free text, so dates and types could not be validated.",
+      "v1.1 jurisdiction fixed 'the respondent left' with no variants.",
+      "v1.1 fields had no depends_on rules."
+    ],
+    "warnings": [
+      "The petitioner_left and both_left jurisdiction wording is not in the source. It is a draft made from source words and must not be used before Tamil lawyer approval.",
+      "Some source documents rows have no date, so document_date allows an empty value, although your rule says each row must have one.",
+      "The source has no Tamil label for certified_copy; none was invented.",
+      "Roman numerals I-VIII are sequential, but the source also has unnumbered facts paragraphs; the sensitive paragraphs sit after the general grounds, not in their original place.",
+      "advocate_phone_number is defined but never rendered in this petition, on purpose.",
+      "Only one source document (database id 1730) was used."
+    ],
+    "legal_review_required": true,
+    "legal_review_questions": [
+      "Jurisdiction: the source assumes the respondent left. Confirm the Tamil wording for the two new variants (petitioner left, both left); they are drafts made from source words and are not in the source.",
+      "Jurisdiction: confirm 'வழக்கு மூலம் உற்பத்தி' and the locative endings after petitioner_residence_locality and marriage_place.",
+      "petitioner_details: the source has 'மே' then '. விலாசம்' (a letter lost in extraction); 'மேல் விலாசம்' is a reconstruction. Confirm.",
+      "reason_for_petition: source spelling 'எதிர்மனுதாரிடமிருந்து' is missing 'ர்'. Kept. Confirm or correct.",
+      "children_clause: source spelling 'எதிர்மனுதாரர்க்கும்' is non-standard. Kept. Confirm or correct.",
+      "address_list: source reads 'விதின் படியான' (possibly 'விதியின்படியான'). Kept. Confirm or correct.",
+      "no_prior_case: source says 'மனுதாரர்கள் இருவரும்' (both petitioners) in a one-petitioner petition. Kept. Confirm or correct.",
+      "Spelling: the source uses both 'சாஸ்த்திர' (marriage clause) and 'சாஸ்திர' (prayer). Kept as they are. Confirm which is standard.",
+      "court_fee: confirm the wording and the 'ரூ. __/-ஐ' ending.",
+      "prayer: confirm the wording, including 'உகந்ததென கருதும்'.",
+      "Children: confirm how the Tamil sentence should join more than one child; the source only shows one-child sentences.",
+      "Documents: confirm the Tamil label for certified_copy (none in the source), that photocopy maps to 'நகல்', and that blank document dates are allowed (some source rows have none).",
+      "Sensitive allegations: confirm the scope (I included allegations about a party's character or relationships) and the approval workflow.",
+      "Sensitive allegations: confirm where the sensitive paragraphs should sit in the chronology; in the source they are inside the general facts.",
+      "Dates: confirm that signing_date must be today or later, and that separation_date may not be after signing_date.",
+      "AI clause types are names only; a lawyer must write and approve the clause library."
+    ]
+  },
+  "template_metadata": {
+    "template_name": "tn_divorce_contested_13_1_ia_tamil",
+    "petition_type": "Divorce petition on ground of cruelty - Hindu Marriage Act s.13(1)(ia)",
+    "jurisdiction": "Tamil Nadu, India - Sub Court",
+    "language": "Tamil",
+    "version": "1.2",
+    "status": "draft",
+    "source_document_id": "1730",
+    "template_summary": "Contested divorce petition for cruelty. Fixed Tamil boilerplate, structured children and documents, a selector for who left the matrimonial home, and gated AI sections for the grounds and sensitive allegations."
+  },
+  "document_structure": [
+    {
+      "section_id": "court_heading",
+      "section_name": "Court heading and case number",
+      "section_order": 1,
+      "section_type": "variable_text",
+      "original_text": "மேன்மைமிகு சார்பு நீதிமன்றம், [MASKED]\nHMOP.NO. [MASKED] / [MASKED]",
+      "cleaned_template_text": "மேன்மைமிகு சார்பு நீதிமன்றம், {{court_city}}\nHMOP.NO. {{case_number}} / {{case_year}}",
+      "placeholders": [
+        "court_city",
+        "case_number",
+        "case_year"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Case number and year are optional before filing. If blank, render '________' (underscores) in place of each."
+    },
+    {
+      "section_id": "party_block",
+      "section_name": "Parties",
+      "section_order": 2,
+      "section_type": "variable_text",
+      "original_text": "[MASKED]\nமனுதாரர்\n-/எதிர்/-\n[MASKED]\nஎதிர்மனுதாரர்",
+      "cleaned_template_text": "{{petitioner_name}}\nமனுதாரர்\n-/எதிர்/-\n{{respondent_name}}\nஎதிர்மனுதாரர்",
+      "placeholders": [
+        "petitioner_name",
+        "respondent_name"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": null
+    },
+    {
+      "section_id": "petition_title",
+      "section_name": "Petition title and Act section",
+      "section_order": 3,
+      "section_type": "fixed_legal_text",
+      "original_text": "மனுதாரர் இந்து திருமண சட்டம் பிரிவு 13(1)(ia) ன் படி தாக்கல் செய்யும் மனு",
+      "cleaned_template_text": "மனுதாரர் இந்து திருமண சட்டம் பிரிவு 13(1)(ia) ன் படி தாக்கல் செய்யும் மனு",
+      "placeholders": [],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Fixed for this template (cruelty ground)."
+    },
+    {
+      "section_id": "petitioner_details",
+      "section_name": "I. Petitioner details",
+      "section_order": 4,
+      "section_type": "variable_text",
+      "original_text": "I. மனுதாரர்:-\n[MASKED] என்ற விலாசத்தில் வசித்து வரும் [MASKED] சுமார் [MASKED] வயதுடைய [MASKED].\nமனுதாரர் மேல் விலாசம்: M/s. [MASKED] ([MASKED]), [MASKED], [MASKED]",
+      "cleaned_template_text": "I. மனுதாரர்:-\n{{petitioner_address}} என்ற விலாசத்தில் வசித்து வரும் {{petitioner_parentage_long}} சுமார் {{petitioner_age}} வயதுடைய {{petitioner_name}}.\nமனுதாரர் மேல் விலாசம்: M/s. {{advocate_name}} ({{advocate_enrolment_number}}), {{counsel_firm_name}}, {{counsel_firm_address}}",
+      "placeholders": [
+        "petitioner_address",
+        "petitioner_parentage_long",
+        "petitioner_age",
+        "petitioner_name",
+        "advocate_name",
+        "advocate_enrolment_number",
+        "counsel_firm_name",
+        "counsel_firm_address"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Source text has 'மே' then '. விலாசம்' (a letter lost in extraction); 'மேல்' is a reconstruction. Lawyer to confirm."
+    },
+    {
+      "section_id": "respondent_details",
+      "section_name": "II. Respondent details",
+      "section_order": 5,
+      "section_type": "variable_text",
+      "original_text": "II. எதிர்மனுதாரர்:- [MASKED] என்ற விலாசத்தில் வசித்து வரும் [MASKED] சுமார் [MASKED] வயதுடைய [MASKED].",
+      "cleaned_template_text": "II. எதிர்மனுதாரர்:- {{respondent_address}} என்ற விலாசத்தில் வசித்து வரும் {{respondent_parentage_long}} சுமார் {{respondent_age}} வயதுடைய {{respondent_name}}.",
+      "placeholders": [
+        "respondent_address",
+        "respondent_parentage_long",
+        "respondent_age",
+        "respondent_name"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": null
+    },
+    {
+      "section_id": "marriage_clause",
+      "section_name": "Facts para 1 - marriage",
+      "section_order": 6,
+      "section_type": "fixed_legal_text",
+      "original_text": "1. மனுதாரர் தெரிவிப்பது, மனுதாரருக்கும் எதிர்மனுதாரருக்கும் கடந்த [MASKED] அன்று [MASKED] இரு வீட்டு உற்றார், உறவினர்கள், நண்பர்கள் மற்றும் ஊர் பெரியோர்கள் முன்னிலையில் இந்து சாஸ்த்திர சம்பிரதாயப்படி சீரும் சிறப்புமாய் திருமணம் நடைபெற்றது.",
+      "cleaned_template_text": "1. மனுதாரர் தெரிவிப்பது, மனுதாரருக்கும் எதிர்மனுதாரருக்கும் கடந்த {{marriage_date}} அன்று {{marriage_place}} இரு வீட்டு உற்றார், உறவினர்கள், நண்பர்கள் மற்றும் ஊர் பெரியோர்கள் முன்னிலையில் இந்து சாஸ்த்திர சம்பிரதாயப்படி சீரும் சிறப்புமாய் திருமணம் நடைபெற்றது.",
+      "placeholders": [
+        "marriage_date",
+        "marriage_place"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Restored 'சீரும் சிறப்புமாய்', which v1.0 had dropped. Spelling 'சாஸ்த்திர' is as in the source (the prayer uses 'சாஸ்திர')."
+    },
+    {
+      "section_id": "dowry_clause",
+      "section_name": "Facts - dowry / seervarisai given at marriage",
+      "section_order": 7,
+      "section_type": "optional_clause",
+      "original_text": "மேற்படி திருமணத்தின்போது மனுதாரருக்கு அவரது பெற்றோர் [MASKED] சீர்வரிசையாக கொடுத்தார்கள்.",
+      "cleaned_template_text": "மேற்படி திருமணத்தின்போது மனுதாரருக்கு அவரது பெற்றோர் {{dowry_details}} சீர்வரிசையாக கொடுத்தார்கள்.",
+      "placeholders": [
+        "dowry_details"
+      ],
+      "is_required": false,
+      "condition": {
+        "condition_key": "has_dowry_details",
+        "condition_operator": "equals",
+        "condition_value": true,
+        "include_if_true": "dowry_clause",
+        "include_if_false": "dowry_clause_omitted"
+      },
+      "notes": "Included only if has_dowry_details is true. When the condition is false the empty marker section is used instead."
+    },
+    {
+      "section_id": "dowry_clause_omitted",
+      "section_name": "Dowry clause omitted",
+      "section_order": 8,
+      "section_type": "formatting_only",
+      "original_text": "",
+      "cleaned_template_text": "",
+      "placeholders": [],
+      "is_required": false,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Empty marker. Renders nothing. Used when has_dowry_details is false is not included, so the exclude rule points at a real section."
+    },
+    {
+      "section_id": "children_clause",
+      "section_name": "Facts para 2 - children of the marriage",
+      "section_order": 9,
+      "section_type": "conditional_section",
+      "original_text": "மனுதாரருக்கும் எதிர்மனுதாரர்க்கும் இல்லறத்தின் வாயிலாக [MASKED].",
+      "cleaned_template_text": "மனுதாரருக்கும் எதிர்மனுதாரர்க்கும் இல்லறத்தின் வாயிலாக {{children}}.",
+      "placeholders": [
+        "children"
+      ],
+      "is_required": false,
+      "condition": {
+        "condition_key": "has_children",
+        "condition_operator": "equals",
+        "condition_value": true,
+        "include_if_true": "children_clause",
+        "include_if_false": "children_clause_omitted"
+      },
+      "notes": "Source spelling 'எதிர்மனுதாரர்க்கும்' kept (non-standard); flagged. The backend renders {{children}} from the structured children array, one clause per child in the source pattern 'கடந்த <date of birth> <name> என்ற <ஆண்|பெண்> குழந்தை பிறந்தது'. The wording for joining more than one child is not in the source and needs Tamil lawyer approval. Included only if has_children is true; otherwise children_clause_omitted is used."
+    },
+    {
+      "section_id": "children_clause_omitted",
+      "section_name": "Children clause omitted",
+      "section_order": 10,
+      "section_type": "formatting_only",
+      "original_text": "",
+      "cleaned_template_text": "",
+      "placeholders": [],
+      "is_required": false,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Empty marker. Renders nothing. Used when has_children is false is not included, so the exclude rule points at a real section."
+    },
+    {
+      "section_id": "grounds_section",
+      "section_name": "Facts and grounds of cruelty",
+      "section_order": 11,
+      "section_type": "ai_generated_section",
+      "original_text": "[MASKED]",
+      "cleaned_template_text": "{{grounds_section}}",
+      "placeholders": [
+        "grounds_section"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Source paragraphs 2-8 minus the sensitive allegations. Generated only from grounds_facts_input."
+    },
+    {
+      "section_id": "sensitive_grounds_section",
+      "section_name": "Facts - sensitive allegations",
+      "section_order": 12,
+      "section_type": "ai_generated_section",
+      "original_text": "[MASKED]",
+      "cleaned_template_text": "{{sensitive_grounds_section}}",
+      "placeholders": [
+        "sensitive_grounds_section"
+      ],
+      "is_required": false,
+      "condition": {
+        "condition_key": "sensitive_allegations_approved",
+        "condition_operator": "equals",
+        "condition_value": true,
+        "include_if_true": "sensitive_grounds_section",
+        "include_if_false": "sensitive_grounds_omitted"
+      },
+      "notes": "Self-harm attempt, criminal case, arrest, jail, bail, violence, allegations about a party's character or relationships. Included only if sensitive_allegations_approved is true and the lawyer supplied the facts. In the source these facts sit inside paragraphs 6, 7 and 8, so chronological placement needs lawyer review. When the condition is false the empty marker section is used instead."
+    },
+    {
+      "section_id": "sensitive_grounds_omitted",
+      "section_name": "Sensitive allegations omitted",
+      "section_order": 13,
+      "section_type": "formatting_only",
+      "original_text": "",
+      "cleaned_template_text": "",
+      "placeholders": [],
+      "is_required": false,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Empty marker. Renders nothing. Used when sensitive_allegations_approved is false is not included, so the exclude rule points at a real section."
+    },
+    {
+      "section_id": "separation_clause",
+      "section_name": "Facts - date of separation",
+      "section_order": 14,
+      "section_type": "fixed_legal_text",
+      "original_text": "அதன்பின் இருவரும் கடந்த [MASKED] முதல் தனித்தனியே வசித்து வந்துள்ளனர்.",
+      "cleaned_template_text": "அதன்பின் இருவரும் கடந்த {{separation_date}} முதல் தனித்தனியே வசித்து வந்துள்ளனர்.",
+      "placeholders": [
+        "separation_date"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Replaces the hybrid sentence in v1.0, which was not in the source."
+    },
+    {
+      "section_id": "reason_for_petition",
+      "section_name": "Facts - reason for petition",
+      "section_order": 15,
+      "section_type": "fixed_legal_text",
+      "original_text": "இந்நிலையில் மனுதாரரும் எதிர்மனுதாரரும் இனி வருங்காலங்களில் சேர்ந்து வாழ்வதற்கு எவ்விதமான சாத்தியங்களும் இல்லாத காரணத்தினால் கடந்த [MASKED] அன்று மனுதாரருக்கும் எதிர்மனுதாரருக்கும் நடைபெற்ற திருமணத்தினை ரத்து செய்து மனுதாரருக்கு எதிர்மனுதாரிடமிருந்து விவாகரத்து வழங்கி உத்தரவு செய்ய வேண்டியே மனுதாரர் இம்மனுவை தாக்கல் செய்துள்ளார்.",
+      "cleaned_template_text": "இந்நிலையில் மனுதாரரும் எதிர்மனுதாரரும் இனி வருங்காலங்களில் சேர்ந்து வாழ்வதற்கு எவ்விதமான சாத்தியங்களும் இல்லாத காரணத்தினால் கடந்த {{marriage_date}} அன்று மனுதாரருக்கும் எதிர்மனுதாரருக்கும் நடைபெற்ற திருமணத்தினை ரத்து செய்து மனுதாரருக்கு எதிர்மனுதாரிடமிருந்து விவாகரத்து வழங்கி உத்தரவு செய்ய வேண்டியே மனுதாரர் இம்மனுவை தாக்கல் செய்துள்ளார்.",
+      "placeholders": [
+        "marriage_date"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Source spelling 'எதிர்மனுதாரிடமிருந்து' (missing 'ர்') kept as in the source; flagged for lawyer review."
+    },
+    {
+      "section_id": "jurisdiction_opening",
+      "section_name": "III. Jurisdiction - opening",
+      "section_order": 16,
+      "section_type": "fixed_legal_text",
+      "original_text": "III. வழக்கு மூலம்\nமனுதாரருக்கும், எதிர்மனுதாரருக்கும் கடந்த [MASKED] அன்று நடந்த திருமணமான காலம் முதலும், மனுதாரரின் இருப்பிடமான [MASKED] வசித்து வந்த காலம் முதலும், [MASKED]",
+      "cleaned_template_text": "III. வழக்கு மூலம்\nமனுதாரருக்கும், எதிர்மனுதாரருக்கும் கடந்த {{marriage_date}} அன்று நடந்த திருமணமான காலம் முதலும், மனுதாரரின் இருப்பிடமான {{petitioner_residence_locality}} வசித்து வந்த காலம் முதலும், {{cause_of_action_summary}}",
+      "placeholders": [
+        "marriage_date",
+        "petitioner_residence_locality",
+        "cause_of_action_summary"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Jurisdiction wording is flagged for lawyer review. Part 1 of one paragraph: opening, then exactly one of the three 'who left' parts, then the closing. Locative ending after the locality placeholder needs review."
+    },
+    {
+      "section_id": "jurisdiction_respondent_left",
+      "section_name": "III. Jurisdiction - respondent left",
+      "section_order": 17,
+      "section_type": "conditional_section",
+      "original_text": "மனுதாரரை விட்டு எதிர் மனுதாரர் பிரிந்து சென்ற [MASKED] நாள் முதலும் வழக்கு மூலம் உற்பத்தி.",
+      "cleaned_template_text": "மனுதாரரை விட்டு எதிர் மனுதாரர் பிரிந்து சென்ற {{separation_date}} நாள் முதலும் வழக்கு மூலம் உற்பத்தி.",
+      "placeholders": [
+        "separation_date"
+      ],
+      "is_required": false,
+      "condition": {
+        "condition_key": "who_left_matrimonial_home",
+        "condition_operator": "equals",
+        "condition_value": "respondent_left",
+        "include_if_true": "jurisdiction_respondent_left",
+        "include_if_false": null
+      },
+      "notes": "Jurisdiction wording is flagged for lawyer review. Wording exactly as in the source. 'வழக்கு மூலம் உற்பத்தி' flagged."
+    },
+    {
+      "section_id": "jurisdiction_petitioner_left",
+      "section_name": "III. Jurisdiction - petitioner left",
+      "section_order": 18,
+      "section_type": "conditional_section",
+      "original_text": "எதிர் மனுதாரரை விட்டு மனுதாரர் பிரிந்து சென்ற [MASKED] நாள் முதலும் வழக்கு மூலம் உற்பத்தி.",
+      "cleaned_template_text": "எதிர் மனுதாரரை விட்டு மனுதாரர் பிரிந்து சென்ற {{separation_date}} நாள் முதலும் வழக்கு மூலம் உற்பத்தி.",
+      "placeholders": [
+        "separation_date"
+      ],
+      "is_required": false,
+      "condition": {
+        "condition_key": "who_left_matrimonial_home",
+        "condition_operator": "equals",
+        "condition_value": "petitioner_left",
+        "include_if_true": "jurisdiction_petitioner_left",
+        "include_if_false": null
+      },
+      "notes": "Jurisdiction wording is flagged for lawyer review. NOT IN THE SOURCE. Draft variant made by swapping the two parties in the source sentence. Needs Tamil lawyer approval before use."
+    },
+    {
+      "section_id": "jurisdiction_both_left",
+      "section_name": "III. Jurisdiction - both left",
+      "section_order": 19,
+      "section_type": "conditional_section",
+      "original_text": "மனுதாரரும் எதிர் மனுதாரரும் பிரிந்து சென்ற [MASKED] நாள் முதலும் வழக்கு மூலம் உற்பத்தி.",
+      "cleaned_template_text": "மனுதாரரும் எதிர் மனுதாரரும் பிரிந்து சென்ற {{separation_date}} நாள் முதலும் வழக்கு மூலம் உற்பத்தி.",
+      "placeholders": [
+        "separation_date"
+      ],
+      "is_required": false,
+      "condition": {
+        "condition_key": "who_left_matrimonial_home",
+        "condition_operator": "equals",
+        "condition_value": "both_left",
+        "include_if_true": "jurisdiction_both_left",
+        "include_if_false": null
+      },
+      "notes": "Jurisdiction wording is flagged for lawyer review. NOT IN THE SOURCE. Draft variant built from source words ('பிரிந்து சென்ற'). Needs Tamil lawyer approval before use."
+    },
+    {
+      "section_id": "jurisdiction_closing",
+      "section_name": "III. Jurisdiction - closing",
+      "section_order": 20,
+      "section_type": "fixed_legal_text",
+      "original_text": "மனுதாரர் கனம் நீதிமன்ற எல்லைக்குட்பட்ட [MASKED] வசித்து வருவதால் இம்மனுவானது கனம் நீதிமன்றத்தில் தாக்கல் செய்யப்படுகிறது.",
+      "cleaned_template_text": "மனுதாரர் கனம் நீதிமன்ற எல்லைக்குட்பட்ட {{petitioner_residence_locality}} வசித்து வருவதால் இம்மனுவானது கனம் நீதிமன்றத்தில் தாக்கல் செய்யப்படுகிறது.",
+      "placeholders": [
+        "petitioner_residence_locality"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Jurisdiction wording is flagged for lawyer review. Last part of the same paragraph. Locative ending after the locality placeholder needs review."
+    },
+    {
+      "section_id": "no_prior_case",
+      "section_name": "IV. No earlier case filed",
+      "section_order": 21,
+      "section_type": "fixed_legal_text",
+      "original_text": "IV. மனுதாரர்கள் இருவரும் இதற்கு முன்பு எந்தவித நீதிமன்றத்திலும் இது போன்ற மனு எதுவும் தாக்கல் செய்யவில்லை",
+      "cleaned_template_text": "IV. மனுதாரர்கள் இருவரும் இதற்கு முன்பு எந்தவித நீதிமன்றத்திலும் இது போன்ற மனு எதுவும் தாக்கல் செய்யவில்லை",
+      "placeholders": [],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Source says 'மனுதாரர்கள் இருவரும்' (both petitioners) although the petition has one petitioner. Kept unchanged; flagged."
+    },
+    {
+      "section_id": "court_fee",
+      "section_name": "V. Court fee",
+      "section_order": 22,
+      "section_type": "fixed_legal_text",
+      "original_text": "V. நீதிமன்ற கட்டணம்\nமனுதாரர் இம்மனுவிற்காக தமிழ்நாடு நீதிமன்ற கட்டணம் சட்டம் 14/1955 உறுப்பு 3 அட்டவணை 2(1)ன் கீழ் ரூ. [MASKED]/-ஐ நீதிமன்ற கட்டணமாக செலுத்தப்பட்டுள்ளது.",
+      "cleaned_template_text": "V. நீதிமன்ற கட்டணம்\nமனுதாரர் இம்மனுவிற்காக தமிழ்நாடு நீதிமன்ற கட்டணம் சட்டம் 14/1955 உறுப்பு 3 அட்டவணை 2(1)ன் கீழ் ரூ. {{court_fee_amount}}/-ஐ நீதிமன்ற கட்டணமாக செலுத்தப்பட்டுள்ளது.",
+      "placeholders": [
+        "court_fee_amount"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Court-fee wording and the amount ending 'ரூ. __/-ஐ' flagged for lawyer review."
+    },
+    {
+      "section_id": "prayer",
+      "section_name": "VI. Prayer",
+      "section_order": 23,
+      "section_type": "fixed_legal_text",
+      "original_text": "VI. எனவே கனம் நீதிமன்றம் கடந்த [MASKED] அன்று மனுதாரருக்கும் எதிர்மனுதாரருக்கும் இந்து சாஸ்திர முறைப்படி நடந்த திருமணத்தை ரத்து செய்தும், மனுதாரருக்கு எதிர்மனுதாரரிடமிருந்து விவாகரத்து வழங்கியும் கனம் நீதிமன்றம் உகந்ததென கருதும் இன்ன பிற பரிகாரங்களை வழங்கியும் செலவுத் தொகையுடன் உத்தரவு செய்ய வேண்டுமாய் மனுதாரர் பணிவுடன் பிரார்த்திக்கின்றார்.",
+      "cleaned_template_text": "VI. எனவே கனம் நீதிமன்றம் கடந்த {{marriage_date}} அன்று மனுதாரருக்கும் எதிர்மனுதாரருக்கும் இந்து சாஸ்திர முறைப்படி நடந்த திருமணத்தை ரத்து செய்தும், மனுதாரருக்கு எதிர்மனுதாரரிடமிருந்து விவாகரத்து வழங்கியும் கனம் நீதிமன்றம் உகந்ததென கருதும் இன்ன பிற பரிகாரங்களை வழங்கியும் செலவுத் தொகையுடன் உத்தரவு செய்ய வேண்டுமாய் மனுதாரர் பணிவுடன் பிரார்த்திக்கின்றார்.",
+      "placeholders": [
+        "marriage_date"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Prayer wording flagged for lawyer review. No extra reliefs added."
+    },
+    {
+      "section_id": "verification",
+      "section_name": "Verification and signature",
+      "section_order": 24,
+      "section_type": "fixed_legal_text",
+      "original_text": "வழக்கறிஞர்\nமனுதாரர்\nமேலேக்கண்ட சங்கதிகள் யாவும் உண்மை என்றும் எனக்கு நேரடி தெரிந்தவை என்றும் உறுதிகூறி இதில் கண்ட மனுதாரராகிய நான் இன்று [MASKED] கையொப்பமிட்டுள்ளேன்.\nஇடம் : [MASKED]\nதேதி : [MASKED]\nமனுதாரர்",
+      "cleaned_template_text": "வழக்கறிஞர்\nமனுதாரர்\nமேலேக்கண்ட சங்கதிகள் யாவும் உண்மை என்றும் எனக்கு நேரடி தெரிந்தவை என்றும் உறுதிகூறி இதில் கண்ட மனுதாரராகிய நான் இன்று {{signing_date}} கையொப்பமிட்டுள்ளேன்.\nஇடம் : {{signing_place}}\nதேதி : {{signing_date}}\nமனுதாரர்",
+      "placeholders": [
+        "signing_date",
+        "signing_place"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Restored 'மேலேக்கண்ட' (v1.0 had changed it to 'மேலே கண்ட')."
+    },
+    {
+      "section_id": "documents_list",
+      "section_name": "VII. Documents relied on",
+      "section_order": 25,
+      "section_type": "variable_text",
+      "original_text": "VII. மனுதாரர் தரப்பு சான்று ஆவணங்கள் (உ.ந.ச கட்டளை விதி 14(A))\nஎண் | தேதி | ஆவணங்கள் | விபரம்\n[MASKED]\nவழக்கறிஞர்",
+      "cleaned_template_text": "VII. மனுதாரர் தரப்பு சான்று ஆவணங்கள் (உ.ந.ச கட்டளை விதி 14(A))\nஎண் | தேதி | ஆவணங்கள் | விபரம்\n{{documents}}\nவழக்கறிஞர்",
+      "placeholders": [
+        "documents"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Rows come from the structured documents array: serial number | date | name | type. Tamil labels in the source: 'அசல்' (original) and 'நகல்' (copy). No Tamil label for certified_copy exists in the source; it needs lawyer approval."
+    },
+    {
+      "section_id": "address_list",
+      "section_name": "VIII. Addresses of parties",
+      "section_order": 26,
+      "section_type": "variable_text",
+      "original_text": "VIII. உ.ந.ச கட்டளை விதின் படியான மனுதாரர்களின் முகவரி :-\nமனுதாரர்:-\n[MASKED],\n[MASKED]\n[MASKED]\nஎதிர்மனுதாரர்:-\n[MASKED],\n[MASKED]\n[MASKED]\nவழக்கறிஞர்",
+      "cleaned_template_text": "VIII. உ.ந.ச கட்டளை விதின் படியான மனுதாரர்களின் முகவரி :-\nமனுதாரர்:-\n{{petitioner_name}},\n{{petitioner_parentage_short}}\n{{petitioner_address}}\nஎதிர்மனுதாரர்:-\n{{respondent_name}},\n{{respondent_parentage_short}}\n{{respondent_address}}\nவழக்கறிஞர்",
+      "placeholders": [
+        "petitioner_name",
+        "petitioner_parentage_short",
+        "petitioner_address",
+        "respondent_name",
+        "respondent_parentage_short",
+        "respondent_address"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": "Source reads 'விதின் படியான' (possibly 'விதியின்படியான'). Kept as in the source; v1.0 had changed it. Flagged."
+    },
+    {
+      "section_id": "counsel_backing_page",
+      "section_name": "Counsel backing page",
+      "section_order": 27,
+      "section_type": "formatting_only",
+      "original_text": "மேன்மைமிகு சார்பு நீதிமன்றம்\n[MASKED]\nHMOP.NO. [MASKED] / [MASKED]\n[MASKED]\n---மனுதாரர்\n-/எதிர்/-\n[MASKED]\n---எதிர்மனுதாரர்\nமனுதாரர் இந்து திருமண சட்டம் பிரிவு 13(1)(ia) ன் படி தாக்கல் செய்யும் மனு\nமனுதாரர் தரப்பு வழக்கறிஞர்கள்\nM/s. [MASKED] ([MASKED]), [MASKED], [MASKED]",
+      "cleaned_template_text": "மேன்மைமிகு சார்பு நீதிமன்றம்\n{{court_city}}\nHMOP.NO. {{case_number}} / {{case_year}}\n{{petitioner_name}}\n---மனுதாரர்\n-/எதிர்/-\n{{respondent_name}}\n---எதிர்மனுதாரர்\nமனுதாரர் இந்து திருமண சட்டம் பிரிவு 13(1)(ia) ன் படி தாக்கல் செய்யும் மனு\nமனுதாரர் தரப்பு வழக்கறிஞர்கள்\nM/s. {{advocate_name}} ({{advocate_enrolment_number}}), {{counsel_firm_name}}, {{counsel_firm_address}}",
+      "placeholders": [
+        "court_city",
+        "case_number",
+        "case_year",
+        "petitioner_name",
+        "respondent_name",
+        "advocate_name",
+        "advocate_enrolment_number",
+        "counsel_firm_name",
+        "counsel_firm_address"
+      ],
+      "is_required": true,
+      "condition": {
+        "condition_key": null,
+        "condition_operator": null,
+        "condition_value": null,
+        "include_if_true": null,
+        "include_if_false": null
+      },
+      "notes": null
+    }
+  ],
+  "template_fields": [
+    {
+      "field_key": "court_city",
+      "field_label": "Court city",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example City",
+      "source": "lawyer input",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "case_number",
+      "field_label": "Case (HMOP) number",
+      "field_type": "text",
+      "is_required": false,
+      "validation_rule": "optional; digits only; if blank render '________'",
+      "example_value": null,
+      "source": "court, after filing",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "case_year",
+      "field_label": "Case year",
+      "field_type": "number",
+      "is_required": false,
+      "validation_rule": "optional; 4 digits when given; if blank render '________'",
+      "example_value": null,
+      "source": "court, after filing",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "petitioner_name",
+      "field_label": "Petitioner name",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example Petitioner",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "respondent_name",
+      "field_label": "Respondent name",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example Respondent",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "petitioner_address",
+      "field_label": "Petitioner address",
+      "field_type": "address",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Door No, Street, Village, Post, Taluk, District - PIN",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "respondent_address",
+      "field_label": "Respondent address",
+      "field_type": "address",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Door No, Street, Village, Post, Taluk, District - PIN",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "petitioner_age",
+      "field_label": "Petitioner age",
+      "field_type": "number",
+      "is_required": true,
+      "validation_rule": "integer 18-100",
+      "example_value": "40",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "respondent_age",
+      "field_label": "Respondent age",
+      "field_type": "number",
+      "is_required": true,
+      "validation_rule": "integer 18-100",
+      "example_value": "46",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "petitioner_parentage_long",
+      "field_label": "Petitioner relation, long form (e.g. 'X மனைவி' / 'X குமாரர்')",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example Respondent மனைவி",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "respondent_parentage_long",
+      "field_label": "Respondent relation, long form (e.g. 'X குமாரர்')",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example Father குமாரர்",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "petitioner_parentage_short",
+      "field_label": "Petitioner relation, short form (e.g. 'க/பெ. X')",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "க/பெ. Example Respondent",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "respondent_parentage_short",
+      "field_label": "Respondent relation, short form (e.g. 'த/பெ. X')",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "த/பெ. Example Father",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "advocate_name",
+      "field_label": "Advocate name(s)",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty; several names separated by commas",
+      "example_value": "Example Advocate",
+      "source": "firm master data",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "advocate_enrolment_number",
+      "field_label": "Advocate enrolment number(s)",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty; format as on the Bar Council record",
+      "example_value": "XX/0000/0000",
+      "source": "firm master data",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "counsel_firm_name",
+      "field_label": "Counsel firm name",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example Advocates",
+      "source": "firm master data",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "counsel_firm_address",
+      "field_label": "Counsel firm address",
+      "field_type": "address",
+      "is_required": true,
+      "validation_rule": "non-empty; no phone numbers",
+      "example_value": "Street, Town, District - PIN",
+      "source": "firm master data",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "advocate_phone_number",
+      "field_label": "Advocate phone number (used only in separate templates, never in this petition)",
+      "field_type": "text",
+      "is_required": false,
+      "validation_rule": "10 digits; never rendered in the main petition; for the separate vakalat and notice templates",
+      "example_value": null,
+      "source": "firm master data",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "marriage_date",
+      "field_label": "Date of marriage",
+      "field_type": "date",
+      "is_required": true,
+      "validation_rule": "ISO date YYYY-MM-DD; a valid calendar date in the past",
+      "example_value": "2010-03-15",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "marriage_place",
+      "field_label": "Place of marriage, with locative ending",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example village, taluk, hall (locative form)",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "has_dowry_details",
+      "field_label": "Dowry / seervarisai to be mentioned?",
+      "field_type": "boolean",
+      "is_required": true,
+      "validation_rule": "true or false",
+      "example_value": "true",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "dowry_details",
+      "field_label": "Dowry / seervarisai given",
+      "field_type": "text",
+      "is_required": false,
+      "validation_rule": "required when has_dowry_details is true (if missing, return needs_information); not required and must be empty when false",
+      "example_value": "Example gold and household items",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": "has_dowry_details",
+        "operator": "equals",
+        "value": true
+      }
+    },
+    {
+      "field_key": "has_children",
+      "field_label": "Children from the marriage?",
+      "field_type": "boolean",
+      "is_required": true,
+      "validation_rule": "true or false",
+      "example_value": "true",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "grounds_facts_input",
+      "field_label": "Facts for the cruelty grounds, supplied by the lawyer",
+      "field_type": "rich_text",
+      "is_required": true,
+      "validation_rule": "non-empty; every date in ISO format; must not contain sensitive allegations",
+      "example_value": "Chronological list of incidents",
+      "source": "lawyer input",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "grounds_section",
+      "field_label": "Facts and grounds of cruelty (generated)",
+      "field_type": "ai_generated",
+      "is_required": true,
+      "validation_rule": "generated only from grounds_facts_input; lawyer must approve before use",
+      "example_value": null,
+      "source": "AI-drafted, lawyer-approved",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "sensitive_allegations_approved",
+      "field_label": "Lawyer approves including sensitive allegations?",
+      "field_type": "boolean",
+      "is_required": true,
+      "validation_rule": "true or false; must be answered explicitly, no default",
+      "example_value": "false",
+      "source": "lawyer input",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "sensitive_allegations_input",
+      "field_label": "Sensitive facts supplied by the lawyer",
+      "field_type": "rich_text",
+      "is_required": false,
+      "validation_rule": "required when sensitive_allegations_approved is true (if missing, return needs_information); if filled while approval is false, return needs_information",
+      "example_value": null,
+      "source": "lawyer input",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": "sensitive_allegations_approved",
+        "operator": "equals",
+        "value": true
+      }
+    },
+    {
+      "field_key": "sensitive_grounds_section",
+      "field_label": "Sensitive allegations (generated)",
+      "field_type": "ai_generated",
+      "is_required": false,
+      "validation_rule": "generated only from sensitive_allegations_input, and only when sensitive_allegations_approved is true; lawyer must approve",
+      "example_value": null,
+      "source": "AI-drafted, lawyer-approved",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": "sensitive_allegations_approved",
+        "operator": "equals",
+        "value": true
+      }
+    },
+    {
+      "field_key": "separation_date",
+      "field_label": "Date of separation",
+      "field_type": "date",
+      "is_required": true,
+      "validation_rule": "ISO date YYYY-MM-DD; after marriage_date and not after signing_date",
+      "example_value": "2023-06-01",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "cause_of_action_summary",
+      "field_label": "Cause-of-action clauses for the jurisdiction paragraph",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty; ends with 'காலம் முதலும்'; every fact must appear in grounds_facts_input",
+      "example_value": null,
+      "source": "lawyer, from grounds_facts_input",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "petitioner_residence_locality",
+      "field_label": "Petitioner residence locality, with locative ending",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example village, post, street (locative form)",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "court_fee_amount",
+      "field_label": "Court fee paid (INR)",
+      "field_type": "number",
+      "is_required": true,
+      "validation_rule": "number greater than 0",
+      "example_value": "50",
+      "source": "lawyer input",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "signing_date",
+      "field_label": "Signing date",
+      "field_type": "date",
+      "is_required": true,
+      "validation_rule": "ISO date YYYY-MM-DD; today or a future date; not before separation_date",
+      "example_value": "2026-12-15",
+      "source": "lawyer input",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "signing_place",
+      "field_label": "Signing place",
+      "field_type": "text",
+      "is_required": true,
+      "validation_rule": "non-empty",
+      "example_value": "Example City",
+      "source": "lawyer input",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "children",
+      "field_label": "Children of the marriage",
+      "field_type": "array",
+      "is_required": false,
+      "validation_rule": "Array of {name: non-empty text, date_of_birth: ISO date after marriage_date and not in the future, gender: male|female}. Required (at least one child) when has_children is true; must be empty otherwise. If has_children is true and the array is missing, return needs_information. Backend renders the Tamil clause; wording for several children needs lawyer approval.",
+      "example_value": "[{\"name\":\"Example Child\",\"date_of_birth\":\"2011-02-10\",\"gender\":\"male\"}]",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": "has_children",
+        "operator": "equals",
+        "value": true
+      }
+    },
+    {
+      "field_key": "documents",
+      "field_label": "Documents relied on",
+      "field_type": "array",
+      "is_required": true,
+      "validation_rule": "Array, at least one row, of {serial_number: integer starting at 1 with no gaps, document_date: ISO date or empty (the source leaves some rows undated), document_name: non-empty text, document_type: original|certified_copy|photocopy}. No ID numbers in document_name.",
+      "example_value": "[{\"serial_number\":1,\"document_date\":\"2010-03-15\",\"document_name\":\"Wedding invitation\",\"document_type\":\"original\"}]",
+      "source": "client intake",
+      "sensitive": true,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    },
+    {
+      "field_key": "who_left_matrimonial_home",
+      "field_label": "Who left the matrimonial home",
+      "field_type": "enum",
+      "is_required": true,
+      "validation_rule": "One of: respondent_left | petitioner_left | both_left. No default; must be chosen explicitly. Selects exactly one jurisdiction variant.",
+      "example_value": "respondent_left",
+      "source": "client intake",
+      "sensitive": false,
+      "depends_on": {
+        "field_key": null,
+        "operator": null,
+        "value": null
+      }
+    }
+  ],
+  "conditional_logic": [
+    {
+      "condition_key": "has_dowry_details",
+      "condition_operator": "equals",
+      "condition_value": true,
+      "include_section_id": "dowry_clause",
+      "exclude_section_id": "dowry_clause_omitted",
+      "description": "If true: include dowry_clause, exclude dowry_clause_omitted. Needs dowry_details."
+    },
+    {
+      "condition_key": "has_dowry_details",
+      "condition_operator": "equals",
+      "condition_value": false,
+      "include_section_id": "dowry_clause_omitted",
+      "exclude_section_id": "dowry_clause",
+      "description": "If false: include dowry_clause_omitted (renders nothing), exclude dowry_clause."
+    },
+    {
+      "condition_key": "has_children",
+      "condition_operator": "equals",
+      "condition_value": true,
+      "include_section_id": "children_clause",
+      "exclude_section_id": "children_clause_omitted",
+      "description": "If true: include children_clause, exclude children_clause_omitted. Needs a non-empty children array."
+    },
+    {
+      "condition_key": "has_children",
+      "condition_operator": "equals",
+      "condition_value": false,
+      "include_section_id": "children_clause_omitted",
+      "exclude_section_id": "children_clause",
+      "description": "If false: include children_clause_omitted (renders nothing), exclude children_clause."
+    },
+    {
+      "condition_key": "sensitive_allegations_approved",
+      "condition_operator": "equals",
+      "condition_value": true,
+      "include_section_id": "sensitive_grounds_section",
+      "exclude_section_id": "sensitive_grounds_omitted",
+      "description": "If true: include sensitive_grounds_section, exclude sensitive_grounds_omitted. Needs sensitive_allegations_input; the AI returns needs_information if it is empty. If false while sensitive_allegations_input is filled, the AI returns needs_information instead of dropping the facts."
+    },
+    {
+      "condition_key": "sensitive_allegations_approved",
+      "condition_operator": "equals",
+      "condition_value": false,
+      "include_section_id": "sensitive_grounds_omitted",
+      "exclude_section_id": "sensitive_grounds_section",
+      "description": "If false: include sensitive_grounds_omitted (renders nothing), exclude sensitive_grounds_section."
+    },
+    {
+      "condition_key": "who_left_matrimonial_home",
+      "condition_operator": "equals",
+      "condition_value": "respondent_left",
+      "include_section_id": "jurisdiction_respondent_left",
+      "exclude_section_id": "jurisdiction_petitioner_left",
+      "description": "If who_left_matrimonial_home is respondent_left: include jurisdiction_respondent_left and exclude jurisdiction_petitioner_left. The enum has one value, so exactly one variant is included."
+    },
+    {
+      "condition_key": "who_left_matrimonial_home",
+      "condition_operator": "equals",
+      "condition_value": "respondent_left",
+      "include_section_id": "jurisdiction_respondent_left",
+      "exclude_section_id": "jurisdiction_both_left",
+      "description": "If who_left_matrimonial_home is respondent_left: include jurisdiction_respondent_left and exclude jurisdiction_both_left. The enum has one value, so exactly one variant is included."
+    },
+    {
+      "condition_key": "who_left_matrimonial_home",
+      "condition_operator": "equals",
+      "condition_value": "petitioner_left",
+      "include_section_id": "jurisdiction_petitioner_left",
+      "exclude_section_id": "jurisdiction_respondent_left",
+      "description": "If who_left_matrimonial_home is petitioner_left: include jurisdiction_petitioner_left and exclude jurisdiction_respondent_left. The enum has one value, so exactly one variant is included."
+    },
+    {
+      "condition_key": "who_left_matrimonial_home",
+      "condition_operator": "equals",
+      "condition_value": "petitioner_left",
+      "include_section_id": "jurisdiction_petitioner_left",
+      "exclude_section_id": "jurisdiction_both_left",
+      "description": "If who_left_matrimonial_home is petitioner_left: include jurisdiction_petitioner_left and exclude jurisdiction_both_left. The enum has one value, so exactly one variant is included."
+    },
+    {
+      "condition_key": "who_left_matrimonial_home",
+      "condition_operator": "equals",
+      "condition_value": "both_left",
+      "include_section_id": "jurisdiction_both_left",
+      "exclude_section_id": "jurisdiction_respondent_left",
+      "description": "If who_left_matrimonial_home is both_left: include jurisdiction_both_left and exclude jurisdiction_respondent_left. The enum has one value, so exactly one variant is included."
+    },
+    {
+      "condition_key": "who_left_matrimonial_home",
+      "condition_operator": "equals",
+      "condition_value": "both_left",
+      "include_section_id": "jurisdiction_both_left",
+      "exclude_section_id": "jurisdiction_petitioner_left",
+      "description": "If who_left_matrimonial_home is both_left: include jurisdiction_both_left and exclude jurisdiction_petitioner_left. The enum has one value, so exactly one variant is included."
+    }
+  ],
+  "ai_generated_sections": [
+    {
+      "section_id": "grounds_section",
+      "section_name": "Facts and grounds of cruelty",
+      "placeholder": "{{grounds_section}}",
+      "required_inputs": [
+        "grounds_facts_input"
+      ],
+      "approved_clause_types": [
+        "married_life_history",
+        "financial_hardship_caused_by_respondent",
+        "mental_cruelty_and_harassment",
+        "creditor_or_third_party_harassment",
+        "period_of_reconciliation",
+        "separation_and_non_support",
+        "no_prospect_of_reunion"
+      ],
+      "drafting_instructions": "Draft numbered Tamil paragraphs continuing after the marriage and children paragraphs, in the register of the source petition and in the order of the events. Refer to the parties as மனுதாரர் and எதிர்மனுதாரர். Use approved clause types only. One event or allegation per paragraph.",
+      "must_not_include": [
+        "any date, amount, place, name, incident or allegation not present in grounds_facts_input",
+        "sensitive allegations (self-harm attempt, criminal case, arrest, jail, bail, violence, sexual allegations, allegations about a party's character or relationships)",
+        "case-law citations",
+        "legal advice or opinions on the chance of success",
+        "reliefs other than those in the prayer section"
+      ],
+      "validation_rules": [
+        "If any fact needed is missing or unclear, return {\"status\":\"needs_information\",\"missing_facts\":[...]} with no draft text. Source of facts: grounds_facts_input only.",
+        "Every date, amount, place, name, incident and allegation in the output must be traceable to a line in grounds_facts_input; list the trace for lawyer review.",
+        "Reject the output if it contains a number or date that is not in grounds_facts_input.",
+        "Reject the output if it contains any sensitive allegation, even if the same fact appears in grounds_facts_input; return needs_information and ask the lawyer to move it to sensitive_allegations_input."
+      ],
+      "requires_lawyer_approval": true
+    },
+    {
+      "section_id": "sensitive_grounds_section",
+      "section_name": "Sensitive allegations",
+      "placeholder": "{{sensitive_grounds_section}}",
+      "required_inputs": [
+        "sensitive_allegations_input",
+        "sensitive_allegations_approved"
+      ],
+      "approved_clause_types": [
+        "self_harm_attempt_allegation",
+        "criminal_case_and_custody_allegation",
+        "bail_arranged_by_petitioner",
+        "abusive_allegations_about_character"
+      ],
+      "drafting_instructions": "Draft the sensitive paragraphs in the register of the source petition, only from sensitive_allegations_input, and only when sensitive_allegations_approved is true. State each allegation exactly as supplied. Do not soften, strengthen or add detail.",
+      "must_not_include": [
+        "any fact, date, name, place or amount not present in sensitive_allegations_input",
+        "allegations the lawyer did not supply",
+        "case-law citations",
+        "legal advice"
+      ],
+      "validation_rules": [
+        "If any fact needed is missing or unclear, return {\"status\":\"needs_information\",\"missing_facts\":[...]} with no draft text. Source of facts: sensitive_allegations_input only.",
+        "If sensitive_allegations_approved is not true, do not draft; return needs_information when sensitive_allegations_input is filled, and omit the section when it is empty.",
+        "If sensitive_allegations_approved is true but sensitive_allegations_input is empty, return needs_information.",
+        "Every sentence in the output must be traceable to a line in sensitive_allegations_input."
+      ],
+      "requires_lawyer_approval": true
+    }
+  ],
+  "pii_found": [
+    {
+      "type": "petitioner name",
+      "original_value_masked": "[name removed]",
+      "replacement_placeholder": "{{petitioner_name}}",
+      "location": "party_block, petitioner_details, address_list, counsel_backing_page",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "respondent name",
+      "original_value_masked": "[name removed]",
+      "replacement_placeholder": "{{respondent_name}}",
+      "location": "party_block, respondent_details, address_list, counsel_backing_page",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "respondent's father's name",
+      "original_value_masked": "[name removed]",
+      "replacement_placeholder": "{{respondent_parentage_long}}",
+      "location": "respondent_details, address_list",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "home addresses of both parties",
+      "original_value_masked": "[address removed]",
+      "replacement_placeholder": "{{petitioner_address}} / {{respondent_address}}",
+      "location": "petitioner_details, respondent_details, address_list",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "advocate phone numbers",
+      "original_value_masked": "[2 numbers removed]",
+      "replacement_placeholder": "{{advocate_phone_number}}",
+      "location": "petitioner_details, counsel_backing_page, vakalatnama",
+      "handling": "remove"
+    },
+    {
+      "type": "advocate names and enrolment numbers",
+      "original_value_masked": "[3 advocates removed]",
+      "replacement_placeholder": "{{advocate_name}} / {{advocate_enrolment_number}}",
+      "location": "petitioner_details, counsel_backing_page, vakalatnama",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "children's names and birth dates",
+      "original_value_masked": "[2 children removed]",
+      "replacement_placeholder": "{{children}}",
+      "location": "children_clause, documents_list",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "marriage, separation and signing dates",
+      "original_value_masked": "[dates removed]",
+      "replacement_placeholder": "{{marriage_date}} / {{separation_date}} / {{signing_date}}",
+      "location": "marriage_clause, separation_clause, jurisdiction, prayer, verification",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "business and hospital names",
+      "original_value_masked": "[3 names removed]",
+      "replacement_placeholder": "{{grounds_section}}",
+      "location": "grounds paragraphs",
+      "handling": "mask"
+    },
+    {
+      "type": "sensitive personal facts (self-harm attempt, criminal case, jail, bail, allegations about colleagues)",
+      "original_value_masked": "[not reproduced]",
+      "replacement_placeholder": "{{sensitive_grounds_section}}",
+      "location": "grounds paragraphs",
+      "handling": "replace_with_placeholder"
+    },
+    {
+      "type": "bundled filings with client data (H4 notice, batta memo, vakalatnama)",
+      "original_value_masked": "[not reproduced]",
+      "replacement_placeholder": "separate templates",
+      "location": "end of source file",
+      "handling": "separate_template"
+    }
+  ],
+  "separate_templates": [
+    {
+      "template_name": "tn_h4_notice_hmop_tamil",
+      "document_type": "H4 notice to respondent",
+      "reason": "Separate court filing bundled in the source file; has its own court heading and notice wording.",
+      "source_section_ids": [
+        "h4_notice"
+      ]
+    },
+    {
+      "template_name": "tn_batta_memo_hmop_tamil",
+      "document_type": "Batta memo",
+      "reason": "Separate court filing bundled in the source file.",
+      "source_section_ids": [
+        "batta_memo"
+      ]
+    },
+    {
+      "template_name": "tn_vakalatnama_hmop_bilingual",
+      "document_type": "Vakalatnama (Tamil cover and English form)",
+      "reason": "Separate filing with advocate enrolment and phone data; appears twice in the source.",
+      "source_section_ids": [
+        "vakalatnama_tamil_cover",
+        "vakalatnama_english_form"
+      ]
+    },
+    {
+      "template_name": "tn_affidavit_hmop_tamil",
+      "document_type": "Affidavit (including proof affidavit)",
+      "reason": "Not in this source file. Listed so it is never merged into the main petition; affidavits exist as separate documents in the database.",
+      "source_section_ids": []
+    },
+    {
+      "template_name": "tn_interim_application_hmop_tamil",
+      "document_type": "Interim application",
+      "reason": "Not in this source file. Listed so it is never merged into the main petition.",
+      "source_section_ids": []
+    }
+  ],
+  "quality_checks": {
+    "all_placeholders_valid": true,
+    "duplicate_placeholders_found": [],
+    "missing_required_fields": [],
+    "unused_fields": [],
+    "ambiguous_conditions": [],
+    "unclassified_sections": [],
+    "date_conflicts": [],
+    "sensitive_allegations_control_present": true,
+    "legal_review_required": true,
+    "review_notes": "Checked by script: placeholders resolve to fields; every conditional section has include and exclude rules with no overlap; dependent fields have depends_on; example dates are consistent; no known client value, phone number or ID remains; advocate_phone_number is not rendered; no bundled filing is in the structure. Fixed Tamil sentences match the source except the reconstructed 'மேல்' and the two draft jurisdiction variants. advocate_phone_number is exempt from the unused-field check because it is used only in separate templates."
+  }
+}

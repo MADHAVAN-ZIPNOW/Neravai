@@ -1,0 +1,45 @@
+import os
+import secrets
+from typing import Dict
+
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+basic = HTTPBasic(auto_error=False)
+DEFAULT_PASSWORDS = ("", "change-me")
+
+
+def load_users() -> Dict[str, dict]:
+    users = {}
+    admin_password = os.environ.get("DASHBOARD_PASSWORD", "")
+    if admin_password in DEFAULT_PASSWORDS:
+        raise RuntimeError("DASHBOARD_PASSWORD must be set to a real value before the API starts")
+    users[os.environ.get("DASHBOARD_USER", "admin")] = {"password": admin_password, "role": "admin"}
+    for role in ("uploader", "viewer"):
+        name, password = os.environ.get(f"{role.upper()}_USER"), os.environ.get(f"{role.upper()}_PASSWORD")
+        if name and password and password not in DEFAULT_PASSWORDS:
+            users[name] = {"password": password, "role": role}
+    return users
+
+
+USERS = load_users()
+
+
+def current_user(credentials: HTTPBasicCredentials = Depends(basic)) -> dict:
+    user = USERS.get(credentials.username) if credentials else None
+    if not user or not secrets.compare_digest(user["password"].encode(), credentials.password.encode()):
+        raise HTTPException(status_code=401, detail="Invalid credentials",
+                            headers={"WWW-Authenticate": "Basic"})
+    return {"username": credentials.username, "role": user["role"]}
+
+
+def require_admin(user: dict = Depends(current_user)) -> dict:
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="This action needs the admin role")
+    return user
+
+
+def require_upload(user: dict = Depends(current_user)) -> dict:
+    if user["role"] not in ("admin", "uploader"):
+        raise HTTPException(status_code=403, detail="Uploading needs the admin or uploader role")
+    return user
