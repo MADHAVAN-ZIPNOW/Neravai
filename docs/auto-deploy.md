@@ -12,7 +12,12 @@ Flow: `feature/*` -> PR into `development` -> PR into `main` -> within about a m
   restart api/workers, then check `http://localhost:8000/health`.
 - `deploy/install-auto-deploy.ps1`: registers the watcher as the scheduled task `LawyerAI-AutoDeploy` (at logon).
 
-## Install (once)
+## Already installed on the deploy PC
+The scheduled task `LawyerAI-AutoDeploy` runs `C:\Users\HP\LawyerAI-AutoDeploy\bootstrap.ps1` at every logon (outside
+the repo). It keeps the live clone on `main` and starts `deploy/auto-deploy.ps1` as soon as `main` has it, so nobody
+has to run an installer after a merge. Its log: `C:\Users\HP\LawyerAI-AutoDeploy\bootstrap.log`.
+
+## Install on another PC (once)
 `powershell -ExecutionPolicy Bypass -File deploy\install-auto-deploy.ps1`
 The first run clones `main` into `...\Lawyer AI live` and deploys it (this recreates the containers from that folder;
 database and storage volumes are kept). Remove with `-Remove`.
