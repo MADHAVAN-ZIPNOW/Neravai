@@ -1,0 +1,354 @@
+LAWYER AI - INGESTION PIPELINE - MASTER REFERENCE
+==================================================
+Date: 2026-11-05
+Audience: the team, developers and reviewers who need the full picture in one place.
+Scope: every tool used, and the pipeline exactly as it is built and running today.
+Contains no passwords or keys. Secrets live only in the .env file.
+
+
+0. THE ONE-PARAGRAPH SUMMARY
+----------------------------
+Confidential client case files (mostly Tamil and English; PDF, Word, scans, spreadsheets) are read by a
+20-stage pipeline: each file is checked, turned into clean text page by page, cut into chunks of about 400-500
+tokens, turned into a 768-number vector by a local model, and stored in PostgreSQL with the pgvector extension.
+Nothing leaves the machine: OCR and the embedding model run locally. A dashboard shows every file, every stage,
+every problem, and lets an admin approve, reject, re-run, load more files, or start fresh. The pipeline stores
+text; it does not yet answer questions (search / RAG / chat are future modules).
+
+
+1. HOW IT IS RUN (SERVICES)
+---------------------------
+Everything runs with Docker Compose on one Windows machine.
+
+  Service      What it is                          Notes
+  ----------   ---------------------------------   ----------------------------------------------
+  api          FastAPI (Python 3.11)               http://localhost:8000 - the one API for every role
+  dashboard    React + Vite + TypeScript + Tailwind  http://localhost:5173 (also shared through ngrok)
+  worker       Python worker                       Runs the stages. One queue, one worker in v1.
+  watcher      Python watcher                      Watches the incoming folder, creates jobs
+  postgres     PostgreSQL 16 + pgvector            localhost:5433 on the host
+  redis        Redis 7                             Locks, worker heartbeats, caches, small markers
+  rabbitmq     RabbitMQ 3.13                       Job queue, retry queues, dead-letter queue
+  ngrok        Public tunnel to the dashboard      Optional, for outside testers
+
+  The worker and the api use the same backend image. Backend code is mounted into the containers, so a code
+  change needs only a restart; a new Python package needs an image rebuild. The dashboard image holds a COPY of
+  the frontend, so every dashboard change needs "docker compose build dashboard" and a restart of that container.
+
+
+2. EVERY TOOL AND WHAT IT DOES HERE
+-----------------------------------
+2.1 Reading files
+  PyMuPDF (fitz) 1.25.1       Reads PDF text with exact positions, finds tables (find_tables), renders pages to
+                              pictures for OCR and for decoding, converts images to PDF.
+  LibreOffice 25.2 (headless) Converts Word/Excel-family files to PDF: docx, doc, odt, pptx, ppt, rtf. (xls is
+                              converted to xlsx first.)
+  openpyxl 3.1.5              Reads xlsx spreadsheets (and xls after conversion). csv, html and txt are read directly.
+  Python zipfile              Unpacks zip files safely (limits below).
+
+2.2 OCR (reading scans and photos)
+  Tesseract 5.5 (LSTM engine) Languages: English + Tamil (eng+tam). One OCR thread per process; 2 pages in parallel.
+  pytesseract 0.3.13          Calls Tesseract.
+  OpenCV (headless) 4.10      Cleans the picture before OCR: shadow removal, denoise, contrast (CLAHE), Otsu
+                              black/white, straightening (deskew up to 8 degrees).
+  Pillow 11, NumPy 1.26       Image handling and thumbnails.
+
+2.3 Tamil text repair
+  open-tamil 1.1              22 converters for old-style Tamil fonts (Bamini, TSCII, TAB, TAM, Vanavil, ...).
+                              Used to turn legacy-font text into real Unicode Tamil.
+  Own modules                 text_quality.py (readability judge), legacy_tamil.py (font conversion),
+                              glyph_codes.py + glyph_learning.py (decoding PDFs whose font hides syllables behind
+                              stray symbols), identity_documents.py (ID-card detector), shortcuts.py (.lnk reader).
+
+2.4 Meaning and storage
+  sentence-transformers 3.3.1 + PyTorch (CPU)   Runs the embedding model locally.
+  Model: intfloat/multilingual-e5-base (version tag e5-base-v1). 768 numbers per chunk, normalised.
+        Each chunk is embedded as "passage: <section title> <text>" (the format the model expects for documents).
+  transformers tokenizer      Counts tokens with the SAME tokenizer the model uses (so chunk sizes are exact).
+  PostgreSQL + pgvector       Stores text and vectors. Index: HNSW with cosine distance.
+  psycopg 3.2                 Database driver (one transaction per "with db()" block).
+  Alembic 1.14                Database migrations.
+
+2.5 Moving work around
+  RabbitMQ (pika 1.3)         Queue "ingest.jobs"; retry queues with delays 10s / 40s / 160s; dead-letter queue.
+  Redis 5.2 client            Per-job locks, worker heartbeats, embedding cache, image approvals, run markers.
+
+2.6 API and dashboard
+  FastAPI 0.115 + uvicorn     HTTP API, automatic OpenAPI docs. Login: HTTP Basic. Roles: admin, uploader, viewer.
+  React + TypeScript (strict) + Vite + Tailwind CSS   The dashboard.
+  Server-Sent Events          Live job updates in the dashboard.
+
+2.7 Quality tests
+  pytest 8.3                  84 automated tests (text quality, Tamil conversion, symbol decoding, chunking, overlap,
+                              page breaks, headings, tables, images, archive, Start fresh, scorecard, shortcuts,
+                              run planning, search check).
+
+
+3. THE PIPELINE, STAGE BY STAGE
+-------------------------------
+A file enters when it appears in the incoming folder (copied by hand, uploaded in the dashboard, loaded by the Run
+button, or added back from the Archive). The watcher waits until the file stops changing, moves it to
+"processing", creates a job and puts it on the queue. The worker then runs these stages in this fixed order.
+Every stage writes an event to the job log; every failure writes an error record. No failure is silent.
+
+  #   Stage               What happens
+  --  ------------------  -------------------------------------------------------------------------------------
+  1   DETECTED            Watcher saw the file and registered a job.
+  2   VALIDATING          Real file type is found from the file's bytes (not its name). Rejected: unsupported or
+                          unsafe types (exe, ...), a name that does not match the content, empty files, files over
+                          500 MB, temporary/hidden files (~$..., .name), encrypted or corrupt PDFs. Folders listed
+                          in INDEX_EXCLUDE_FOLDERS finish with a warning. SHA-256 of the file is taken.
+                          Special cases that END here without making a document:
+                            - zip: unpacked into incoming (max 20,000 files, 8 GB, 2 levels deep) - then each file
+                              goes through the pipeline on its own.
+                            - Windows shortcut (.lnk): recorded with the path it points to, then set aside.
+                            - standalone image (jpg/png/tif/...): held in the images folder until a person says OK.
+  3   NORMALIZING         Everything becomes either a PDF or a list of text pages. Word/PowerPoint/RTF/ODT ->
+                          PDF (LibreOffice). Image -> one-page PDF. Spreadsheet -> pages of 150 rows. html/txt ->
+                          pages of about 3,500 characters. PDFs are used as they are.
+  4   DUPLICATE_CHECK     Same file bytes already ingested -> finished with a warning, nothing is embedded again.
+  5   VERSION_CHECK       The document's identity is folder + file name (without extension) + type. A changed file
+                          becomes a new VERSION; the old version stays live until the new one passes every check.
+  6   JOB_CREATED         Job linked to the document version.
+  7   EXTRACTING          Per page: take the PDF's own text. If it is unreadable (old-style Tamil font, symbol font,
+                          broken encoding) it is repaired (section 4); if it cannot be repaired the page is sent to
+                          OCR. A page with almost no letters also goes to OCR. A short page that looks like an
+                          ID card is held for review.
+  8   OCR_RUNNING         Pages marked for OCR are read by Tesseract (section 4.4).
+  9   OCR_QUALITY         Each OCR page is classified: confidence >= 0.85 ACCEPTED; 0.70-0.85 REVIEW (kept, flagged);
+                          below 0.70 NEEDS_REVIEW (held back). Unreadable text or an ID-card look also means
+                          NEEDS_REVIEW. OCR that produced nothing is OCR_FAILED.
+  10  CLEANING            Unicode normalised (NFC); control characters removed (Tamil joiners kept); words split
+                          across lines re-joined; headers/footers repeated on many pages removed; page numbers and
+                          scanner marks removed; broken lines re-joined into paragraphs. A text fingerprint finds the
+                          same document in another format (a .pdf and a .docx with the same text are stored once).
+  11  LAYOUT_PROCESSING   Reading order (two-column pages), tables, small images/stamps marked "[image/stamp/
+                          signature]". Tables: see section 5.
+  12  STRUCTURING         Headings and sections found with English + Tamil legal vocabulary (annexure, affidavit,
+                          prayer, grounds, facts, evidence, parties, index, notice, order, ...). Paragraph numbers found.
+                          A line that starts in lowercase, or runs longer than 12 words, is never a heading: a sentence
+                          that crosses a page break leaves its second half at the top of the next page ("order passed
+                          by this Court ...") and that must not be read as an ORDER heading.
+  13  PARAGRAPH_GROUPING  Blocks grouped under their numbered paragraph.
+  14  CHUNKING            Text is cut into chunks (section 6).
+  15  CHUNK_QUALITY       Empty and duplicate chunks dropped. A chunk whose text is unreadable is NOT indexed (it is
+                          logged as an error). Doubtful chunks are kept and marked. Each kept chunk stores its quality.
+  16  EMBEDDING           Each chunk becomes a 768-number vector (batches of 32; results cached in Redis).
+  17  INDEXING            Checks that every chunk has a vector of the right size. Nothing is searchable yet.
+  18  VERSION_CLEANUP     Old versions are kept until the checks pass (non-destructive).
+  19  ACCEPTANCE_TESTING  12 checks (section 7). If any mandatory check fails the new version is rolled back and the
+                          old live version stays untouched. If all pass, the new chunks replace the old ones.
+  20  COMPLETED           Status: COMPLETED (no warnings) or COMPLETED_WITH_WARNINGS.
+
+  Retries: a temporary failure is retried 3 times with waits of 10 s, 40 s and 160 s; after that the job goes to
+  the dead-letter queue and shows as DEAD_LETTER. A permanent failure (corrupt file) is not retried.
+  One file = one job at a time (a Redis lock prevents the same job running twice).
+
+
+4. TEXT QUALITY - THE PART THAT MAKES THE TEXT TRUSTWORTHY
+----------------------------------------------------------
+4.1 The readability judge (text_quality.py)
+  Tamil and English are judged separately because documents mix both.
+  - Tamil: spelling rules (a vowel sign can only follow a consonant), and tell-tale corruption: Tamil letters mixed
+    with Latin symbols, control characters, too many rare letters (wrong decoding).
+  - English: share of real words (from a built-in legal word list); old-font Tamil typed in English letters shows
+    up as punctuation inside words (for example  tpw;fpiuag; ).
+  Verdicts:  ok  /  suspect (readable but doubtful)  /  garbled (unreadable, never indexed).
+
+4.2 Old-style Tamil fonts (Bamini and similar)  -  legacy_tamil.py
+  Text typed with an English keyboard in a legacy Tamil font looks like gibberish. Only the words that look like
+  legacy Tamil are converted; English words, names and numbers on the same page are left exactly as they are.
+  All 22 converters are tried and the one giving the most plausible Tamil wins; each document's pages vote so one
+  document uses one font. Example:  Rj;j tpw;fpiuag; gj;jpuk;  ->  the Tamil words for "Sale Deed".
+  A conversion is accepted only if the result scores clearly better and is not garbled.
+
+4.3 PDFs whose font hides syllables behind symbols  -  glyph_codes.py, glyph_learning.py
+  Some web pages printed to PDF use an old font: plain letters come out right, but syllables arrive as symbols
+  (for example  {  stands for a Tamil consonant with a dot, a letter of the Latin range stands for a syllable).
+  What each symbol means differs per font, so it is LEARNED from the file itself:
+    1. A sample of affected words is read with OCR, rendered crisply from the PDF's own vector shapes.
+    2. Each word is lined up with its text-layer spelling; the letters already right anchor the alignment.
+    3. Symbols vote (by number of DIFFERENT words, not by how often a word occurs). Vowel signs only accept vowel
+       signs. Symbols that stand alone (like the rupee sign) are learned by reading the glyph many times.
+    4. Every occurrence is then decoded exactly - numbers stay exactly as in the PDF.
+  Trust test: the learned font must explain at least 90% of the symbols and its decoded words must match an
+  independent OCR reading at least 60% of the time. Anything not understood becomes a visible square mark and the
+  chunk is marked doubtful (never silently wrong). Tested on a 55-page land-record table file: 100% of symbols
+  explained, 98% agreement, 1,759 table rows read exactly.
+
+4.4 OCR (scans and photos)
+  Up to three attempts per page, stopping at the first good one: (1) normal read at 300 dpi; (2) a heavier clean-up
+  at 400+ dpi; (3) a Tamil-only read. The attempt with the best "confidence x readability" wins, so confident
+  gibberish never beats plain readable text. Very large photos are limited to 4,200 pixels on the long side.
+
+4.5 People and privacy
+  - Standalone photos / scans (jpg, png, tif, ...) never enter the vector DB by themselves. They wait in the
+    images folder; an admin looks at each in the Images tab and presses OK (goes through the pipeline) or Not OK
+    (set aside in images_rejected, not deleted).
+  - A short page (90 words or fewer) with PAN / Aadhaar / driving licence / voter ID / passport wording is held for
+    review as an identity card. Long petitions that merely quote an Aadhaar number are not affected.
+
+
+5. TABLES
+---------
+  - Digital PDFs (and Word files converted to PDF): PyMuPDF finds ruled tables. Empty rows and columns are removed.
+    Each row is stored as  cell | cell | cell.
+  - Scanned pages: tables are rebuilt from the OCR word positions.
+  - A table is marked UNCERTAIN (TABLE_NEEDS_REVIEW, held back until approved) when its rows do not line up
+    (fewer than 80% of rows have the usual number of cells), more than half the cells are empty, or its text is
+    unreadable.
+  - Column headers: when a table is split across chunks, or continues on the next page, its header row is repeated so
+    every chunk still says what each column is.
+  - Symbol-font PDFs: each cell is rebuilt from the decoded words inside it.
+
+
+6. CHUNKS
+---------
+  Size (tokens, counted with the embedding model's own tokenizer): minimum 100, target 400-480, hard maximum 500.
+  Overlap: up to 100 tokens repeated from the end of the previous chunk, on sentence boundaries, inside the same
+  section only; none for tables. If the last sentence is longer than the limit, its last words are repeated instead,
+  so every chunk inside a section opens with some of the one before it. The first chunk of a section has none.
+  A sentence that runs across a page break (the page ends mid-sentence, the next starts in lowercase) is kept in one
+  piece, and its chunk cites both pages. A very short last chunk is merged into the one before when it fits.
+  Sentence splitting protects legal abbreviations (Mr, Dr, Smt, Thiru, No., W.P., O.S., Rs., ...), dates and numbers.
+  Every chunk row carries metadata (JSON): file name, type, matter, folder, version, file hash, page count, ingested
+  time, chunk number, start/end page, section title, paragraph numbers, token count, content hash, text quality.
+  Pages held for review are NOT chunked until a person approves them.
+
+
+7. THE 12 ACCEPTANCE CHECKS (a version goes live only if the mandatory ones pass)
+--------------------------------------------------------------------------------
+  Mandatory:  page_count | readable_text (no unreadable chunk) | no_missing_pages | page_text_mapping |
+              no_duplicate_chunks | embedding_count (every chunk has a vector) | chunk_page_metadata |
+              no_partial_indexing | no_old_version_leakage | rollback_works (a test write is rolled back)
+  Warning only: section_detection (headings found in documents of 3+ pages) | annexure_separation | table_extraction
+  If a mandatory check fails: the new version is rolled back (FAILED) and the previous version stays live.
+
+
+8. STATES - WHAT THE WORDS MEAN
+-------------------------------
+  Page states:   ACCEPTED, REVIEW (kept, flagged), NEEDS_REVIEW (held back), OCR_FAILED, APPROVED, REJECTED,
+                 TABLE_NEEDS_REVIEW (table held back).
+  Review actions (admin):  Approve & Index (page becomes chunks and vectors) | Reject (stays out for good) |
+                 Re-OCR at 400 or 600 dpi (read again, checked again).
+  When a page is held back: OCR confidence below 0.70; text unreadable and not repairable; looks like an ID card;
+                 table not read with confidence; no text found.
+  File boxes on the Overview (they never overlap and always add up to "files received"):
+     In vector DB | Partly in vector DB (some pages held) | Needs review: not in DB (finished, nothing searchable) |
+     In progress or waiting | Failed or skipped (rejected files, duplicates, shortcuts, held images).
+
+
+9. THE DASHBOARD
+----------------
+  Overview            File boxes that add up, data counters, Pipeline control (Run, Start fresh), live activity.
+  Documents           Every document and version; open one for Summary, Validation, Versions, Pages, "Chunks vs
+                      Original" (original page next to the stored chunk, vector view, overlap highlighted, page
+                      review with the three actions), Jobs.
+  Pipeline View       Where every job is right now and its stage log.
+  OCR Quality         Review queue, low-confidence and failed pages.
+  Errors & Retries    Failed jobs with a plain-language reason and whether Retry can help.
+  Database Health     Chunks, vectors, index, model.
+  Queue Health        Queues and workers.
+  Images              Held photos: view large, OK / Not OK, Put back.
+  Quality             Storage rating (grade, criteria, what is not measured), documents with doubtful text, and the
+                      Search check (admin): up to 60 stored chunks each get a keyword question (for a table: a row's
+                      first cells + a column name); it reports how often the right chunk is first and in the top 5,
+                      split by paragraph text / table rows / English / Tamil, and lists the misses.
+  Archive             Files set aside by Start fresh; add chosen files (or all) back into the pipeline.
+  Upload              Upload files into incoming.
+  Roles:  admin (everything) | uploader (upload) | viewer (read only). Admin-only actions: Run, Start fresh,
+          Retry, Reprocess, Delete, page review, image OK/Not OK, Archive add-back.
+
+  The one Run button (admin): 1) resume stuck jobs, 2) read again documents whose text was unreadable or missing,
+  3) load N more files from the source folder. N is chosen in the dashboard: 1, 5, 10, 25, 50, 100, 250, 500,
+  1000 or all remaining. A job a worker is busy with is never called stuck.
+  Start fresh (admin, typed confirmation "START FRESH"): empties the vector DB and every pipeline record (nine
+  tables), MOVES the pipeline's file copies to data/_archive/<time> (nothing is deleted), clears the queues. Refused
+  while any job is unfinished. Source files, users and the audit log are untouched.
+
+
+10. DATA AND FOLDERS
+--------------------
+  Database tables:  documents, document_versions, document_pages, document_blocks, document_chunks (text + vector +
+                    metadata), ingestion_jobs, job_events, processing_errors, ingestion_test_results, audit_log, users.
+  Folders (host):   F:\Lawyer Ai\data\incoming            drop files here (the pipeline takes them automatically)
+                    F:\Lawyer Ai\data\processing          files being worked on (+ converted PDFs in .work)
+                    F:\Lawyer Ai\data\processed           finished originals
+                    F:\Lawyer Ai\data\failed              files that failed
+                    F:\Lawyer Ai\data\quarantine          unsafe or corrupt files
+                    F:\Lawyer Ai\data\images              photos waiting for OK / Not OK
+                    F:\Lawyer Ai\data\images_rejected     photos marked Not OK
+                    F:\Lawyer Ai\data\_archive\<time>     files moved by Start fresh
+                    F:\Lawyer Ai\layersdata\extracted     the unprocessed case files (mounted read-only)
+                    F:\Lawyer Ai\storage\models           the local AI models
+  The folder a file sits in becomes its "matter" name.
+
+
+11. API (all under /api, login required)
+----------------------------------------
+  Health/identity:  GET /health (no login), GET /me
+  Documents:        GET /documents, /documents/{id}, /documents/{id}/pages, /documents/{id}/chunks,
+                    /documents/{id}/validation, /documents/{id}/jobs, /documents/{id}/viewer (PDF),
+                    /documents/{id}/file (original), /documents/{id}/pages/{n}/text,
+                    /documents/{id}/chunks/{chunk}/vector (the real vector + closest chunks)
+  Jobs:             GET /jobs, /jobs/{id}, /pipeline/stages
+  Admin actions:    POST /jobs/{id}/retry, /documents/{id}/reprocess, DELETE /documents/{id},
+                    POST /documents/{id}/pages/{n}/approve | reject | reocr, POST /upload
+  Metrics:          GET /metrics/overview, /metrics/queue, /metrics/ocr, /metrics/database, /events (live)
+  Quality:          GET /quality/audit, /quality/scorecard, /quality/retrieval-check (admin; reads only)
+  Pipeline control: GET /pipeline/backlog, /pipeline/fresh-start/preview; POST /pipeline/run, /pipeline/fresh-start
+                    (also /pipeline/resume, /pipeline/load-batch)
+  Images:           GET /images, /images/thumbnail, /images/file; POST /images/ok, /images/not-ok, /images/put-back
+  Archive:          GET /archive, /archive/files; POST /archive/restore
+
+
+12. SETTINGS THAT MATTER (.env)
+-------------------------------
+  DATA_DIR, MODELS_DIR, SOURCE_DIR  host folders above.
+  WATCHER_RECOVER=false             after a restart, unfinished jobs stay parked until an admin presses Run.
+                                    (true would re-queue them automatically - do not recreate the watcher without
+                                    checking this.)
+  DASHBOARD_USER / DASHBOARD_PASSWORD (admin), UPLOADER_*, VIEWER_*   logins. The API refuses to start with an
+                                    empty or default admin password.
+  EMBEDDING_MODEL, EMBEDDING_MODEL_VERSION, EMBEDDING_DIM (768), OCR_LANGUAGES (eng+tam), OCR_MAX_WORKERS (2),
+  MAX_RETRIES (3), MAX_FILE_MB (500), CHUNK_TARGET_MIN/MAX, CHUNK_MAX_TOKENS, INDEX_EXCLUDE_FOLDERS.
+
+
+13. HOW QUALITY IS MEASURED
+---------------------------
+  Quality page (live): grade A-F and score out of 100 from four criteria - stored text is readable (35%), pages that
+  made it into the vector DB (25%), chunks that have a vector (20%), automatic checks passed (20%). Doubtful text
+  counts half. Unreadable stored text CAPS the grade (any: at most 94; over 1%: at most 79; over 10%: at most 49).
+  Audit: every stored chunk is scored; unreadable ones are listed per document.
+  Search check: questions built from the stored text, scored by whether the source chunk comes back (see section 9).
+  It is a floor, not a promise: real questions can do worse, and exact numbers need keyword matching on top of
+  vector search.
+  Tests: 84 automated tests, run with pytest inside the worker container.
+
+
+14. WHAT THIS DOES NOT DO (READ THIS BEFORE RELYING ON IT)
+----------------------------------------------------------
+  - It does not answer questions. There is no search, RAG or chat module yet. "Reliable answers" cannot be claimed
+    until one exists and is tested.
+  - Searching by meaning alone is weak for exact lookups (a survey number, an extent, a name). When search is built
+    it should also match exact words and numbers.
+  - Scans and photos depend on OCR (often 40-70% confident); they are held for human review rather than guessed.
+  - Decoded Tamil is compared with an independent OCR reading only for symbol-font files; other repairs are checked by
+    spelling rules, not word by word against the original.
+  - A few rare symbols in a symbol-font file may stay undecoded: they appear as a square mark and the chunk is
+    marked doubtful.
+  - The quality rating covers storage only. It was calibrated on about 22 real documents.
+  - Photos inside PDFs or Word files are not text and are not stored; only their text is.
+
+
+15. GLOSSARY
+------------
+  Chunk        A piece of text of about 400-500 tokens; the unit that is searched.
+  Vector       The 768 numbers that stand for a chunk's meaning; two chunks with similar meaning have close vectors.
+  pgvector     The PostgreSQL extension that stores and compares vectors.
+  OCR          Reading text from a picture.
+  Legacy font  An old Tamil font typed with an English keyboard (Bamini, TSCII, ...).
+  Symbol font  A PDF font whose syllables arrive as stray symbols in the text.
+  Version      One processed state of a file; a changed file makes a new version.
+  Parked job   An unfinished job nobody is working on (for example after a restart).
+  Held         Kept out of the vector DB until a person decides.

@@ -1,0 +1,203 @@
+﻿name: lawyer-ai
+
+x-backend: &backend
+  build: ./backend
+  image: lawyer-ai-backend:dev
+  env_file: .env
+  environment: &backend-env
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+    DATA_ROOT: /data
+    # Models are cached in /models (checked: tokenizer + model load offline). No Hugging Face calls at start-up.
+    HF_HUB_OFFLINE: "1"
+    TRANSFORMERS_OFFLINE: "1"
+    # Heavy stages run on their own queues; every other stage stays on ingest.jobs. Needs the worker-ocr,
+    # worker-embed and worker-index services below (a stage mapped to a queue nobody consumes would stall).
+    STAGE_QUEUES_JSON: '{"OCR_RUNNING":"ingest.ocr","EMBEDDING":"ingest.embed","INDEXING":"ingest.index","VERSION_CLEANUP":"ingest.index","ACCEPTANCE_TESTING":"ingest.index"}'
+  volumes:
+    - ${DATA_DIR}:/data
+    # Files being processed and their work folders live on a local Docker volume, not the Windows share (F:):
+    # opening and rendering a PDF there was ~10x slower and gave random "Errno 5" read errors. F: stays the
+    # drop-in folder (incoming) and the archive (processed, failed, quarantine).
+    - processing_data:/data/processing
+    - ${MODELS_DIR}:/models
+    - ./backend/app:/app/app  # dev: code changes need only a restart, not an image rebuild
+    - ./backend/alembic:/app/alembic
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      # long OCR / embedding jobs must not hit the default 30 minute consumer timeout
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit consumer_timeout 14400000"
+    ports:
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *backend-env
+      APP_ENV: development  # draft templates allowed; in production only approved templates can be used
+      OLLAMA_BASE_URL: http://host.docker.internal:11434  # the Ollama installed on this PC
+      OLLAMA_MODEL: qwen2.5:7b
+      TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
+      GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
+      BUILDER_STORAGE_ROOT: /var/legal_app/storage/builds  # uploaded petitions, kept only while a build is open
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:  # same as the shared list, plus the unprocessed case files (read-only) for the dashboard's bulk-load button
+      - ${DATA_DIR}:/data
+      - processing_data:/data/processing
+      - ${MODELS_DIR}:/models
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+      - ${SOURCE_DIR:?set SOURCE_DIR in .env (folder holding the unprocessed case files)}:/source:ro
+      - legal_app_storage:/var/legal_app/storage  # private: template DOCX files and generated drafts
+
+  watcher:
+    <<: *backend
+    command: ["python", "-m", "app.workers.watcher"]
+    environment:
+      <<: *backend-env
+      WATCHER_RECOVER: ${WATCHER_RECOVER:-true}
+
+  # Main queue: validate, extract, clean, layout, structure, chunk (cheap stages). Scale with --scale worker=N.
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+
+  # OCR: long and CPU-heavy, one job per worker at a time. Raise OCR_MAX_WORKERS (pages in parallel) before adding replicas.
+  worker-ocr:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    mem_limit: 3g  # a runaway page kills this container, not the whole Docker VM
+    environment:
+      <<: *backend-env
+      WORKER_QUEUE: ingest.ocr
+      WORKER_PREFETCH: ${OCR_PREFETCH:-1}
+
+  # Embedding: holds the model in memory (CPU). Keep replicas low; each uses TORCH_THREADS cores.
+  worker-embed:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    mem_limit: 4g
+    environment:
+      <<: *backend-env
+      WORKER_QUEUE: ingest.embed
+      WORKER_PREFETCH: ${EMBED_PREFETCH:-2}
+
+  # Index, version cleanup, acceptance tests: short database work.
+  worker-index:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    environment:
+      <<: *backend-env
+      WORKER_QUEUE: ingest.index
+      WORKER_PREFETCH: ${INDEX_PREFETCH:-5}
+
+  dashboard:
+    build:
+      context: ./frontend
+      target: dev
+    image: lawyer-ai-dashboard:dev
+    environment:
+      VITE_API_URL: ""
+      API_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./frontend/src:/app/src  # live edit: the new Petition Assistant screen is picked up without a rebuild
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # Fixed public address for outside testers (ngrok free domain; token and domain in .env). One link: dashboard + API.
+  ngrok:
+    image: ngrok/ngrok:latest
+    command: http --log=stdout --url=${NGROK_DOMAIN} dashboard:5173
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    depends_on:
+      - dashboard
+    restart: unless-stopped
+
+  # Optional: random Cloudflare link, no account needed (changes on restart). Start with:  docker compose --profile quick up -d tunnel-quick
+  tunnel-quick:
+    profiles: ["quick"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://dashboard:5173
+    depends_on:
+      - dashboard
+    restart: unless-stopped
+
+  # Fixed address (needs a domain in Cloudflare and TUNNEL_TOKEN in .env). Start with:  docker compose --profile named up -d tunnel
+  tunnel:
+    profiles: ["named"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      - dashboard
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  processing_data:
+  legal_app_storage:
+
+
+
+
+
+
