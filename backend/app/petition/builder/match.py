@@ -52,6 +52,9 @@ def _shingles(text: str) -> set[tuple[str, ...]]:
     return {tuple(words[i:i + SHINGLE]) for i in range(max(len(words) - SHINGLE + 1, 1))}
 
 
+shingles = _shingles  # public name for the other builder modules
+
+
 def similarity(a: list[tuple[str, str]], b: list[tuple[str, str]]) -> float:
     """Half from the order of section kinds, half from how many 3-word runs of the standard wording are shared."""
     kinds = SequenceMatcher(None, [_base_id(i) for i, _ in a], [_base_id(i) for i, _ in b]).ratio()

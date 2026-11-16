@@ -28,6 +28,11 @@ export function BuildListView({ builds, selectedId, onSelect }: BuildListProps) 
         >
           <span className="flex items-center gap-2">
             <StatusBadge status={build.status} />
+            {typeof build.batch_id === 'number' && (
+              <span className="shrink-0 rounded bg-slate-100 px-1.5 text-xs text-slate-700" title={`Uploaded in batch ${build.batch_id}`}>
+                Batch {build.batch_id}
+              </span>
+            )}
             <span className="min-w-0 truncate text-sm font-medium text-slate-900" title={build.source_name}>
               {build.source_name}
             </span>

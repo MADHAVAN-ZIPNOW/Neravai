@@ -2,15 +2,16 @@
 variant or a new version), and approve it for use. Saving goes through the same template service and the same
 validation as the upload endpoint, so a built template is held to exactly the rules of a hand-made one."""
 import copy
+from dataclasses import asdict
 from typing import Optional
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.petition.builder import source_storage
+from app.petition.builder import extract_cache, source_storage
 from app.petition.builder.base_docx import blank_base_docx
 from app.petition.builder.identify import Identity
-from app.petition.builder.match import Candidate, fingerprint
+from app.petition.builder.match import Candidate, fingerprint, suggest
 from app.petition.builder.naming import resolve
 from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
@@ -19,6 +20,7 @@ from app.petition.db.template_repository import TemplateRepository
 from app.petition.schemas.builder_schema import BuildEditRequest
 from app.petition.schemas.template_schema import SaveResult, TemplateDocument
 from app.petition.services import template_service
+from app.petition.services.build_edit import EDITS_KEY, apply_edits
 from app.petition.services.build_service import BuildError, get_owned
 from app.petition.services.template_catalog import (InvalidJurisdiction, InvalidLanguage, normalize_jurisdiction,
                                                     normalize_language)
@@ -54,10 +56,24 @@ def _identity(row: TemplateBuild) -> Identity:
                     None, "Sub Court", (decisions.get("language") or report_identity["language"]).lower(), [])
 
 
+def fresh_match(session: Session, row: TemplateBuild) -> dict:
+    """The comparison with the templates stored RIGHT NOW. The one made when the build was created is out of date as soon as
+    a template of the same kind is saved (10 petitions built together from an empty database all start as 'new template');
+    this redoes it, so the next one is seen as a duplicate, a new version or a new variant of what was just saved."""
+    report = row.report or {}
+    edited = apply_edits(row.draft_json or {}, (row.decisions or {}).get(EDITS_KEY, {}))
+    sections = [(s["section_id"], s["cleaned_template_text"]) for s in edited.get("document_structure", [])]
+    if not sections or "identity" not in report:
+        return report.get("match") or {}
+    identity = _identity(row)
+    found = BuildRepository(session).candidates(identity.petition_type, identity.language.capitalize())
+    return asdict(suggest(sections, found))
+
+
 def final_identity(session: Session, row: TemplateBuild) -> dict:
-    """What the template would be called and where it would go, from the build's suggestion and the lawyer's choices."""
+    """What the template would be called and where it would go, from the comparison now and the lawyer's choices."""
     report, decisions = row.report or {}, row.decisions or {}
-    match = report.get("match") or {}
+    match = fresh_match(session, row)
     decision = decisions.get("decision") or ("new_template" if match.get("decision") == "duplicate" else match.get("decision")) \
         or "new_template"
     if match.get("decision") == "duplicate" and not decisions.get("decision"):
@@ -99,7 +115,8 @@ def save_build(session: Session, user: str, build_id: int, is_admin: bool, statu
     if row.status != "ready_for_review" or blockers or failed:
         raise BuildError(409, "This build cannot be saved: it is not ready, or a required check failed")
     final = final_identity(session, row)
-    draft, source_path = copy.deepcopy(row.draft_json), row.source_path  # read now: rollback expires the row
+    draft = apply_edits(row.draft_json, (row.decisions or {}).get(EDITS_KEY, {}))
+    source_path = row.source_path  # read now: rollback expires the row
     session.rollback()  # end the read transaction: save_template opens its own
     raw, document = _document_for_save(draft, final, status)
     pairs = [(s["section_id"], s["cleaned_template_text"]) for s in raw["document_structure"]]
@@ -115,6 +132,7 @@ def save_build(session: Session, user: str, build_id: int, is_admin: bool, statu
         repo.tag_template(result.template_id, final["label"], final["description"], fingerprint(pairs), build_id)
         repo.mark(build_id, "saved", result.template_id, source_path=None)
         repo.add_event(build_id, "save", "done", f"{final['name']} v{final['version']}", 0)
+    extract_cache.delete(build_id)
     source_storage.delete(source_path)
     return result, final
 

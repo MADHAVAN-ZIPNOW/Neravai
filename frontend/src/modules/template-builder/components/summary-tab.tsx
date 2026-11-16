@@ -25,6 +25,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function SummaryTab({ build }: { build: BuildDetail }) {
   const { report } = build;
   const match = report.match;
+  const grounds = report.grounds;
+  const groundsLine =
+    grounds && grounds.types.length > 0
+      ? `${grounds.types.map((item) => `${formatLabel(item.ground)} (${item.mentions})`).join(', ')} · ${grounds.dated_events} dated events`
+      : null;
   const notes = [...report.identity.notes, ...report.extraction.warnings].join('\n');
 
   return (
@@ -45,6 +50,7 @@ export function SummaryTab({ build }: { build: BuildDetail }) {
           <Row label="Petition type">{report.identity.petition_type ?? '—'}</Row>
           <Row label="Language / court">{report.identity.language ?? '—'} · {report.identity.jurisdiction ?? '—'}</Row>
           <Row label="Read from">{report.extraction.method} · {formatNumber(report.extraction.pages)} pages</Row>
+          {groundsLine && <Row label="Grounds detected">{groundsLine}</Row>}
           <Row label="Sections / variables">{report.stats.sections} / {report.stats.variables}</Row>
           <Row label="Facts removed">{report.stats.facts_removed}</Row>
           <Row label="Started">{formatDateTime(build.created_at)}</Row>

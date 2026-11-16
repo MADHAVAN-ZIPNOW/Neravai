@@ -1,3 +1,4 @@
+import logging
 import os
 
 from fastapi import FastAPI
@@ -18,6 +19,17 @@ origins += [o.strip() for o in os.environ.get("DASHBOARD_ORIGINS", "").split(","
 app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["Authorization", "Content-Type"],
 )
+
+@app.on_event("startup")
+def resume_template_builds() -> None:
+    """Petitions that were queued or running when the server stopped are queued again; a ZIP being unpacked carries on."""
+    from app.petition.services import batch_service
+
+    try:
+        batch_service.resume_unfinished()
+    except Exception as exc:  # noqa: BLE001 - the API must start even if the database is not ready or not migrated yet
+        logging.getLogger("app.template_builder").error("could not resume template builds: %s", type(exc).__name__)
+
 
 for module in (metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
                images, archive, templates, template_download, chats, cases, template_builds):

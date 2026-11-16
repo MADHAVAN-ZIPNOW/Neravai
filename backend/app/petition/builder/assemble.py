@@ -19,9 +19,34 @@ NAMES = {"court_heading": "Court heading and case number", "party_block": "Parti
          "addresses": "Addresses for service", "counsel": "Counsel's cover page"}
 
 
+PHONE_LABEL_ONLY = re.compile(r"^\W*(?:(?:cell|mobile|mob|phone|ph|contact|tel)[\s.]*(?:no|number)?|(?:தொலைபேசி|கைபேசி|செல்)\s*(?:எண்)?)"
+                              r"[\s.:\-–/,]*$", re.I)  # 'Cell.No : ,.' is what is left once the numbers are removed
+SAME_PLACEHOLDER_TWICE = re.compile(r"(\{\{[^{}]+\}\})(?:\s+\1)+")
+PAGE_MARK = re.compile(r"\s*[-–—]\s*\d{1,3}\s*[-–—]\s*$")  # a printed page number such as "-5-" is noise, not wording
+
+
 def _text(seg: Segment, hits: list[list[Hit]], marker: str = "{{%s}}") -> str:
-    lines = [mask(p.text, h, marker).strip() for p, h in zip(seg.paras, hits)]
-    return "\n".join(line for line in lines if line)
+    lines = [PAGE_MARK.sub("", mask(p.text, h, marker).strip()).strip() for p, h in zip(seg.paras, hits)]
+    out: list[str] = []
+    for line in (SAME_PLACEHOLDER_TWICE.sub(r"\1", ln) for ln in lines):  # a two-word name replaced word by word
+        if PHONE_LABEL_ONLY.match(line):  # 'Cell No:- / .' is what is left of a label once its number is removed
+            continue
+        # three advocates become three identical lines of one placeholder: keep one
+        if line and not (out and _only_placeholders(line) and _bare(line) == _bare(out[-1])):
+            out.append(line)
+    return "\n".join(out)
+
+
+def _bare(line: str) -> str:
+    return re.sub(r"[\s,.;:()\[\]-]", "", line)
+
+
+def _only_placeholders(line: str) -> bool:
+    """True for a line that is nothing but {{variables}} and punctuation."""
+    return "{{" in line and not _bare(PLACEHOLDER.sub("", line))
+
+
+masked_text = _text  # public name for the batch comparison, which hashes the masked sentences
 
 
 def _variables(text: str) -> list[str]:
@@ -66,7 +91,8 @@ def _grounds_section(count: int) -> TemplateSegment:
 
 
 def assemble(segments: list[Segment], hits: dict[str, list[list[Hit]]], registry: Registry,
-             ask: Optional[Callable[[str], Optional[str]]] = None) -> tuple[list[TemplateSegment], list[Flag], list[dict]]:
+             ask: Optional[Callable[[str], Optional[str]]] = None,
+             known: Optional[Callable[[str], bool]] = None) -> tuple[list[TemplateSegment], list[Flag], list[dict]]:
     """Returns (template sections, flags, separate filings found in the same file)."""
     flags: list[Flag] = []
     separate: list[dict] = []
@@ -80,7 +106,7 @@ def assemble(segments: list[Segment], hits: dict[str, list[list[Hit]]], registry
                              "source_section_ids": [seg.section_id]})
             continue
         if seg.kind == "clause":
-            decision = split_clause(_text(seg, seg_hits), ask)
+            decision = split_clause(_text(seg, seg_hits), ask, known)
             if decision.kept:  # standard wording stays, in its place
                 body = NUMBER_LEAD.sub("", decision.kept) if grounds_at is not None else decision.kept
                 out.append(TemplateSegment(seg.section_id, f"Clause ({seg.section_id})", "variable_text" if _variables(body)

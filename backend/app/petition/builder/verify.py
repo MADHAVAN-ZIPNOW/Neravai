@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from app.petition.builder.counsel import is_postal_line
 from app.petition.builder.detect import Found, find_structured
 from app.petition.builder.model import TemplateSegment
 from app.petition.builder.registry import Registry
@@ -18,7 +19,11 @@ LEGAL_WORDS = {"hindu", "marriage", "act", "court", "hon'ble", "honble", "petiti
                "code", "civil", "procedure", "india", "tamil", "nadu", "judge", "high", "district", "sub", "family", "magistrate",
                "article", "constitution", "indian", "evidence", "criminal", "negotiable", "instruments", "limitation", "special",
                "vs", "versus", "verification", "prayer", "affidavit", "advocate", "counsel", "documents", "madras", "date",
-               "document", "original", "copy", "fees", "suits", "valuation", "number", "list", "place", "that", "hereby", "above"}
+               "document", "original", "copy", "fees", "suits", "valuation", "number", "list", "place", "that", "hereby", "above",
+               "branch", "nagar", "street", "road", "colony", "village", "taluk", "district", "post", "city", "town",
+               "மாவட்டம்", "வட்டம்", "கிராமம்", "தெரு", "வீதி", "சந்து", "நகர்", "அஞ்சல்", "கிளை",  # address words, never a name
+               "accused", "complainant", "judicial", "munsif", "bail", "police", "station", "offence", "arrest", "custody", "remand",
+               "surety", "bond", "prosecution", "sessions", "writ", "respondent", "petitioner", "appellant", "plaintiff", "defendant"}
 
 
 @dataclass
@@ -81,16 +86,78 @@ def sweep(segments: list[TemplateSegment], registry: Registry) -> int:
     return total
 
 
+def leaked_name_words(segments: list[TemplateSegment], registry: Registry) -> list[str]:
+    """Words of removed names that are still in the fixed text (a place word taken for a name does not count)."""
+    text = norm(" ".join(strip_placeholders(s.text) for s in segments if s.section_type != "ai_generated_section"))
+    tokens = {t for fact in registry.facts if fact.kind == "person_name" for t in norm(fact.value).split() if len(t) >= 5}
+    place_words = {t for fact in registry.facts if fact.kind in ("place", "address", "police_station") for t in norm(fact.value).split()}
+    return [t for t in tokens if t in text.split() and t not in LEGAL_WORDS and t not in place_words]
+
+
 def check_no_facts_left(segments: list[TemplateSegment], registry: Registry) -> Check:
     text = norm(" ".join(strip_placeholders(s.text) for s in segments if s.section_type != "ai_generated_section"))
     leaked = {fact.kind for fact in registry.facts if len(norm(fact.value)) >= MIN_VALUE_CHARS and norm(fact.value) in text}
     if leaked:
         return Check("no original fact is left in the template", "fail", "Facts still present, by type: " + ", ".join(sorted(leaked)))
-    tokens = {t for fact in registry.facts if fact.kind == "person_name" for t in norm(fact.value).split() if len(t) >= 5}
-    left = [t for t in tokens if t in text.split()]
-    if left:
-        return Check("no original fact is left in the template", "warn", f"{len(left)} word(s) of removed names still appear; check them.")
+    left = leaked_name_words(segments, registry)
+    if left:  # a word of a name that was removed is still in the text: the worst failure, so it blocks saving
+        where = [s.section_id for s in segments if s.section_type != "ai_generated_section"
+                 and any(t in norm(strip_placeholders(s.text)).split() for t in left)]
+        return Check("no original fact is left in the template", "fail",
+                     f"{len(left)} word(s) of removed names still appear, in: {', '.join(where[:6])}.")
     return Check("no original fact is left in the template", "pass")
+
+
+ADDRESS_CUE_WORDS = {"taluk", "taluka", "district", "street", "road", "nagar", "colony", "village", "lane", "cross", "post", "door"}
+
+
+def _address_left(line: str) -> bool:
+    """A line that still reads like a postal address. If part of it was already replaced by a placeholder, the cue words that
+    are left ('District', 'Street') are only wording, so it counts only when a place name (a capitalised word) is still there."""
+    plain = strip_placeholders(line)
+    if not is_postal_line(plain):
+        return False
+    if "{{" not in line:
+        return True
+    names = re.findall(r"(?<![A-Za-z])[A-Z][a-z]{2,}", plain)
+    return any(n.lower() not in LEGAL_WORDS and n.lower() not in ADDRESS_CUE_WORDS for n in names)
+
+
+def check_no_address_lines(segments: list[TemplateSegment]) -> Check:
+    """A line that still reads like a postal address (door number, street, village, post, taluk, district, pincode)."""
+    lines = sum(1 for seg in segments if seg.section_type != "ai_generated_section"
+                for line in seg.text.split("\n") if _address_left(line))
+    return Check("no address line is left in the template", "fail" if lines else "pass",
+                 f"{lines} line(s) in the template still look like an address." if lines else "")
+
+
+def _generic(registry: Registry, kind: str, value: str, section_id: str) -> str:
+    found = Found(0, len(value), kind, "", 0.6)
+    variable = registry.name_for(found, value, "", value)
+    registry.record(found, value, variable, 0, section_id)
+    return "{{%s}}" % variable
+
+
+def repair(segments: list[TemplateSegment], registry: Registry) -> int:
+    """A second removal pass for what the checks still find: every address line becomes one address placeholder, and every
+    left-over word of a removed name becomes a person placeholder. Returns how many pieces were removed."""
+    count = 0
+    leaked = leaked_name_words(segments, registry)
+    for seg in segments:
+        if seg.section_type == "ai_generated_section":
+            continue
+        lines = []
+        for line in seg.text.split("\n"):
+            if _address_left(line):
+                line, count = _generic(registry, "address", strip_placeholders(line).strip() or line, seg.section_id), count + 1
+            for word in leaked:
+                pattern = re.compile(r"(?<![\w{])" + re.escape(word) + r"(?![\w}])", re.I)
+                line, n = pattern.subn(lambda _m: _generic(registry, "person_name", word, seg.section_id), line)
+                count += n
+            lines.append(line)
+        seg.text = "\n".join(lines)
+        seg.variables = list(dict.fromkeys(PLACEHOLDER.findall(seg.text)))
+    return count
 
 
 def check_no_patterns(segments: list[TemplateSegment]) -> Check:
@@ -153,8 +220,8 @@ def check_reading(paragraph_texts: list[str]) -> Check:
 
 def run_all(segments: list[TemplateSegment], registry: Registry, extraction_notes: Optional[list[str]] = None,
             paragraph_texts: Optional[list[str]] = None) -> list[Check]:
-    checks = [check_no_facts_left(segments, registry), check_no_patterns(segments), check_render(segments, registry.specs),
-              check_sections(segments), check_names(segments)]
+    checks = [check_no_facts_left(segments, registry), check_no_address_lines(segments), check_no_patterns(segments),
+              check_render(segments, registry.specs), check_sections(segments), check_names(segments)]
     if paragraph_texts:
         checks.append(check_reading(paragraph_texts))
     if extraction_notes:

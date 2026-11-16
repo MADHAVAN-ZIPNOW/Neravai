@@ -1,20 +1,24 @@
 """The builder pipeline: extracted text in, draft template JSON plus a review report out. Pure orchestration; it
 touches no database and no file, so every step can be tested with plain text. Stage names are shown in the dashboard."""
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from pydantic import ValidationError
 
 from app.petition.builder import verify
 from app.petition.builder.assemble import assemble
+from app.petition.builder.batch_compare import fingerprints
 from app.petition.builder.document import Meta, build_document
 from app.petition.builder.facts import collect, propagate
 from app.petition.builder.identify import Identity, identify
+from app.petition.builder.grounds import detect_grounds
+from app.petition.builder.known_wording import known_from
 from app.petition.builder.match import Candidate, Suggestion, suggest
 from app.petition.builder.model import ExtractedDocument, Flag
 from app.petition.builder.naming import resolve
 from app.petition.builder.registry import Registry
+from app.petition.builder.vocabulary import GROUND_TYPES
 from app.petition.builder.segment import split_sections
 from app.petition.schemas.template_schema import TemplateDocument
 from app.petition.services.template_validation import run_checks
@@ -28,6 +32,7 @@ class BuildOutcome:
     document: dict
     report: dict
     identity: Identity
+    fingerprints: list[str] = field(default_factory=list)  # hashes of the masked sentences, for comparing a batch
 
 
 def _timed(progress: Progress, stage: str):
@@ -71,7 +76,9 @@ def _fact_rows(registry: Registry) -> list[dict]:
 
 def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[Callable[[str], Optional[str]]],
                    candidates: Callable[[str, str], list[Candidate]], existing_names: set[str],
-                   progress: Progress, model_summary: Optional[dict] = None) -> BuildOutcome:
+                   progress: Progress, model_summary: Optional[dict] = None,
+                   extra_known: Optional[Callable[[str], bool]] = None) -> BuildOutcome:
+    """`extra_known` says whether a sentence is wording that the other petitions of this batch share."""
     done = _timed(progress, "segment")
     segments = split_sections(extracted.paras)
     if not segments:
@@ -86,25 +93,36 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
     done("done", f"{len(registry.facts)} facts found")
 
     done = _timed(progress, "build_template")
-    sections, more_flags, separate = assemble(segments, hits, registry, ask)
+    # What kind of petition is this, and what standard wording do stored templates of that kind already hold?
+    title = _text_of(segments, ("title",))
+    heading = _text_of(segments, ("court_heading",))
+    identity = identify(title, heading, " ".join(p.text for p in extracted.paras), _text_of(segments, ("prayer",)))
+    found = candidates(identity.petition_type, identity.language.capitalize())
+    stored = known_from(found)
+    known = stored if extra_known is None else (lambda sentence: stored(sentence) or extra_known(sentence))
+    sections, more_flags, separate = assemble(segments, hits, registry, ask, known)
     flags += more_flags
     swept = verify.sweep(sections, registry)
     done("done", f"{len(sections)} sections, {swept} leftover fact(s) swept")
 
     done = _timed(progress, "verify")
-    title = _text_of(segments, ("title",))
-    heading = _text_of(segments, ("court_heading",))
-    identity = identify(title, heading, " ".join(p.text for p in extracted.paras), _text_of(segments, ("prayer",)))
     checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
+    if any(c.status == "fail" for c in checks):  # remove again: a second pass takes out what the checks still found
+        repaired = verify.repair(sections, registry)
+        if repaired:
+            flags.append(Flag("info", "auto_repaired", f"{repaired} left-over piece(s) were removed in a second pass. Please read the Page view."))
+            checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
     pairs = [(s.section_id, s.text) for s in sections]
-    found = candidates(identity.petition_type, identity.language.capitalize())
     suggestion: Suggestion = suggest(pairs, found)
     name, version = resolve(suggestion.decision if suggestion.decision != "duplicate" else "new_template", identity,
                             suggestion.base_template_name, suggestion.base_version, None, existing_names)
     questions = list(identity.notes) + [f.message for f in flags if f.severity == "warning"]
     meta = Meta(name, identity.petition_type, identity.jurisdiction, identity.language.capitalize(), version, source_id,
                 questions[:20])
-    document = build_document(meta, sections, registry, flags, separate, True)
+    grounds = detect_grounds(" ".join(p.text for p in extracted.paras))
+    if grounds:
+        registry.specs.setdefault(GROUND_TYPES.key, GROUND_TYPES)
+    document = build_document(meta, sections, registry, flags, separate, True, [g["ground"] for g in grounds])
     checks += _schema_checks(document)
     ok = all(c.status != "fail" for c in checks)
     document["validation_summary"]["is_valid"] = ok
@@ -124,6 +142,7 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
         "stats": {"sections": len(sections), "variables": len(document["template_fields"]),
                   "facts_removed": len(registry.facts), "model": model_summary or {}},
         "removed_facts": _fact_rows(registry),
+        "grounds": {"types": grounds, "dated_events": sum(1 for f in registry.facts if f.kind == "date" and not f.dropped)},
         "flags": [{"severity": f.severity, "code": f.code, "message": f.message, "section": f.section_id} for f in flags],
         "checks": [{"name": c.name, "status": c.status, "details": c.details} for c in checks],
         "confidence": _score(checks, flags),
@@ -132,4 +151,4 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
                   "base_template_id": suggestion.base_template_id, "base_template_name": suggestion.base_template_name,
                   "base_version": suggestion.base_version, "changes": suggestion.changes},
         "separate_filings": [s["document_type"] for s in separate]}
-    return BuildOutcome(document, report, identity)
+    return BuildOutcome(document, report, identity, fingerprints(segments, hits))

@@ -38,6 +38,13 @@ KNOWN: dict[str, VariableSpec] = dict([
     _spec("counsel_firm_name", "Counsel firm name", "text", False, "non-empty", "Example Associates"),
     _spec("counsel_firm_address", "Counsel firm address", "address", False, "non-empty; no phone numbers",
           "3 Example Road, Example City"),
+    _spec("respondent_advocate_name", "Respondent's advocate name", "text", False,
+          "non-empty; several names separated by commas", "Example Respondent Advocate"),
+    _spec("respondent_advocate_enrolment_number", "Respondent's advocate enrolment number", "text", True,
+          "non-empty; format as on the Bar Council record", "Ms/0001/2001"),
+    _spec("respondent_counsel_firm_name", "Respondent's counsel firm name", "text", False, "non-empty", "Example Respondent Associates"),
+    _spec("respondent_advocate_address", "Respondent's advocate address", "address", False, "non-empty; no phone numbers",
+          "5 Example Road, Example City"),
     _spec("marriage_date", "Date of marriage", "date", False, "ISO date YYYY-MM-DD; a valid calendar date in the past",
           "2015-01-15"),
     _spec("marriage_place", "Place of marriage", "text", False, "non-empty", "Example Place"),
@@ -69,6 +76,8 @@ GROUNDS_INPUT = VariableSpec("grounds_facts_input", "Facts for the grounds (writ
                              "non-empty; every date in ISO format", "Example facts")
 GROUNDS_SECTION = VariableSpec("grounds_section", "Grounds text (optional, written by the lawyer)", "ai_generated", True,
                                "generated only from grounds_facts_input; lawyer must approve before use", "")
+GROUND_TYPES = VariableSpec("ground_types", "Grounds relied on", "text", False,
+                            "optional; the grounds this petition relies on, separated by commas", "")
 DOCUMENTS = VariableSpec("documents", "Documents relied on", "json_array", True,
                          "Array, at least one row, of serial_number, document_date, document_name, document_type", "")
 

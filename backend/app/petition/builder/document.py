@@ -4,11 +4,12 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from app.petition.builder.grounds import drafting_hint
 from app.petition.builder.model import Flag, RemovedFact, TemplateSegment
 from app.petition.builder.registry import Registry
 from app.petition.builder.textutil import PLACEHOLDER
 
-OPTIONAL_FIELDS = ("case_number", "case_year")
+OPTIONAL_FIELDS = ("case_number", "case_year", "ground_types")
 GROUNDS_RULE = {
     "section_id": "grounds_section", "section_name": "Facts and grounds", "placeholder": "{{grounds_section}}",
     "required_inputs": ["grounds_facts_input"], "approved_clause_types": [],
@@ -52,7 +53,8 @@ def _context_label(key: str, segments: list[TemplateSegment], base: str) -> str:
 
 def _fields(segments: list[TemplateSegment], registry: Registry) -> list[dict]:
     used = list(dict.fromkeys(v for s in segments for v in s.variables))
-    keys = used + [k for k in ("grounds_facts_input", "grounds_section") if k not in used]
+    extra = ["grounds_facts_input", "grounds_section"] + (["ground_types"] if "ground_types" in registry.specs else [])
+    keys = used + [k for k in extra if k not in used]
     out = []
     for key in keys:
         spec = registry.specs[key]
@@ -86,8 +88,16 @@ def _pii(facts: list[RemovedFact]) -> list[dict]:
     return out
 
 
+def _grounds_rule(grounds: list[str]) -> dict:
+    """The drafting rule for the grounds section, told which grounds this template is approved for."""
+    rule = dict(GROUNDS_RULE)
+    rule["approved_clause_types"] = list(grounds)
+    rule["drafting_instructions"] = GROUNDS_RULE["drafting_instructions"] + drafting_hint(grounds)
+    return rule
+
+
 def build_document(meta: Meta, segments: list[TemplateSegment], registry: Registry, flags: list[Flag],
-                   separate: list[dict], checks_ok: bool) -> dict:
+                   separate: list[dict], checks_ok: bool, grounds: list[str] | None = None) -> dict:
     fields = _fields(segments, registry)
     unused = [f["field_key"] for f in fields if f["field_key"] not in {v for s in segments for v in s.variables}
               and f["field_key"] not in ("grounds_facts_input",)]
@@ -106,7 +116,7 @@ def build_document(meta: Meta, segments: list[TemplateSegment], registry: Regist
                               "template_summary": f"Draft built from an uploaded petition: {len(segments)} sections, "
                                                   f"{len(fields)} variables. Case facts removed; legal review required."},
         "document_structure": _sections(segments), "template_fields": fields, "conditional_logic": [],
-        "ai_generated_sections": [GROUNDS_RULE], "pii_found": _pii(registry.facts), "separate_templates": separate,
+        "ai_generated_sections": [_grounds_rule(grounds or [])], "pii_found": _pii(registry.facts), "separate_templates": separate,
         "quality_checks": {"all_placeholders_valid": checks_ok, "duplicate_placeholders_found": [],
                            "missing_required_fields": [], "unused_fields": unused, "ambiguous_conditions": [],
                            "unclassified_sections": [], "date_conflicts": [], "sensitive_allegations_control_present": False,

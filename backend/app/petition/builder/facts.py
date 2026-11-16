@@ -6,16 +6,19 @@ from typing import Optional
 
 from app.petition.builder.detect import Found, find_structured
 from app.petition.builder.model import Flag, Para, Segment
-from app.petition.builder.names import (ROLE_WORDS, STOP_TA, counsel_facts, court_city, find_addresses, find_people,
-                                         labelled_places, marriage_place, party_facts, residence_locality, take_name)
+from app.petition.builder.counsel import (advocate_header_role, advocate_line_facts, counsel_facts, district_taluk_facts,
+                                           inline_address_facts, is_postal_line, labelled_address_facts, postal_line_facts)
+from app.petition.builder.names import (ROLE_WORDS, STOP_TA, court_city, find_addresses, find_people, labelled_places,
+                                         marriage_place, named_with_age, party_facts, police_station_facts, residence_locality,
+                                         take_name)
 from app.petition.builder.registry import Registry
 from app.petition.builder.segment import ROLE, VERSUS, _detail_role
 from app.petition.builder.textutil import TAMIL_LETTER
 
-PARTY_STEM = re.compile(r"மனுதாரர|petitioner|respondent", re.I)  # also matches inflected Tamil forms such as மனுதாரருக்கும்
+PARTY_STEM = re.compile(r"மனுதாரர|petitioner|respondent|plaintiff|defendant|complainant|appellant|பிரதிவாதி", re.I)  # also matches inflected Tamil forms such as மனுதாரருக்கும்
 COMMON = {"court", "hindu", "marriage", "petition", "petitioner", "respondent", "india", "tamil", "nadu", "madras", "chennai",
           "street", "road", "nagar", "district", "state", "indian", "christian", "muslim", "male", "female"} | STOP_TA
-PERSON_PREFIXES = ("person_name", "petitioner_name", "respondent_name", "advocate_name")
+PERSON_PREFIXES = ("person_name", "petitioner_name", "respondent_name", "advocate_name", "respondent_advocate_name")
 SPAN_VARIABLES = ("_address", "_parentage", "counsel_firm_name", "court_city", "signing_place", "place_")
 
 
@@ -44,13 +47,13 @@ def _party_block(paras: list[Para]) -> dict[int, list[Found]]:
         text = para.text.strip()
         if VERSUS.match(text) or not text:
             continue
-        if ROLE.search(text) and len(text.split()) <= 4:
+        if ROLE.search(text):
             role = _detail_role(text)
-            for j in pending:
+            for j in pending:  # the lines above a 'Petitioner' / 'Respondent' label describe that party
                 out[j] = _name_line(paras[j].text, role)
             pending, roles_seen = [], roles_seen + 1
-        elif ROLE.search(text):
-            out[i] = party_facts(text, _detail_role(text))
+            if len(text.split()) > 4:  # the label shares its line with other words ('Greenfield District ---- Petitioner / Accused')
+                out[i] = [] if is_postal_line(text) else party_facts(text, role)  # an address line is read as an address, not a name
         else:
             pending.append(i)
     for n, j in enumerate(pending):  # no role line followed: assume petitioner first, respondent second
@@ -58,7 +61,17 @@ def _party_block(paras: list[Para]) -> dict[int, list[Found]]:
     return out
 
 
+DESIGNATION = re.compile(r"^\W*(?:S\.?\s?H\.?\s?O|Station\s+House|(?:Sub[\s-]*)?Inspector|The\s+State|Public\s+Prosecutor|Superintendent)\b", re.I)
+
+
 def _name_line(text: str, role: str) -> list[Found]:
+    """What a party-block line before a 'Petitioner' / 'Respondent' label holds: a name (with an age or relation), a
+    police station, or an address line. An officer's designation ('S.H.O.') is not a name."""
+    stations = police_station_facts(text)
+    if stations:
+        return stations
+    if DESIGNATION.match(text) or is_postal_line(text):
+        return []
     span = take_name(text, 0)
     if span and (span[1] - span[0]) >= 0.8 * len(text.strip().rstrip(",.")):
         return [Found(span[0], span[1], "person_name", role, 0.8)]
@@ -70,26 +83,59 @@ def _with_role(found: list[Found], role: str) -> list[Found]:
     return [Found(f.start, f.end, f.kind, role, f.confidence) if f.kind == "age" and role else f for f in found]
 
 
-def _paragraph_found(para: Para, seg: Segment, index: int, party_lines: dict[int, list[Found]]) -> list[Found]:
+def _enrolment_role(found: list[Found], role: str) -> list[Found]:
+    """A Bar Council number belongs to the lawyer of the side whose counsel block it is in."""
+    return [Found(f.start, f.end, f.kind, role, f.confidence) if f.kind == "enrolment" and not f.role else f for f in found]
+
+
+# Where address lines are written one per line. In party details a line that names a person (age, relation, "residing")
+# is left to the finer party rules (see NOT_POSTAL in names.py); the lawyer's address lines there are handled here.
+POSTAL_KINDS = ("counsel", "separate", "addresses", "verification", "details", "party_block", "court_heading")
+
+
+def _counsel_roles(paras: list[Para]) -> list[str]:
+    """For each paragraph, whose lawyer a counsel block is at that point ('advocate' until a heading says respondent)."""
+    roles, current = [], "advocate"
+    for para in paras:
+        current = advocate_header_role(para.text) or current
+        roles.append(current)
+    return roles
+
+
+def _after_counsel_header(paras: list[Para]) -> list[bool]:
+    """For each paragraph: has a 'Counsel for ...' heading been seen before it in this section?"""
+    seen, flags = False, []
+    for para in paras:
+        flags.append(seen)
+        seen = seen or bool(advocate_header_role(para.text))
+    return flags
+
+
+def _paragraph_found(para: Para, seg: Segment, index: int, party_lines: dict[int, list[Found]],
+                     counsel_role: str = "advocate", extra: Optional[list[Found]] = None,
+                     in_counsel_block: bool = False) -> list[Found]:
     text = para.text
     found = find_structured(text)
     if seg.kind == "party_block":
         line = party_lines.get(index, [])
-        return _resolve(_with_role(found, next((f.role for f in line if f.role), "")) + line)
+        role = next((f.role for f in line if f.role), "") or next((f.role for f in (extra or []) if f.role), "")
+        return _resolve(_with_role(found, role) + line + (extra or []) + police_station_facts(text) + named_with_age(text)
+                        + find_people(text) + inline_address_facts(text) + labelled_address_facts(text) + district_taluk_facts(text))
     found = _with_role(found, seg.role if seg.kind == "details" else "")
     if seg.kind == "court_heading":
-        found += court_city(text)
+        found += court_city(text) + find_people(text)  # party lines can sit in the heading when the layout has no clear block
     elif seg.kind in ("details", "addresses"):
         found += party_facts(text, seg.role)
     else:
         found += find_people(text) + find_addresses(text) + marriage_place(text) + residence_locality(text)
-    if seg.kind in ("verification", "addresses", "counsel", "separate"):
-        found += labelled_places(text)
+    found += labelled_places(text)  # a "Place:" label at the start of a line is a signing place in any section
     if seg.kind in ("details", "counsel", "separate"):
-        found += counsel_facts(text)
+        found += counsel_facts(text, counsel_role)
     if seg.kind == "addresses":
         found += _address_lines(text, seg.role)
-    return _resolve(found)
+    found += advocate_line_facts(text, counsel_role, in_counsel_block) + police_station_facts(text) + named_with_age(text)
+    found += inline_address_facts(text) + labelled_address_facts(text) + district_taluk_facts(text) + court_city(text) + (extra or [])
+    return _resolve(_enrolment_role(found, counsel_role))
 
 
 def _address_lines(text: str, role: str) -> list[Found]:
@@ -108,18 +154,26 @@ def collect(segments: list[Segment], registry: Registry) -> dict[str, list[list[
     for seg in segments:
         party_lines = _party_block(seg.paras) if seg.kind == "party_block" else {}
         paragraphs: list[list[Hit]] = []
+        counsel_role = "advocate"  # the filing lawyer, until a heading says the lines below are the respondent's counsel
+        postal = postal_line_facts([p.text for p in seg.paras], _counsel_roles(seg.paras)) if seg.kind in POSTAL_KINDS else {}
+        in_block = _after_counsel_header(seg.paras)
         for index, para in enumerate(seg.paras):
+            counsel_role = advocate_header_role(para.text) or counsel_role
+            line = postal.get(index)
             if seg.kind == "addresses":
                 if ROLE.search(para.text) and len(para.text.split()) <= 6:
                     role = _detail_role(para.text)
                 seg.role = role
             hits = []
-            for found in _paragraph_found(para, seg, index, party_lines):
+            for found in _paragraph_found(para, seg, index, party_lines, counsel_role, [line.found] if line else None,
+                                          in_block[index]):
                 value = para.text[found.start:found.end]
                 if found.kind in ("place", "person_name") and PARTY_STEM.search(value):
                     continue  # 'the petitioner and the respondent' is not a name or a place
                 context = para.text[max(0, found.start - 400):found.start] + "\x00" + para.text[found.end:found.end + 400]
-                variable = registry.name_for(found, value, seg.kind, context)
+                # every line of one multi-line address is named by the first line, so they all become the same variable
+                same_address = line is not None and found == line.found
+                variable = registry.name_for(found, line.group if same_address else value, seg.kind, context)
                 registry.record(found, value, variable, para.page, seg.section_id)
                 hits.append(Hit(found, value, variable))
             paragraphs.append(hits)
@@ -127,18 +181,35 @@ def collect(segments: list[Segment], registry: Registry) -> dict[str, list[list[
     return result
 
 
+TAMIL_CASE_SUFFIXES = ("ிடமிருந்து", "ிற்கும்", "ுக்கும்", "க்கும்", "ிற்கு", "ுக்கு", "க்கு", "ிடம்", "ுடைய", "ுடன்", "ினால்",
+                       "ின்", "ில்", "ால்", "ோடு", "ை")  # endings a Tamil name takes ('...க்கு' to X, X's, with X)
+MIN_STEM_CHARS = 4
+OWNER_ORDER = ("petitioner_name", "respondent_name", "advocate_name", "respondent_advocate_name")
+
+
+def _tamil_stem(word: str) -> str:
+    """The name without its Tamil case ending, so 'X-க்கு' and plain 'X' are found as the same name."""
+    word = word.rstrip("்")
+    for suffix in TAMIL_CASE_SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= MIN_STEM_CHARS:
+            return word[:-len(suffix)]
+    return word
+
+
 def _name_tokens(registry: Registry) -> dict[str, str]:
-    """Single words of known names that belong to exactly one variable (a shared surname is left alone)."""
+    """Single words of known names, each mapped to the variable that owns it. A word shared by two people (a family name
+    that both spouses carry) is still a name, so it is masked too, as the first owner in OWNER_ORDER."""
     owners: dict[str, set[str]] = {}
     for variable, values in registry.values.items():
         if not variable.startswith(PERSON_PREFIXES):
             continue
         for value in values:
             for word in re.findall(rf"[A-Za-z{TAMIL_LETTER}]+", value):
-                stem = word.rstrip("்") if re.match(rf"[{TAMIL_LETTER}]", word) else word
-                if len(stem) >= 4 and stem.lower() not in COMMON:
+                stem = _tamil_stem(word) if re.match(rf"[{TAMIL_LETTER}]", word) else word
+                if len(stem) >= MIN_STEM_CHARS and stem.lower() not in COMMON:
                     owners.setdefault(stem, set()).add(variable)
-    return {token: next(iter(v)) for token, v in owners.items() if len(v) == 1}
+    rank = {name: i for i, name in enumerate(OWNER_ORDER)}
+    return {token: min(variables, key=lambda v: (rank.get(v, len(rank)), v)) for token, variables in owners.items()}
 
 
 def _span_patterns(registry: Registry) -> list[tuple[re.Pattern, str]]:
