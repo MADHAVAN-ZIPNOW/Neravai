@@ -1,6 +1,7 @@
 # Template Builder
 
-Upload one petition (PDF or DOCX). The system removes every case-specific fact, keeps the standard legal wording,
+Upload petitions (PDF, DOCX, DOC, RTF, ODT, plain text or a picture; one file, many files, or one ZIP of hundreds).
+The system removes every case-specific fact, keeps the standard legal wording,
 and stores the result as a draft template in the same shape as the hand-made divorce template (v1.2). A lawyer reviews
 it, saves it as a new template, a new variant or a new version, and approves it. The Petition Assistant then offers it
 like any other template. It is a separate module: it does not use the ingestion pipeline, its queue or its tables.
@@ -35,6 +36,11 @@ Nothing else is left to the model.
 - The template's DOCX base is made from scratch, never copied from the upload.
 - Only an admin can approve, either on a saved template or with **Publish** (save + approve in one step). Approval is audited. An identical upload is never stored.
 - A failed check blocks saving. A text-reading problem (words run together) blocks the build instead of risking a leak.
+  A word of a removed name that is still in the text, or a line that still reads like a postal address, is a failed check.
+- Criminal petitions (bail and the like) are laid out differently: the parties have no title or relation word
+  (`Name (age 33),` then the address, then `---- Petitioner / Accused`), the title is `BAIL PETITION FILED U/S 437`, the
+  police station is a party line (variable `police_station`) and the cover page is repeated after the prayer. The builder
+  reads all of this; the repeated cover page becomes the counsel's page, never part of the prayer.
 
 ## What the lawyer sees (kept simple)
 - **Same as a stored template:** one message and one button, **Delete this upload**.
@@ -71,6 +77,53 @@ The Petition Assistant's template picker shows each variant's label and descript
 Database: migration `0008` adds `template_builds`, `template_build_events` and, on `templates`, `variant_label`,
 `variant_description`, `content_fingerprint`, `build_id`. Builds run one at a time in a background thread; a build with no
 news for 30 minutes (server restart) is marked failed and can be retried.
+
+## Many petitions at once: batches and ZIP
+`GET /api/template-builds/limits` is the single source of the numbers below (the screen reads it).
+
+| | |
+|---|---|
+| One file | up to 150 MB, up to 300 PDF pages. Kind is read from the bytes, never the name. Macros, passwords and a Word file that unpacks to more than 600 MB are refused. |
+| Many files | `POST /api/template-builds/batch`, at most 5 files per request (one 150 MB file is in memory at a time), up to 500 files per batch. The first call makes the batch; later calls pass `batch_id`; the last call passes `last=true`. |
+| One ZIP | `POST /api/template-builds/batch/zip`: up to 2 GB and 500 files. It is checked at once (not a ZIP, encrypted, too many files, more than 6 GB unpacked, a ZIP bomb, too little disk), stored privately and unpacked by the background worker into its own batch. Member names are only shown, never used as paths. A ZIP inside a ZIP, an unsupported file or an oversize file is rejected with its reason and the rest go on. |
+| Status | `GET /api/template-builds/batches/{id}`: counts, unpack progress, the capped lists of duplicates and rejected files, and the comparison state. |
+
+**Checks before a build:** the SHA-256 of the file (any user; a file already uploaded, being built or saved is reported as a
+duplicate of that build), a hash of the extracted text (the same text in another file, such as a PDF and a DOCX of one
+petition, is flagged `duplicate_text` and blocks saving), and a hint when the file name was used before.
+
+**Restart safety:** builds are single-file background jobs. At server start every build that was queued or running is queued
+again, an interrupted ZIP unpack carries on (files already stored are skipped as duplicates), and a closed batch waiting for
+its comparison gets it. A copy of the extracted text is kept next to the uploaded file (private, deleted with it) so a
+rebuild never needs OCR twice.
+
+**Comparing the petitions of a batch.** When the last file of a batch has arrived and every build has finished, the
+petitions are grouped by petition kind and language (an unrecognised kind, and a petition that repeats another's text, are
+never pooled). Each petition keeps only hashes of its masked sentences; a sentence that at least half of the petitions of
+that kind carry (and at least two) is standard wording of that kind, so it is kept without asking the rules or the model.
+Every petition of the group is then rebuilt with that knowledge. Wording that only one petition has is NOT removed for
+that reason: it is judged on its own (a lawyer-written legal sentence stays, a client's story goes). The same idea uses the
+stored templates of the same kind when a petition is built alone.
+
+**Lawyers and addresses.** Both sides' lawyers (name with degrees, Bar Council number, firm, address) become placeholders:
+`advocate_*` for the petitioner's counsel and `respondent_advocate_*` for the other side's, decided by a heading such as
+"Counsel for the Respondent". Addresses written one piece per line collapse into one placeholder, with the owner read
+from the "--- மனுதாரர்" / "--- எதிர்மனுதாரர்" label that ends them.
+
+## Retention: an uploaded petition never outlives its review
+The uploaded file (and the private copy of its extracted text) is deleted when the build is saved or discarded. A sweep
+(at server start and then at most once an hour) also removes every stored folder or ZIP that no open build or batch needs,
+and discards builds left unreviewed or failed for longer than `BUILDER_RETENTION_DAYS` (default 14). A discard that did not
+delete its file was found and fixed on 2026-11-14 (it read the path after clearing it); the sweep is the safety net.
+
+## Petition kinds
+Recognised from the title: divorce (five kinds), bail, anticipatory bail, quash, maintenance, restitution of conjugal rights,
+judicial separation, custody, writ, rent/eviction, cheque dishonour, probate, recovery suit, injunction, partition, specific
+performance, declaration of title, consumer complaint and labour dispute. Anything else is `other_petition` and the lawyer
+names the kind before saving. Parties are read whatever they are called (Petitioner, Plaintiff, Appellant, Complainant,
+Respondent, Defendant, Accused). The first party's variables are `petitioner_*` and the second's `respondent_*`.
+`tests/petition/builder/test_any_petition_type.py` builds a made-up petition of every kind. Only divorce and one bail petition
+have been proven on real files.
 
 ## Tests
 `python -m pytest tests -q` (inside the api container, see `CLAUDE.md`): `tests/petition/builder/` has 30 tests, including

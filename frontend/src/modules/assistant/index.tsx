@@ -8,9 +8,10 @@ export const assistantModule: DashboardModule = {
   title: 'Petition Assistant',
   icon: '⚖️',
   homePath: '/assistant',
+  pagesInSidebar: true,
   pages: [
     { path: '/assistant', label: 'Petition Assistant', color: 'violet', exact: true },
-    { path: '/assistant/petitions', label: 'Generated Petitions', color: 'emerald' },
+    { path: '/assistant/petitions', label: 'Generated Petitions', color: 'emerald', icon: '📑' },
   ],
   routes: [
     { path: '/assistant', element: <AssistantPage /> },

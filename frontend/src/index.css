@@ -17,3 +17,49 @@ body {
 :focus-visible {
   @apply outline-2 outline-offset-2 outline-blue-600;
 }
+
+/* Rocket send button, ported from the ELVARN composer: glossy sphere, lights up when there is text to send. */
+.rocket-send{position:relative;display:grid;place-items:center;width:56px;height:56px;flex:none;border-radius:50%;border:none;cursor:pointer;color:#64748b;
+  background:radial-gradient(circle at 32% 26%,#fff 0 6%,#f4f7ff 12%,#dfe8fb 62%,#c3d1ee 100%);
+  box-shadow:0 8px 16px rgba(60,80,150,.25),inset 0 -4px 8px rgba(70,90,160,.25),inset 0 3px 5px rgba(255,255,255,.9);transition:transform .15s}
+.rocket-send svg{width:28px;height:28px;overflow:visible;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+.rocket-send .flame{opacity:.35;transform-box:fill-box;transform-origin:50% 0}
+.rocket-send:disabled{cursor:not-allowed}
+.rocket-send.ready{color:#fff;
+  background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.95) 0 5%,transparent 14%),linear-gradient(135deg,#1d15ab 0%,#065fc3 24%,#03b9dc 46%,#511c83 68%,#a52976 86%,#d27b47 100%);
+  box-shadow:0 10px 22px rgba(80,40,170,.5),0 0 0 3px rgba(255,255,255,.55),inset 0 -5px 9px rgba(0,0,0,.28),inset 0 3px 5px rgba(255,255,255,.55);animation:rocket-float 2.4s ease-in-out infinite}
+.rocket-send.ready svg{fill:rgba(255,255,255,.18);filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.rocket-send.ready .flame{opacity:1;stroke:#ffd27a;fill:rgba(255,190,90,.7);animation:rocket-flame .22s ease-in-out infinite alternate}
+.rocket-send.ready:hover svg{transform:translate(2px,-3px) scale(1.08)}
+@keyframes rocket-float{50%{transform:translateY(-3px);box-shadow:0 16px 28px rgba(80,40,170,.55),0 0 0 3px rgba(255,255,255,.7),inset 0 -5px 9px rgba(0,0,0,.28),inset 0 3px 5px rgba(255,255,255,.55)}}
+@keyframes rocket-flame{from{transform:scaleY(.7)}to{transform:scaleY(1.35)}}
+@media (prefers-reduced-motion:reduce){.rocket-send.ready,.rocket-send.ready .flame{animation:none}}
+
+/* File attach button, ported from the ELVARN composer: glossy sphere, arrow lifts and sparks twinkle on hover. */
+.attach-orb{position:relative;display:grid;place-items:center;width:56px;height:56px;flex:none;border-radius:50%;border:none;cursor:pointer;
+  background:radial-gradient(circle at 32% 26%,#fff 0 6%,#f4f7ff 12%,#dfe8fb 62%,#c3d1ee 100%);
+  box-shadow:0 8px 16px rgba(60,80,150,.25),inset 0 -4px 8px rgba(70,90,160,.25),inset 0 3px 5px rgba(255,255,255,.9),0 0 0 2px rgba(122,47,208,.22);
+  transition:transform .15s,box-shadow .2s}
+.attach-orb:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 12px 20px rgba(122,47,208,.32),0 0 14px rgba(208,51,143,.4),inset 0 -4px 8px rgba(70,90,160,.25),inset 0 3px 5px rgba(255,255,255,.9),0 0 0 2px rgba(208,51,143,.35)}
+.attach-orb:disabled{opacity:.5;cursor:default}
+.attach-orb svg{width:28px;height:28px;overflow:visible;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.attach-orb .arrow{transition:transform .25s}
+.attach-orb:hover:not(:disabled) .arrow{transform:translateY(-2.5px)}
+.attach-orb .spark{opacity:.6;transform-box:fill-box;transform-origin:50% 50%}
+.attach-orb:hover:not(:disabled) .spark{opacity:1;animation:attach-twinkle .7s ease-in-out infinite alternate}
+.attach-orb:hover:not(:disabled) .spark.s2{animation-delay:.25s}
+@keyframes attach-twinkle{from{transform:scale(.6) rotate(0deg)}to{transform:scale(1.25) rotate(45deg)}}
+@media (prefers-reduced-motion:reduce){.attach-orb .spark{animation:none!important}.attach-orb{transition:none}}
+
+/* Voice, ported from the ELVARN composer: recording ring on the mic and a live caption bar with a wave. */
+.mic-orb.on{background:radial-gradient(circle at 32% 26%,#fff 0 6%,#ffd5d5 12%,#ef4444 62%,#b91c1c 100%);animation:mic-rec 1.2s infinite}
+.mic-orb.on svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.mic-orb.on svg *{stroke:#fff}
+@keyframes mic-rec{0%{box-shadow:0 0 0 0 rgba(229,72,77,.55),inset 0 -4px 8px rgba(0,0,0,.2)}100%{box-shadow:0 0 0 14px rgba(229,72,77,0),inset 0 -4px 8px rgba(0,0,0,.2)}}
+.livecap{display:flex;align-items:center;gap:12px;min-height:40px;margin-bottom:10px;padding:9px 16px;border-radius:16px;background:#f1f5f9;box-shadow:inset 0 2px 6px rgba(70,90,160,.18);font-size:14px;color:#0f172a}
+.livecap .idle{color:#64748b}
+.wave{display:inline-flex;align-items:center;gap:3px;height:20px;flex:none}
+.wave i{width:4px;height:6px;border-radius:3px;background:linear-gradient(180deg,#2cc4d1,#2f7dff);animation:wavebar .9s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.12s}.wave i:nth-child(3){animation-delay:.24s}.wave i:nth-child(4){animation-delay:.36s}
+@keyframes wavebar{0%,100%{height:6px}50%{height:20px}}
+@media (prefers-reduced-motion:reduce){.wave i,.mic-orb.on{animation:none}}

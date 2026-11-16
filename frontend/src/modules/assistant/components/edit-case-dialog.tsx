@@ -3,7 +3,7 @@ import { usePaging } from '../../../hooks/use-paging';
 import { Button } from '../../../ui/button';
 import { Modal } from '../../../ui/modal';
 import { PagerBar } from '../../../ui/pager';
-import { FIELDS_PER_PAGE, LABELS, both } from '../labels';
+import { FIELDS_PER_PAGE, LABELS, text } from '../labels';
 import { initialDraft, sameValue, toChange } from '../lib/field-values';
 import type { CaseChanges, CaseView, FieldView } from '../types';
 import { FieldInput } from './field-input';
@@ -70,7 +70,7 @@ export function EditCaseDialog({ view, saving, error, onSave, onClose }: EditCas
   };
 
   return (
-    <Modal title={both(LABELS.editCase)} onClose={onClose}>
+    <Modal title={text(LABELS.editCase)} onClose={onClose}>
       <div className="flex h-full min-h-0 flex-col">
         <div className="min-h-0 flex-1 space-y-3 overflow-hidden">
           {(pages[paging.page - 1] ?? []).map((field) => (
@@ -86,10 +86,10 @@ export function EditCaseDialog({ view, saving, error, onSave, onClose }: EditCas
           <PagerBar page={paging.page} pageCount={paging.pageCount} label="Section" onChange={paging.setPage} />
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onClose} disabled={saving}>
-              {LABELS.cancel.en}
+              {text(LABELS.cancel)}
             </Button>
             <Button onClick={() => void save()} disabled={saving || changed === 0}>
-              {LABELS.save.en} ({changed})
+              {text(LABELS.save)} ({changed})
             </Button>
           </div>
         </div>

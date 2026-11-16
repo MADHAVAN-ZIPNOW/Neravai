@@ -15,10 +15,11 @@ STOP_TA = {"என்ற", "என்பவர்", "என்பவரின்
            "மற்றும்", "மனுதாரர்", "எதிர்மனுதாரர்", "வசித்து", "வரும்", "குமாரர்", "குமாரத்தி", "மனைவி", "கணவர்", "மகன்",
            "மகள்", "இந்து", "கிறிஸ்தவ", "இஸ்லாமிய", "ஆகிய", "இவர்", "அவர்", "இடம்", "எதிர்", "என்னும்"}
 # A Tamil title must be a whole word: 'திரு' alone, never the start of 'திருமணம்' (marriage).
-TITLE = re.compile(r"\b(?:Thirumathi|Thiru|Tmt|Selvi|Mrs|Mr|Ms|Miss|Dr|Sri|Shri|Smt)\.?\s+|"
+# A title may be written with or without a space after it ('Mr. Ramesh', 'Mr.Ramesh'); take_name needs a capital letter next.
+TITLE = re.compile(r"\b(?:Thirumathi|Thiru|Tmt|Selvi|Mrs|Mr|Ms|Miss|Dr|Sri|Shri|Smt)\.?\s*|"
                    r"(?<![஀-௿])(?:திருமதி|திரு|செல்வி|செல்வன்)(?:\.\s*|\s+)")
 RELATION = re.compile(r"\b(?:S/o|D/o|W/o|C/o|H/o|son\s+of|daughter\s+of|wife\s+of|husband\s+of)\.?\s*|(?:க/பெ|த/பெ|மு/பெ|ம/பெ)\.?\s*", re.I)
-ROLE_WORDS = re.compile(r"\b(?:Petitioners?|Respondents?)\b|எதிர்மனுதாரர்|மனுதாரர்", re.I)
+ROLE_WORDS = re.compile(r"\b(?:Petitioners?|Respondents?|Plaintiffs?|Defendants?|Complainants?|Appellants?)\b|எதிர்மனுதாரர்|மனுதாரர்|பிரதிவாதி|வாதி", re.I)
 ADDRESS_CUE = re.compile(r"(?:residing\s+at|resident\s+of|R/o\.?|permanently\s+residing\s+at|having\s+address\s+at)\s*:?\s*", re.I)
 SENTENCE_END = re.compile(r"(?<=[a-z0-9\)])\.\s+(?=[A-Z])|\.{3,}|…|\n|;|(?i:\bhereinafter\b|\baged\b|\bage\b)")
 NOT_ADDRESS = re.compile(r"^(?:the\s+address|above|as\s+above|the\s+same|his|her|their|the\s+place|within|its)\b", re.I)
@@ -28,7 +29,7 @@ VERIFIED_AT = re.compile(rf"(?:verified|signed|executed|affirmed)\s+at\s+(?P<val
 TA_ADDRESS = re.compile(r"(?:^|\n|\.\s)([^\n.]*?\d[^\n]*?|[^\n]{8,}?)\s+(?:என்ற|என்னும்)\s+(?:விலாசத்தில்|முகவரியில்)")
 ROMAN_HEADING = re.compile(rf"\s*[IVX]{{1,5}}[.)]\s*[A-Za-z{TAMIL_LETTER}]+\s*[:\-]+\s*")
 MARRIAGE_PLACE_TA = re.compile(r"(?<=\d)\s*அன்று\s+(?P<place>.+?)\s+(?=இரு\s*வீட்டு|இந்து\s*சாஸ்|முன்னிலையில்|சீரும்)")
-MARRIAGE_PLACE_EN = re.compile(r"(?:solemni[sz]ed|performed|held|celebrated)\b[^.;]{0,60}?\b(?:at|in)\s+(?P<place>[A-Z][^.;]{3,90}?)"
+MARRIAGE_PLACE_EN = re.compile(r"(?:solemni[sz]ed|performed|held|celebrated)\b(?:[^.;]|(?<=\d)\.(?=\d)){0,60}?\b(?:at|in)\s+(?P<place>[A-Z][^.;]{3,90}?)"
                                r"(?=\s+(?:according|as\s+per|in\s+the\s+presence|on\b|and\b|by\b|with\b)|[.;]|$)")
 TA_RELATION = re.compile(r"வசித்து\s+வரும்\s+(.+?)\s+(?:சுமார்|வயதுடைய)")
 TA_NAME_AFTER_AGE = re.compile(r"வயதுடைய\s+")
@@ -43,14 +44,19 @@ def take_name(text: str, pos: int, max_tokens: int = 4) -> tuple[int, int] | Non
         if not match:
             break
         word = match.group().rstrip(".")
-        if word.lower() in STOP_EN or word in STOP_TA:
+        is_initial = len(word) == 1 and match.group().endswith(".")  # 'A.' is an initial, not the word 'a'
+        if (word.lower() in STOP_EN and not is_initial) or word in STOP_TA:
             break
         if text[match.start() + len(word):match.start() + len(word) + 1] == "/":  # 'S/o', 'W/o': a relation marker, not a name
             break
         end = match.start() + len(word) + (1 if len(word) == 1 and match.group().endswith(".") else 0)
         spans.append((match.start(), end))
+        initial = len(word) == 1 and match.group().endswith(".")
         if text[end:end + 1] == ".":
             end += 1
+        if initial and text[end:end + 1].isupper():  # initials joined to the name: 'A.Ramesh', 'K.S.Kumar'
+            i = end
+            continue
         if text[end:end + 1] != " ":
             break
         i = end + 1
@@ -111,7 +117,8 @@ def party_facts(text: str, role: str) -> list[Found]:
             found.append(Found(span[0], span[1], "person_name", role, 0.85))
     if not found or not any(f.kind == "person_name" for f in found):
         lead = take_name(text, _lead_start(text))
-        if lead and ROLE_WORDS.search(text):  # a party line such as "P. Revathi, W/o. Karthik ... Petitioner"
+        if lead and lead[1] - lead[0] >= 3 and not NOT_A_NAME_LEAD.match(text[lead[0]:]) and ROLE_WORDS.search(text):
+            # a party line such as "P. Revathi, W/o. Karthik ... Petitioner" (but not 'Cr.No.91 / 2024 ---- Respondent')
             found.append(Found(lead[0], lead[1], "person_name", role, 0.75))
     for person in find_people(text, role):
         if not any(f.start <= person.start < f.end for f in found):
@@ -119,19 +126,9 @@ def party_facts(text: str, role: str) -> list[Found]:
     return sorted(found, key=lambda f: f.start)
 
 
-COUNSEL_LINE = re.compile(r"M/s\.?\s*(?P<name>[^()\n]+?)\s*\((?P<enrol>[^)\n]+)\)\s*,\s*(?P<firm>[^,\n]+?)\s*,\s*(?P<address>[^\n]+)")
 LABELLED_PLACE = re.compile(rf"(?:^|\n)\s*(?:Place|இடம்)\s*[:\-]\s*(?P<value>[A-Za-z{TAMIL_LETTER}][A-Za-z{TAMIL_LETTER} .]{{1,60}})", re.I)
-COURT_CITY = re.compile(rf"(?:court|நீதிமன்றம்)(?:\s+of\s+[A-Za-z ]+?)?\s*(?:,|\bat\b|\bAT\b|-|:)\s*(?P<city>[A-Za-z{TAMIL_LETTER}][A-Za-z{TAMIL_LETTER} .]{{2,40}}?)\s*$", re.I | re.M)
-
-
-def counsel_facts(text: str) -> list[Found]:
-    """'M/s. Name (Ms/123/2010), Firm, Address' as four facts: advocate, enrolment, firm and firm address."""
-    out: list[Found] = []
-    for match in COUNSEL_LINE.finditer(text):
-        for group, kind, role in (("name", "person_name", "advocate"), ("enrol", "enrolment", "advocate"),
-                                  ("firm", "firm_name", "advocate"), ("address", "address", "advocate")):
-            out.append(Found(match.start(group), match.end(group), kind, role, 0.85))
-    return out
+# The court's name can hold digits and hyphens ('JUDICIAL MAGISTRATE NO-1 AT SALEM'), so anything may sit between 'court' and the separator.
+COURT_CITY = re.compile(rf"(?:court|நீதிமன்றம்)[^\n]{{0,90}}?\s*(?:,|\bat\b|-|:)\s*(?P<city>[A-Za-z{TAMIL_LETTER}][A-Za-z{TAMIL_LETTER} .]{{2,40}}?)\s*$", re.I | re.M)
 
 
 def labelled_places(text: str) -> list[Found]:
@@ -151,6 +148,24 @@ def marriage_place(text: str) -> list[Found]:
 def residence_locality(text: str) -> list[Found]:
     """'... இருப்பிடமான <locality> வசித்து ...': where the petitioner lives, used to show the court's territorial limits."""
     return [Found(m.start("place"), m.end("place"), "place", "locality", 0.75) for m in LOCALITY_TA.finditer(text)]
+
+
+POLICE_STATION = re.compile(r"(?P<name>[A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*){0,2}?(?:\s+(?:Township|Town|Taluk|All\s+Women))?)\s+"
+                            r"(?:P\.?\s?S\.?|Police\s+Station)\b")
+NAME_BEFORE_AGE = re.compile(r"(?P<name>[A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+){0,3})\s*\(\s*(?:age|aged)\s*:?\s*\d{1,3}\s*\)")
+NOT_A_NAME_LEAD = re.compile(r"(?:Cr|Crl|No|Nos|Vs|S\.?H\.?O)\b", re.I)  # abbreviations that can start a party line
+POLICE_STATION_TA = re.compile(rf"(?P<name>[{TAMIL_LETTER}]+)\s+காவல்\s*நிலைய")
+
+
+def named_with_age(text: str) -> list[Found]:
+    """'Arjun Velan (age 33)': a name written with its age in brackets needs no title or relation word."""
+    return [Found(m.start("name"), m.end("name"), "person_name", "", 0.8) for m in NAME_BEFORE_AGE.finditer(text)]
+
+
+def police_station_facts(text: str) -> list[Found]:
+    """The town in 'Hillpur Township PS' or a Tamil 'காவல் நிலையம்': the police station is a case fact (police_station)."""
+    return [Found(m.start("name"), m.end("name"), "police_station", "", 0.8)
+            for pattern in (POLICE_STATION, POLICE_STATION_TA) for m in pattern.finditer(text)]
 
 
 def court_city(text: str) -> list[Found]:

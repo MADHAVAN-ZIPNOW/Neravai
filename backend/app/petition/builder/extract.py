@@ -1,6 +1,8 @@
-"""Reads an uploaded petition (DOCX or PDF) into paragraphs. It borrows the old-Tamil-font and OCR helpers from the
-ingestion code, but never starts an ingestion job, uses no queue and writes nothing to the ingestion tables.
-Headers, footers and text boxes are not read, so a firm's letterhead never reaches a template."""
+"""Reads an uploaded petition (PDF, DOCX, DOC, RTF, ODT, plain text or a picture) into paragraphs. It borrows the
+old-Tamil-font and OCR helpers from the ingestion code, but never starts an ingestion job, uses no queue and writes
+nothing to the ingestion tables. Headers, footers and text boxes are not read, so a firm's letterhead never reaches a
+template. The kind of file is found from its own bytes, never from its name."""
+import codecs
 import io
 import os
 import re
@@ -8,35 +10,107 @@ import tempfile
 import zipfile
 from typing import Optional
 
+from app.petition.builder.convert import UnsupportedFile, image_extension, image_to_pdf, to_docx
 from app.petition.builder.model import ExtractedDocument, Para
 from app.petition.builder.textutil import clean
 
-MAX_BYTES = 25 * 1024 * 1024
-MAX_PAGES = 80
+MAX_BYTES = 150 * 1024 * 1024
+MAX_PAGES = 300  # a 150 MB scan is long; OCR time, not this number, is the real limit
 OCR_DPI = 300
+OLE2_HEADER = bytes.fromhex("D0CF11E0A1B11AE1")  # old Word, Excel and PowerPoint files all start like this
+MIN_TEXT_BYTES = 20  # a plain-text file shorter than this cannot be a petition
+TEXT_SAMPLE_BYTES = 65536
+CONVERTED_KINDS = ("doc", "rtf", "odt")
+ODT_MIME = b"application/vnd.oasis.opendocument.text"
+
+# The single list of accepted formats: the upload check, the API and the upload screen all read it.
+SUPPORTED_FORMATS: list[dict] = [
+    {"kind": "pdf", "label": "PDF", "extensions": [".pdf"]},
+    {"kind": "docx", "label": "Word (DOCX)", "extensions": [".docx"]},
+    {"kind": "doc", "label": "Word 97-2003 (DOC)", "extensions": [".doc"]},
+    {"kind": "rtf", "label": "Rich Text (RTF)", "extensions": [".rtf"]},
+    {"kind": "odt", "label": "OpenDocument text (ODT)", "extensions": [".odt"]},
+    {"kind": "txt", "label": "Plain text", "extensions": [".txt"]},
+    {"kind": "image", "label": "Picture (scan or photo)", "extensions": [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp"]},
+]
+ACCEPTED = "PDF, Word (DOCX or DOC), RTF, ODT, plain text, or a picture (JPG, PNG, TIFF, BMP, WEBP)"
 
 
-class UnsupportedFile(Exception):
-    """The file is not a readable PDF or DOCX."""
+def _macros_refused() -> UnsupportedFile:
+    return UnsupportedFile("Files with macros are not accepted.")
+
+
+MAX_UNPACKED_DOCUMENT_BYTES = 600 * 1024 * 1024  # a Word or ODT file is a ZIP inside: a small file must not unpack to gigabytes
+
+
+def _zip_kind(data: bytes) -> str:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = set(archive.namelist())
+            mimetype = archive.open("mimetype").read(60) if "mimetype" in names else b""
+            unpacked = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise UnsupportedFile("The file is damaged.") from exc
+    if unpacked > MAX_UNPACKED_DOCUMENT_BYTES:
+        raise UnsupportedFile("The file unpacks to far more data than a petition holds and was refused.")
+    if "word/document.xml" in names:
+        if any(n.lower().endswith("vbaproject.bin") for n in names):
+            raise _macros_refused()
+        return "docx"
+    if mimetype.startswith(ODT_MIME) and "content.xml" in names:
+        if any(n.startswith(("Basic/", "Scripts/")) for n in names):
+            raise _macros_refused()
+        return "odt"
+    raise UnsupportedFile(f"This archive is not a petition file. Accepted: {ACCEPTED}.")
+
+
+def _ole_kind(data: bytes) -> str:
+    """An old Office file is accepted only if it holds a Word document and no macro project."""
+    if "WordDocument".encode("utf-16-le") not in data:
+        raise UnsupportedFile("This old Office file is not a Word document. Save it as DOCX or PDF first.")
+    if "_VBA_PROJECT".encode("utf-16-le") in data:
+        raise _macros_refused()
+    return "doc"
+
+
+def _text_encoding(data: bytes) -> Optional[str]:
+    """'utf-8', 'utf-8-sig' or 'utf-16' if the bytes read as ordinary text (checked on the first 64 KB), else None."""
+    if len(data) < MIN_TEXT_BYTES:
+        return None
+    sample = data[:TEXT_SAMPLE_BYTES]
+    if data.startswith(codecs.BOM_UTF8):
+        encoding = "utf-8-sig"
+    elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encoding = "utf-16"
+    elif b"\x00" in sample:
+        return None
+    else:
+        encoding = "utf-8"
+    try:
+        text = codecs.getincrementaldecoder(encoding)().decode(sample, final=False)  # a cut-off last character is fine
+    except UnicodeDecodeError:
+        return None
+    printable = sum(c.isprintable() or c in "\n\r\t" for c in text)
+    return encoding if text and printable >= 0.95 * len(text) else None
 
 
 def detect_kind(data: bytes) -> str:
-    """'pdf' or 'docx' from the file's own bytes, never from its name."""
+    """'pdf', 'docx', 'doc', 'rtf', 'odt', 'txt' or 'image' from the file's own bytes, never from its name."""
     if not data or len(data) > MAX_BYTES:
         raise UnsupportedFile(f"The file must be between 1 byte and {MAX_BYTES // (1024 * 1024)} MB.")
     if data.startswith(b"%PDF-"):
         return "pdf"
     if data.startswith(b"PK"):
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                names = set(archive.namelist())
-        except zipfile.BadZipFile as exc:
-            raise UnsupportedFile("The file is damaged.") from exc
-        if "word/document.xml" in names:
-            if any(n.lower().endswith("vbaproject.bin") for n in names):
-                raise UnsupportedFile("Files with macros are not accepted.")
-            return "docx"
-    raise UnsupportedFile("Only PDF and DOCX files are accepted. Save an older .doc file as DOCX first.")
+        return _zip_kind(data)
+    if data.startswith(OLE2_HEADER):
+        return _ole_kind(data)
+    if data.startswith(b"{\\rtf"):
+        return "rtf"
+    if image_extension(data):
+        return "image"
+    if _text_encoding(data):
+        return "txt"
+    raise UnsupportedFile(f"This file type is not accepted. Accepted: {ACCEPTED}.")
 
 
 def _docx_paras(data: bytes) -> ExtractedDocument:
@@ -55,9 +129,11 @@ def _docx_paras(data: bytes) -> ExtractedDocument:
             xml = child.xml
             if 'w:pageBreakBefore' in xml and paras:
                 page += 1
-            text = clean(paragraph.text)
-            if text:
-                paras.append(Para(text, page, paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER))
+            centred = paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER
+            for line in paragraph.text.split("\n"):  # soft line breaks (Shift+Enter) are separate lines, not one paragraph
+                text = clean(line)
+                if text:
+                    paras.append(Para(text, page, centred))
             if 'w:br w:type="page"' in xml or "lastRenderedPageBreak" in xml:
                 page += 1
         elif child.tag == qn("w:tbl"):
@@ -152,10 +228,78 @@ def _pdf_paras(data: bytes) -> ExtractedDocument:
     return ExtractedDocument(paras, count, "pdf_ocr" if scanned == count else "pdf_mixed" if scanned else "pdf_text", warnings)
 
 
+def _txt_paras(data: bytes) -> ExtractedDocument:
+    """Plain text: one paragraph per non-empty line (page 1, no layout to read)."""
+    text = data.decode(_text_encoding(data) or "utf-8", errors="replace")
+    paras = [Para(line, 1) for line in (clean(raw) for raw in text.splitlines()) if line]
+    return ExtractedDocument(paras, 1, "txt")
+
+
+def _image_paras(data: bytes) -> ExtractedDocument:
+    """A scan or photo: made into a PDF (one page per frame) and read by OCR."""
+    import fitz
+
+    pdf = image_to_pdf(data)
+    with fitz.open(stream=pdf, filetype="pdf") as document:
+        count = document.page_count
+    if count > MAX_PAGES:
+        raise UnsupportedFile(f"The picture file has more than {MAX_PAGES} pages.")
+    paras: list[Para] = []
+    try:
+        for number in range(1, count + 1):
+            text = _ocr_page(pdf, number)
+            paras += [Para(clean(t), number) for t in (text or "").split("\n\n") if clean(t)]
+    except Exception as exc:  # noqa: BLE001 - the OCR engine can fail in several ways; the lawyer gets one clear message
+        raise UnsupportedFile("The text in the picture could not be read. Upload a clearer scan, or a PDF or DOCX.") from exc
+    return ExtractedDocument(paras, count, "image_ocr", [f"{count} page(s) were read by OCR; check the text carefully."])
+
+
+def _converted_paras(data: bytes, kind: str) -> ExtractedDocument:
+    """Old Word, RTF and ODT: converted to DOCX with LibreOffice, then read like any DOCX."""
+    try:
+        result = _docx_paras(to_docx(data, kind))
+    except UnsupportedFile:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a converted file that python-docx cannot open is still just "unreadable"
+        raise UnsupportedFile(f"The {kind.upper()} file could not be read. Save it as DOCX or PDF and upload that.") from exc
+    result.method = kind
+    return result
+
+
+def repair_old_tamil_font(document: ExtractedDocument) -> ExtractedDocument:
+    """Many Tamil Word files were typed in an old font (Bamini, TSCII ...): the file holds English-looking letters such as
+    'khtl;l' for a Tamil word, so names, the petition kind and every rule would read gibberish. The converter ingestion
+    already uses turns only the legacy-looking words into Unicode Tamil; English, names and numbers stay exactly as they
+    are. Nothing changes when no old font is found, or when the conversion is not clearly better."""
+    from app.pipeline.legacy_tamil import apply_encoding, choose_document_encoding, convert_legacy_tamil
+
+    pages: dict[int, list[str]] = {}
+    for para in document.paras:
+        pages.setdefault(para.page, []).append(para.text)
+    page_texts = ["\n".join(lines) for lines in pages.values()]
+    encoding = choose_document_encoding(page_texts)
+    if not encoding or convert_legacy_tamil("\n".join(page_texts), encoding) is None:
+        return document
+    paras = [Para(apply_encoding(p.text, encoding), p.page, p.centered, p.table) for p in document.paras]
+    warning = f"The file was typed in an old Tamil font ({encoding}); it was changed to Unicode. Check the Tamil text."
+    return ExtractedDocument(paras, document.page_count, document.method, document.warnings + [warning])
+
+
 def extract(data: bytes) -> ExtractedDocument:
-    """Raises UnsupportedFile for anything that is not a plain, readable PDF or DOCX."""
+    """Raises UnsupportedFile for anything that is not a readable petition file of an accepted kind."""
     kind = detect_kind(data)
-    result = _docx_paras(data) if kind == "docx" else _pdf_paras(data)
+    if kind == "docx":
+        result = _docx_paras(data)
+    elif kind in CONVERTED_KINDS:
+        result = _converted_paras(data, kind)
+    elif kind == "pdf":
+        result = _pdf_paras(data)
+    elif kind == "txt":
+        result = _txt_paras(data)
+    else:
+        result = _image_paras(data)
+    if kind in ("docx", "txt") or kind in CONVERTED_KINDS:
+        result = repair_old_tamil_font(result)
     letters = sum(c.isalpha() for p in result.paras for c in p.text)
     if letters < 200:
         raise UnsupportedFile("Very little text could be read from the file; it may be a scan of poor quality.")

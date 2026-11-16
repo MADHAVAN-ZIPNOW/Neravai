@@ -5,6 +5,7 @@ import { BUTTON_COLORS } from './button-colors';
 /** The module's pages as a row of big colourful buttons (active filled, others tinted). */
 export function PageButtons({ module }: { module: DashboardModule }) {
   const { pathname } = useLocation();
+  if (module.pagesInSidebar) return null;
   return (
     <nav aria-label={`${module.title} pages`} className="flex shrink-0 flex-wrap gap-2 px-4 py-3">
       {module.pages.map((page) => {

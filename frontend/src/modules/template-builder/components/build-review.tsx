@@ -5,12 +5,13 @@ import { ErrorView, LoadingView } from '../../../ui/view-states';
 import { useBuildDetail } from '../hooks/use-builds';
 import { ChecksTab } from './checks-tab';
 import { FactsTab } from './facts-tab';
+import { PagePreview } from './page-preview';
 import { PendingView } from './pending-view';
 import { SaveTab } from './save-tab';
 import { SummaryTab } from './summary-tab';
 import { TemplateTab } from './template-tab';
 
-type TabId = 'summary' | 'template' | 'facts' | 'checks' | 'save';
+type TabId = 'preview' | 'summary' | 'template' | 'facts' | 'checks' | 'save';
 
 interface BuildReviewProps {
   buildId: number;
@@ -19,7 +20,7 @@ interface BuildReviewProps {
 }
 
 export function BuildReview({ buildId, onChanged, onDiscarded }: BuildReviewProps) {
-  const [tab, setTab] = useState<TabId>('summary');
+  const [tab, setTab] = useState<TabId>('preview');
   const { data: build, error, loading, reload } = useBuildDetail(buildId);
 
   if (loading && !build) return <LoadingView />;
@@ -49,10 +50,11 @@ export function BuildReview({ buildId, onChanged, onDiscarded }: BuildReviewProp
         value={tab}
         onChange={setTab}
         tabs={[
+          { id: 'preview', label: 'Page view', color: 'emerald' },
           { id: 'summary', label: 'Summary', color: 'blue' },
-          { id: 'template', label: 'Template', color: 'emerald', count: build.sections.length },
-          { id: 'facts', label: 'Facts removed', color: 'orange', count: report?.removed_facts.length },
-          { id: 'checks', label: 'Checks', color: 'rose', count: report ? report.checks.length + report.flags.length : undefined },
+          { id: 'template', label: 'Sections', color: 'cyan', count: build.sections.length },
+          { id: 'facts', label: 'Facts removed', color: 'orange', count: report?.removed_facts?.length },
+          { id: 'checks', label: 'Checks', color: 'rose', count: report?.checks ? report.checks.length + (report.flags?.length ?? 0) : undefined },
           { id: 'save', label: 'Save', color: 'violet' },
         ]}
       />
@@ -61,8 +63,9 @@ export function BuildReview({ buildId, onChanged, onDiscarded }: BuildReviewProp
           <PendingView build={build} onChanged={refresh} onDiscarded={onDiscarded} />
         ) : (
           <>
+            {tab === 'preview' && <PagePreview sections={build.sections} fields={build.fields} />}
             {tab === 'summary' && <SummaryTab build={build} />}
-            {tab === 'template' && <TemplateTab sections={build.sections} />}
+            {tab === 'template' && <TemplateTab sections={build.sections} buildId={build.id} editable={build.status === 'ready_for_review'} onChanged={refresh} />}
             {tab === 'facts' && <FactsTab facts={report.removed_facts} />}
             {tab === 'checks' && <ChecksTab checks={report.checks} flags={report.flags} />}
             {tab === 'save' && <SaveTab build={build} onChanged={refresh} onDiscarded={onDiscarded} />}

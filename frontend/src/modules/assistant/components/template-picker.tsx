@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '../../../ui/button';
 import { PagedList } from '../../../ui/paged-list';
 import { EmptyView } from '../../../ui/view-states';
-import { both, LABELS, OPTION_ROW_HEIGHT } from '../labels';
+import { text, LABELS, OPTION_ROW_HEIGHT } from '../labels';
 import type { TemplateSummary } from '../types';
 
 interface TemplatePickerProps {
@@ -50,7 +50,7 @@ function OptionRow({ option, disabled, onPick }: { option: TemplateSummary; disa
           </select>
         )}
         <Button variant="secondary" disabled={disabled} onClick={() => onPick(chosenId)}>
-          {LABELS.useTemplate.en}
+          {text(LABELS.useTemplate)}
         </Button>
       </div>
     </div>
@@ -61,7 +61,7 @@ function OptionRow({ option, disabled, onPick }: { option: TemplateSummary; disa
 export function TemplatePicker({ options, disabled, onPick }: TemplatePickerProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <p className="shrink-0 pb-2 text-sm font-semibold text-slate-900">{both(LABELS.chooseTemplate)}</p>
+      <p className="shrink-0 pb-2 text-sm font-semibold text-slate-900">{text(LABELS.chooseTemplate)}</p>
       <div className="min-h-0 flex-1">
         <PagedList
           items={options}

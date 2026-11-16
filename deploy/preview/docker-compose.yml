@@ -1,0 +1,74 @@
+# Separate preview of the feature/template-preview branch. Own project name, database, storage and ports, so the live
+# stack (project "lawyer-ai", ports 5173/8000/5433) is never touched. Reuses the local images; builds and pulls nothing.
+name: lawyer-preview
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://lawyer:preview_db_pass@postgres:5432/lawyer
+  REDIS_URL: redis://unused:6379/0
+  RABBITMQ_URL: ""
+  DATA_ROOT: /data
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"
+  APP_ENV: development
+  OLLAMA_BASE_URL: http://host.docker.internal:11434
+  OLLAMA_MODEL: qwen2.5:7b
+  TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
+  GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
+  BUILDER_STORAGE_ROOT: /var/legal_app/storage/builds
+  BUILDER_DUPLICATES_DIR: /var/legal_app/storage/duplicates  # live: F:Lawyer Aidata	emplate-duplicates
+  DASHBOARD_USER: admin
+  DASHBOARD_PASSWORD: preview-login-2026
+
+x-backend-mounts: &backend-mounts
+  - type: bind
+    source: ../../backend/app
+    target: /app/app
+  - type: bind
+    source: ../../backend/alembic
+    target: /app/alembic
+  - type: volume
+    source: preview_storage
+    target: /var/legal_app/storage
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: {POSTGRES_DB: lawyer, POSTGRES_USER: lawyer, POSTGRES_PASSWORD: preview_db_pass}
+    ports: ["127.0.0.1:5544:5432"]
+    volumes: [preview_pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lawyer -d lawyer"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: lawyer-ai-backend:dev
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    volumes: *backend-mounts
+    depends_on: {postgres: {condition: service_healthy}}
+    restart: "no"
+
+  api:
+    image: lawyer-ai-backend:dev
+    command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *backend-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8100:8000"]
+    volumes: *backend-mounts
+    depends_on: {migrate: {condition: service_completed_successfully}}
+
+  dashboard:
+    image: lawyer-ai-dashboard:dev
+    environment: {VITE_API_URL: "", API_PROXY_TARGET: "http://api:8000"}
+    ports: ["127.0.0.1:5373:5173"]
+    volumes:
+      - type: bind
+        source: ../../frontend/src
+        target: /app/src
+    depends_on: [api]
+
+volumes:
+  preview_pg:
+  preview_storage:

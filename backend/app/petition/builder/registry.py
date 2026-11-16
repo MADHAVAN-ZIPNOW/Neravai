@@ -4,12 +4,20 @@ import re
 from datetime import date
 from typing import Optional
 
-from app.petition.builder.detect import EN_MONTHS, TA_MONTHS, Found
+from app.petition.builder.detect import TA_MONTHS, Found
 from app.petition.builder.model import Flag, RemovedFact
 from app.petition.builder.textutil import norm
 from app.petition.builder.vocabulary import GENERIC, KNOWN, VariableSpec, generic_spec
 
 PARTY_ROLES = ("petitioner", "respondent")
+# Whose lawyer, and which variable each of that lawyer's facts becomes. Every advocate of one side shares the same
+# variable (the spec says "several names separated by commas"), so a second or third advocate is never numbered.
+LAWYER_VARIABLES = {
+    "advocate": {"person_name": "advocate_name", "enrolment": "advocate_enrolment_number",
+                 "address": "counsel_firm_address", "firm_name": "counsel_firm_name"},
+    "respondent_advocate": {"person_name": "respondent_advocate_name", "enrolment": "respondent_advocate_enrolment_number",
+                            "address": "respondent_advocate_address", "firm_name": "respondent_counsel_firm_name"},
+}
 DROPPED = {"phone", "email", "aadhaar", "pan"}  # never printed in a petition: removed, not templated
 MARRIAGE = ("marriage", "married", "solemni", "wedding", "திருமண")
 SEPARATION = ("separat", "left the", "deserted", "living apart", "பிரிந்து", "தனித்தனி", "விட்டு")
@@ -112,7 +120,8 @@ class Registry:
         if kind == "place":
             return {"court": "court_city", "signing": "signing_place", "marriage": "marriage_place", "locality": "petitioner_residence_locality"}.get(role, ""), norm(value)
         direct = {"case_number": "case_number", "case_year": "case_year", "fir_number": "fir_number",
-                  "enrolment": "advocate_enrolment_number", "vehicle": "vehicle_number", "firm_name": "counsel_firm_name"}
+                  "enrolment": "advocate_enrolment_number", "vehicle": "vehicle_number", "firm_name": "counsel_firm_name",
+                  "police_station": "police_station"}
         return direct.get(kind, ""), norm(value)
 
     def name_for(self, found: Found, value: str, seg_kind: str, context: str) -> Optional[str]:
@@ -120,6 +129,14 @@ class Registry:
         kind = {"parentage": "parentage", "firm_name": "firm_name"}.get(found.kind, found.kind)
         if kind in DROPPED:
             return None
+        lawyer_variable = LAWYER_VARIABLES.get(found.role, {}).get(kind)
+        if lawyer_variable:  # a lawyer's name, enrolment number, firm or address: one variable per side, whatever the value
+            self.specs.setdefault(lawyer_variable, KNOWN[lawyer_variable])
+            return lawyer_variable
+        if kind == "age" and not found.role:  # the same age on a repeated cover page is the party's age already named
+            reused = next((self._bound[(f"{role}_age", value)] for role in PARTY_ROLES if (f"{role}_age", value) in self._bound), None)
+            if reused:
+                return reused
         key, value_key = self._choose(kind, value, found.role, seg_kind, context.lower())
         group = key or kind
         if kind == "person_name" and value_key in self._people:
@@ -141,7 +158,8 @@ class Registry:
         if kind in GENERIC:
             return kind
         return {"parentage": "person_name", "firm_name": "person_name", "case_number": "number", "case_year": "number",
-                "fir_number": "number", "enrolment": "number", "vehicle": "number", "case": "number"}.get(kind, "number")
+                "fir_number": "number", "enrolment": "number", "vehicle": "number", "case": "number",
+                "police_station": "place"}.get(kind, "number")
 
     def record(self, found: Found, value: str, variable: Optional[str], page: int, section_id: str) -> None:
         dropped = variable is None

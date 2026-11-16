@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { formatDateTime } from '../../../lib/format';
 import { Button } from '../../../ui/button';
 import { PagedList } from '../../../ui/paged-list';
 import { EmptyView } from '../../../ui/view-states';
-import { both, CHAT_ROW_HEIGHT, LABELS } from '../labels';
+import { text, CHAT_ROW_HEIGHT, LABELS } from '../labels';
 import type { ChatSummary } from '../types';
 
 interface ChatSidebarProps {
@@ -15,17 +16,29 @@ interface ChatSidebarProps {
 
 /** The user's own chats, newest first, as many as fit; Prev/Next for the rest. */
 export function ChatSidebar({ chats, activeId, disabled, onSelect, onNew }: ChatSidebarProps) {
+  const [open, setOpen] = useState(true);
   return (
-    <aside aria-label={LABELS.chats.en} className="flex h-full min-h-0 flex-col rounded-lg border border-slate-200 bg-white p-3">
-      <Button onClick={onNew} disabled={disabled} className="mb-2 w-full shrink-0" aria-label={LABELS.newChat.en}>
-        + {both(LABELS.newChat)}
+    <section aria-label={text(LABELS.sessions)} className="flex h-full min-h-0 flex-col border-t border-slate-200 pt-3">
+      <Button onClick={onNew} disabled={disabled} className="mb-2 w-full shrink-0" aria-label={text(LABELS.newChat)}>
+        + {text(LABELS.newChat)}
       </Button>
-      <div className="min-h-0 flex-1">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="mb-1 flex min-h-11 w-full shrink-0 items-center justify-between rounded-md px-2 text-sm font-semibold text-slate-800 hover:bg-slate-200"
+      >
+        <span>
+          {text(LABELS.sessions)} ({chats.length})
+        </span>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      <div className={open ? 'min-h-0 flex-1' : 'hidden'}>
         <PagedList
           items={chats}
           itemHeight={CHAT_ROW_HEIGHT}
           rowKey={(chat) => chat.id}
-          empty={<EmptyView title={both(LABELS.chats)} hint={both(LABELS.emptyChat)} />}
+          empty={<EmptyView title={text(LABELS.sessions)} hint={text(LABELS.emptyChat)} />}
           renderItem={(chat) => (
             <button
               type="button"
@@ -39,6 +52,6 @@ export function ChatSidebar({ chats, activeId, disabled, onSelect, onNew }: Chat
           )}
         />
       </div>
-    </aside>
+    </section>
   );
 }

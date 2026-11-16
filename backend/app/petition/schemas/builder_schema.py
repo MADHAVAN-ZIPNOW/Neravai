@@ -23,6 +23,7 @@ class BuildSummary(BaseModel):
     petition_type: Optional[str]
     decision: Optional[str]
     template_id: Optional[int]
+    batch_id: Optional[int] = None
 
 
 class BuildList(BaseModel):
@@ -44,6 +45,7 @@ class DraftSection(BaseModel):
     section_type: str
     text: str
     variables: list[str]
+    edited: bool = False
 
 
 class DraftField(BaseModel):
@@ -108,3 +110,88 @@ class VariantItem(BaseModel):
 
 class CatalogResponse(BaseModel):
     variants: list[VariantItem]
+
+
+class FormatInfo(BaseModel):
+    kind: str
+    label: str
+    extensions: list[str]
+
+
+class UploadLimits(BaseModel):
+    """What the upload accepts: the screen reads these instead of hard-coding them."""
+    max_file_mb: int
+    max_files_per_batch: int
+    files_per_request: int
+    max_zip_mb: int
+    max_zip_members: int
+    formats: list[FormatInfo]
+
+
+class BatchAccepted(BaseModel):
+    build: BuildSummary
+    notes: list[str]
+
+
+class BatchDuplicate(BaseModel):
+    file_name: str
+    existing_build_id: int
+    reason: str
+
+
+class BatchRejected(BaseModel):
+    file_name: str
+    reason: str
+
+
+class BatchUploadResult(BaseModel):
+    batch_id: int
+    accepted: list[BatchAccepted]
+    duplicates: list[BatchDuplicate]
+    rejected: list[BatchRejected]
+
+
+class RefinedGroup(BaseModel):
+    petition_type: str
+    language: str
+    builds: int
+    common_sentences: int
+
+
+class UnpackReport(BaseModel):
+    """What was found inside an uploaded ZIP. The two lists are capped; the *_total numbers are the full counts."""
+    found: int = 0
+    accepted: int = 0
+    duplicates_total: int = 0
+    rejected_total: int = 0
+    duplicates: list[BatchDuplicate] = Field(default_factory=list)
+    rejected: list[BatchRejected] = Field(default_factory=list)
+
+
+class ZipAccepted(BaseModel):
+    batch_id: int
+    unpack_status: Literal["queued"]
+
+
+class BatchStatus(BaseModel):
+    batch_id: int
+    created_at: datetime
+    closed: bool
+    total: int
+    queued: int
+    running: int
+    ready: int
+    failed: int
+    saved: int
+    discarded: int
+    refine_status: Literal["waiting", "running", "done", "not_needed"]
+    refined_groups: list[RefinedGroup]
+    unpack_status: Literal["none", "queued", "running", "done", "failed"]
+    unpack_error: Optional[str]
+    unpack: UnpackReport
+
+
+class SectionEditRequest(BaseModel):
+    """The new text of one section."""
+    model_config = ConfigDict(extra="forbid")
+    text: str

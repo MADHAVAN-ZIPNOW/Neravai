@@ -1,7 +1,7 @@
 """Chat endpoints. A signed-in user (admin or uploader) sees and changes only their own chats."""
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.petition.api.assistant_deps import assistant_errors, get_ollama
@@ -10,7 +10,10 @@ from app.petition.api.template_deps import get_session
 from app.petition.schemas.chat_schema import (ChatDetail, ChatSummary, ClearResult, CreateChatRequest, ModelStatus,
                                      SendMessageRequest, SendMessageResponse)
 from app.petition.services import chat_service
+from app.petition.services.attachment_text import AttachmentError, read_attachment_text
 from app.petition.services.ollama_client import OllamaClient
+
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 
 router = APIRouter(prefix="/api", tags=["assistant"])
 
@@ -53,3 +56,19 @@ def clear_chat(chat_id: int, session: Session = Depends(get_session), user: dict
     with assistant_errors():
         chat_service.clear_chat(session, user["username"], chat_id)
     return ClearResult()
+
+
+@router.post("/chats/{chat_id}/attachment-text")
+def attachment_text(chat_id: int, file: UploadFile = File(...), session: Session = Depends(get_session),
+                    user: dict = Depends(require_upload)) -> dict:
+    """Reads the text of an attached file. Nothing is stored; the screen puts the text in the message box for the user to check."""
+    with assistant_errors():
+        chat_service.get_chat_detail(session, user["username"], chat_id)  # the chat must be the caller's own
+    data = file.file.read(MAX_ATTACHMENT_BYTES + 1)
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="The file is larger than 10 MB")
+    try:
+        text, cut = read_attachment_text(data)
+    except AttachmentError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    return {"text": text, "was_cut": cut}

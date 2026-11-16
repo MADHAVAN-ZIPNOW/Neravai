@@ -1,5 +1,5 @@
 import type { ModelState } from '../hooks/use-model-status';
-import { both, LABELS } from '../labels';
+import { text, LABELS } from '../labels';
 
 interface ModelStatusBadgeProps {
   state: ModelState;
@@ -18,14 +18,14 @@ const STYLES = {
 
 export function ModelStatusBadge({ state, thinking, detail, onRefresh }: ModelStatusBadgeProps) {
   const view = thinking
-    ? { style: STYLES.thinking, text: both(LABELS.modelThinking) }
+    ? { style: STYLES.thinking, text: text(LABELS.modelThinking) }
     : state === 'ready'
-      ? { style: STYLES.ready, text: both(LABELS.modelReady) }
+      ? { style: STYLES.ready, text: text(LABELS.modelReady) }
       : state === 'checking'
-        ? { style: STYLES.checking, text: both(LABELS.modelChecking) }
+        ? { style: STYLES.checking, text: text(LABELS.modelChecking) }
         : state === 'model-missing'
-          ? { style: STYLES.bad, text: both(LABELS.modelMissing) }
-          : { style: STYLES.bad, text: both(LABELS.modelOffline) };
+          ? { style: STYLES.bad, text: text(LABELS.modelMissing) }
+          : { style: STYLES.bad, text: text(LABELS.modelOffline) };
   return (
     <button
       type="button"

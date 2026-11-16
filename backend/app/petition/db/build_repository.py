@@ -3,11 +3,11 @@ worker never holds a transaction open while the model thinks."""
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.petition.builder.match import Candidate
-from app.petition.db.build_models import ACTIVE_STATUSES, TemplateBuild, TemplateBuildEvent
+from app.petition.db.build_models import ACTIVE_STATUSES, TemplateBuild, TemplateBuildBatch, TemplateBuildEvent
 from app.petition.db.template_models import Template, TemplateSection
 
 STALE_AFTER = timedelta(minutes=30)  # a running build with no news for this long was lost in a restart
@@ -21,11 +21,126 @@ class BuildRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def create(self, user: str, source_name: str, sha256: str, size: int) -> TemplateBuild:
-        row = TemplateBuild(created_by=user, source_name=source_name, source_sha256=sha256, source_bytes=size)
+    def create(self, user: str, source_name: str, sha256: str, size: int, batch_id: Optional[int] = None) -> TemplateBuild:
+        row = TemplateBuild(created_by=user, source_name=source_name, source_sha256=sha256, source_bytes=size,
+                            batch_id=batch_id)
         self.session.add(row)
         self.session.flush()
         return row
+
+    # duplicates --------------------------------------------------------------------------------------------------
+    def find_by_file_hash(self, sha256: str) -> Optional[TemplateBuild]:
+        """The same file (any user) that is still wanted: being built, waiting for review, or already saved."""
+        stmt = select(TemplateBuild).where(TemplateBuild.source_sha256 == sha256,
+                                           TemplateBuild.status.in_(ACTIVE_STATUSES + ("ready_for_review", "saved")))
+        return self.session.execute(stmt.order_by(TemplateBuild.id.desc())).scalars().first()
+
+    def find_by_name(self, source_name: str, exclude_id: Optional[int] = None) -> Optional[TemplateBuild]:
+        """An earlier build with the same file name (a hint only: names are not reliable)."""
+        stmt = select(TemplateBuild).where(func.lower(TemplateBuild.source_name) == source_name.lower(),
+                                           TemplateBuild.status != "discarded", TemplateBuild.id != (exclude_id or 0))
+        return self.session.execute(stmt.order_by(TemplateBuild.id.desc())).scalars().first()
+
+    def find_other_by_text_hash(self, text_hash: str, build_id: int) -> Optional[TemplateBuild]:
+        """Another build with exactly the same text (a PDF and a DOCX of one petition), still wanted."""
+        stmt = select(TemplateBuild).where(TemplateBuild.source_text_sha256 == text_hash, TemplateBuild.id != build_id,
+                                           TemplateBuild.status.in_(ACTIVE_STATUSES + ("ready_for_review", "saved")))
+        return self.session.execute(stmt.order_by(TemplateBuild.id)).scalars().first()
+
+    def set_text_hash(self, build_id: int, text_hash: str) -> None:
+        self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(source_text_sha256=text_hash))
+
+    def set_fingerprints(self, build_id: int, fingerprints: list[str]) -> None:
+        self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(fingerprints=fingerprints))
+
+    # batches -----------------------------------------------------------------------------------------------------
+    def create_batch(self, user: str) -> TemplateBuildBatch:
+        batch = TemplateBuildBatch(created_by=user)
+        self.session.add(batch)
+        self.session.flush()
+        return batch
+
+    def get_batch(self, batch_id: int) -> Optional[TemplateBuildBatch]:
+        return self.session.get(TemplateBuildBatch, batch_id)
+
+    def batch_counts(self, batch_id: int) -> dict[str, int]:
+        rows = self.session.execute(select(TemplateBuild.status, func.count()).where(TemplateBuild.batch_id == batch_id)
+                                    .group_by(TemplateBuild.status)).all()
+        return {status: count for status, count in rows}
+
+    def set_zip(self, batch_id: int, zip_path: Optional[str], status: Optional[str] = None) -> None:
+        values: dict = {"zip_path": zip_path}
+        if status is not None:
+            values["unpack_status"] = status
+        self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(**values))
+
+    def set_unpack(self, batch_id: int, status: str, report: dict, error: Optional[str] = None) -> None:
+        self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(
+            unpack_status=status, unpack_report=report, unpack_error=error))
+
+    def unpack_pending_ids(self) -> list[int]:
+        """Batches whose ZIP was accepted but not fully unpacked when the server stopped."""
+        stmt = select(TemplateBuildBatch.id).where(TemplateBuildBatch.unpack_status.in_(("queued", "running")),
+                                                   TemplateBuildBatch.zip_path.is_not(None))
+        return list(self.session.execute(stmt.order_by(TemplateBuildBatch.id)).scalars().all())
+
+    def close_batch(self, batch_id: int) -> None:
+        self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(closed=True))
+
+    def claim_refinement(self, batch_id: int) -> bool:
+        """True for exactly one caller: only the one that moves a closed batch from 'waiting' to 'running' may refine it."""
+        stmt = update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id, TemplateBuildBatch.closed.is_(True),
+                                                TemplateBuildBatch.refine_status == "waiting").values(refine_status="running")
+        return (self.session.execute(stmt).rowcount or 0) == 1
+
+    def finish_refinement(self, batch_id: int, status: str, report: list[dict]) -> None:
+        self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(
+            refine_status=status, refine_report=report, refined_at=_now()))
+
+    def batch_ready_for_refinement(self, batch_id: int) -> bool:
+        """The batch is closed, still waiting, and every one of its builds has finished."""
+        batch = self.get_batch(batch_id)
+        if batch is None or not batch.closed or batch.refine_status != "waiting":
+            return False
+        return not any(status in ACTIVE_STATUSES for status in self.batch_counts(batch_id))
+
+    def refinable_builds(self, batch_id: int) -> list[TemplateBuild]:
+        stmt = select(TemplateBuild).where(TemplateBuild.batch_id == batch_id, TemplateBuild.status == "ready_for_review")
+        return list(self.session.execute(stmt.order_by(TemplateBuild.id)).scalars().all())
+
+    def reset_running_refinements(self) -> None:
+        """A comparison that was running when the server stopped starts over (it only rebuilds drafts, so it is safe)."""
+        self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.refine_status == "running").values(
+            refine_status="waiting"))
+
+    def keep_build_ids(self) -> set[int]:
+        """Builds whose uploaded file is still needed: being built, waiting for review, or failed (a retry needs it)."""
+        stmt = select(TemplateBuild.id).where(TemplateBuild.status.in_(ACTIVE_STATUSES + ("ready_for_review", "failed")))
+        return set(self.session.execute(stmt).scalars().all())
+
+    def expire_old_builds(self, days: int) -> int:
+        """Builds left unreviewed (or failed) for longer than the retention period are discarded; returns how many."""
+        cutoff = _now() - timedelta(days=days)
+        stmt = select(TemplateBuild.id).where(TemplateBuild.status.in_(("ready_for_review", "failed")),
+                                              TemplateBuild.updated_at < cutoff)
+        ids = list(self.session.execute(stmt).scalars().all())
+        for build_id in ids:
+            self.mark(build_id, "discarded", source_path=None)
+        return len(ids)
+
+    def unpacking_batch_ids(self) -> set[int]:
+        stmt = select(TemplateBuildBatch.id).where(TemplateBuildBatch.unpack_status.in_(("queued", "running")))
+        return set(self.session.execute(stmt).scalars().all())
+
+    def unfinished_ids(self) -> list[int]:
+        """Builds that were queued or running when the server stopped, oldest first."""
+        stmt = select(TemplateBuild.id).where(TemplateBuild.status.in_(ACTIVE_STATUSES), TemplateBuild.source_path.is_not(None))
+        return list(self.session.execute(stmt.order_by(TemplateBuild.id)).scalars().all())
+
+    def waiting_batch_ids(self) -> list[int]:
+        stmt = select(TemplateBuildBatch.id).where(TemplateBuildBatch.closed.is_(True),
+                                                   TemplateBuildBatch.refine_status == "waiting")
+        return list(self.session.execute(stmt).scalars().all())
 
     def get(self, build_id: int) -> Optional[TemplateBuild]:
         return self.session.get(TemplateBuild, build_id)
@@ -83,6 +198,8 @@ class BuildRepository:
 
     def mark(self, build_id: int, status: str, template_id: Optional[int] = None, source_path: Optional[str] = "keep") -> None:
         values: dict = {"status": status, "updated_at": _now(), "finished_at": _now()}
+        if status in ("saved", "discarded"):
+            values["fingerprints"] = None  # nothing is kept about a petition once it is saved or discarded
         if template_id is not None:
             values["template_id"] = template_id
         if source_path != "keep":

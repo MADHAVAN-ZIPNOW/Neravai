@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { EmptyView } from '../../../ui/view-states';
-import { both, LABELS } from '../labels';
+import { text, LABELS } from '../labels';
 import type { ChatMessage } from '../types';
 
 interface MessagePaneProps {
@@ -15,7 +15,7 @@ export function MessagePane({ messages }: MessagePaneProps) {
     end.current?.scrollIntoView({ block: 'end' });
   }, [messages.length]);
 
-  if (messages.length === 0) return <EmptyView title={both(LABELS.emptyChat)} />;
+  if (messages.length === 0) return <EmptyView title={text(LABELS.emptyChat)} />;
 
   return (
     <div className="h-full min-h-0 overflow-y-auto pr-1">

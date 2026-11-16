@@ -21,7 +21,7 @@ PATTERNS: list[tuple[str, "re.Pattern[str]", int]] = [
     ("aadhaar", re.compile(r"(?<!\d)\d{4}[\s-]\d{4}[\s-]\d{4}(?!\d)"), 0),
     ("phone", PHONE_DIGITS, 0),
     ("pan", PII_PATTERNS["PAN"], 0),
-    ("enrolment", re.compile(r"\b(?:M\.?S|M\.?D|TN|MS)\s*/\s*\d{1,6}\s*/\s*(?:19|20)\d{2}\b", re.I), 0),
+    ("enrolment", re.compile(r"\b(?:M\s*[./]?\s*S|M\.?D|TN)\s*[./]\s*\d{1,6}\s*/\s*(?:19|20)\d{2}\b", re.I), 0),  # Ms/12/2010, M/S.905/1999
     ("vehicle", re.compile(r"\b[A-Z]{2}[\s-]?\d{2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b"), 0),
     # only the number is the fact: 'Rs.' and '/-' stay in the template as the petition wrote them
     ("amount", re.compile(r"(?:Rs\.?|INR|₹|ரூ\.?|ரூபாய்)\s*(\d[\d,]*(?:\.\d+)?)"), 1),
@@ -31,7 +31,8 @@ PATTERNS: list[tuple[str, "re.Pattern[str]", int]] = [
     ("date", re.compile(rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s*(?:day\s+of\s+|of\s+)?(?:{EN_MONTHS})\.?,?\s*(?:19|20)\d{{2}}\b", re.I), 0),
     ("date", re.compile(rf"\b(?:{EN_MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+(?:19|20)\d{{2}}\b", re.I), 0),
     ("date", re.compile(rf"\d{{1,2}}\s*(?:ஆம்\s*தேதி\s*)?(?:{TA_MONTHS})\s*,?\s*(?:19|20)\d{{2}}"), 0),
-    ("pincode", re.compile(r"(?<![\d/.,])(?<!\d-)[1-9]\d{2}\s?\d{3}(?![\d/.]|,\d)"), 0),
+    # a pincode may end a sentence ("Salem - 636001."), so a full stop after it is fine; digits, '/x' or '.5' after it are not
+    ("pincode", re.compile(r"(?<![\d/.,])(?<!\d-)[1-9]\d{2}\s?\d{3}(?!\d|[/.]\d|,\d)"), 0),
     ("age", re.compile(r"\b(?:aged|age)\s*(?:about|around|of)?\s*:?\s*(\d{1,3})\b", re.I), 1),
     ("age", re.compile(r"(?<![\d/.-])(\d{1,3})\s*(?:years|yrs)\s*old\b", re.I), 1),
     ("age", re.compile(r"(\d{1,3})\s*வயது"), 1),

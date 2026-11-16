@@ -1,10 +1,19 @@
-/** Screen text in English and Tamil. Each entry is shown as "English · தமிழ்" (or on two lines where it is a title). */
+import { getUiLanguage } from '../../hooks/ui-language';
+
+/** Screen text in English and Tamil; only the language chosen in the top bar is shown. */
 interface Label {
   en: string;
   ta: string;
 }
 
 export const LABELS = {
+  sessions: { en: 'Sessions', ta: 'அமர்வுகள்' },
+  petitionType: { en: 'Petition type', ta: 'மனு வகை' },
+  jurisdiction: { en: 'Jurisdiction', ta: 'அதிகார எல்லை' },
+  language: { en: 'Language', ta: 'மொழி' },
+  missing: { en: 'missing', ta: 'இல்லை' },
+  giveDetails: { en: 'Give the petition type, state and language.', ta: 'மனு வகை, மாநிலம் மற்றும் மொழியைத் தரவும்.' },
+  moreDetails: { en: 'court city, counsel details, court fee, documents…', ta: 'நீதிமன்ற நகரம், வழக்கறிஞர் விவரங்கள், நீதிமன்றக் கட்டணம், ஆவணங்கள்…' },
   chats: { en: 'Chats', ta: 'உரையாடல்கள்' },
   newChat: { en: 'New chat', ta: 'புதிய உரையாடல்' },
   generate: { en: 'Generate petition', ta: 'மனுவை உருவாக்கு' },
@@ -41,8 +50,9 @@ export const LABELS = {
   notSet: { en: 'Not set', ta: 'குறிப்பிடப்படவில்லை' },
 } satisfies Record<string, Label>;
 
-export function both(label: Label): string {
-  return `${label.en} · ${label.ta}`;
+/** The label in the chosen language. */
+export function text(label: Label): string {
+  return label[getUiLanguage()];
 }
 
 export const CHAT_ROW_HEIGHT = 64;

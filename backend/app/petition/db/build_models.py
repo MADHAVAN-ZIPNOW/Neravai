@@ -4,7 +4,7 @@ source file is deleted once the build is saved or discarded."""
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +13,30 @@ from app.petition.db.template_models import TemplateBase, _created, _in, _update
 BUILD_STATUSES = ("queued", "running", "ready_for_review", "failed", "saved", "discarded")
 EVENT_STATUSES = ("started", "done", "warning", "failed", "skipped")
 ACTIVE_STATUSES = ("queued", "running")
+REFINE_STATUSES = ("waiting", "running", "done", "not_needed")
+UNPACK_STATUSES = ("none", "queued", "running", "done", "failed")
+
+
+class TemplateBuildBatch(TemplateBase):
+    """Petitions uploaded together. Once the last one has been sent (closed) and every build has finished, the petitions
+    of the same kind are compared with each other (refine_status) to find the wording they all share."""
+    __tablename__ = "template_build_batches"
+    __table_args__ = (
+        CheckConstraint(_in("refine_status", REFINE_STATUSES), name="ck_build_batches_refine_status"),
+        CheckConstraint(_in("unpack_status", UNPACK_STATUSES), name="ck_build_batches_unpack_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    closed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    refine_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="waiting")
+    refine_report: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
+    zip_path: Mapped[Optional[str]] = mapped_column(Text)  # the uploaded ZIP while it waits to be unpacked, then null
+    unpack_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="none")
+    unpack_error: Mapped[Optional[str]] = mapped_column(Text)
+    unpack_report: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+    created_at: Mapped[datetime] = _created()
+    refined_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 class TemplateBuild(TemplateBase):
@@ -40,6 +64,9 @@ class TemplateBuild(TemplateBase):
     report: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
     decisions: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
     template_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"))
+    batch_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("template_build_batches.id", ondelete="SET NULL"))
+    source_text_sha256: Mapped[Optional[str]] = mapped_column(Text)  # hash of the normalised extracted text, for duplicates
+    fingerprints: Mapped[Optional[list]] = mapped_column(JSONB)  # hashes of the masked sentences; never any text
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
