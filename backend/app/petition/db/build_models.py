@@ -4,7 +4,7 @@ source file is deleted once the build is saved or discarded."""
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,7 +15,6 @@ EVENT_STATUSES = ("started", "done", "warning", "failed", "skipped")
 ACTIVE_STATUSES = ("queued", "running")
 REFINE_STATUSES = ("waiting", "running", "done", "not_needed")
 UNPACK_STATUSES = ("none", "queued", "running", "done", "failed")
-FINISHED_STATUSES = ("ready_for_review", "failed", "saved", "discarded")
 
 
 class TemplateBuildBatch(TemplateBase):

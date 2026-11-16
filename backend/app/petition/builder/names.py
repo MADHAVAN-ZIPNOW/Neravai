@@ -2,7 +2,6 @@
 three sources are used: a title in front (Thiru, Mr., திரு), a relation marker (S/o, W/o, க/பெ), and the firm's
 own sentence shapes in party blocks. Names found once are then removed everywhere else in registry.py."""
 import re
-from dataclasses import dataclass
 
 from app.petition.builder.detect import Found
 from app.petition.builder.textutil import TAMIL_LETTER

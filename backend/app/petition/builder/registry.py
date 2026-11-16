@@ -4,7 +4,7 @@ import re
 from datetime import date
 from typing import Optional
 
-from app.petition.builder.detect import EN_MONTHS, TA_MONTHS, Found
+from app.petition.builder.detect import TA_MONTHS, Found
 from app.petition.builder.model import Flag, RemovedFact
 from app.petition.builder.textutil import norm
 from app.petition.builder.vocabulary import GENERIC, KNOWN, VariableSpec, generic_spec

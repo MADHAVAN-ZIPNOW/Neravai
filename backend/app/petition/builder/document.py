@@ -2,12 +2,10 @@
 validator, uploader and renderer accept it unchanged. Contains no client facts: originals are stored masked."""
 import re
 from dataclasses import dataclass
-from typing import Optional
 
 from app.petition.builder.grounds import drafting_hint
 from app.petition.builder.model import Flag, RemovedFact, TemplateSegment
 from app.petition.builder.registry import Registry
-from app.petition.builder.textutil import PLACEHOLDER
 
 OPTIONAL_FIELDS = ("case_number", "case_year", "ground_types")
 GROUNDS_RULE = {
@@ -122,11 +120,3 @@ def build_document(meta: Meta, segments: list[TemplateSegment], registry: Regist
                            "unclassified_sections": [], "date_conflicts": [], "sensitive_allegations_control_present": False,
                            "legal_review_required": True,
                            "review_notes": "Built by the template builder. A lawyer must approve before use."}}
-
-
-def placeholders_in(document: dict) -> set[str]:
-    return {p for s in document["document_structure"] for p in PLACEHOLDER.findall(s["cleaned_template_text"])}
-
-
-def section_of(document: dict, section_id: str) -> Optional[dict]:
-    return next((s for s in document["document_structure"] if s["section_id"] == section_id), None)

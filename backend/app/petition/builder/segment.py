@@ -26,10 +26,6 @@ DETAIL_HEADING = re.compile(r"^\W*(?:petitioners?|respondents?|மனுதா�
 VERIFY_SENTENCE = re.compile(r"(?:verify|verified|declare)\b.{0,80}\b(?:true|correct)|உண்மை\s*என்றும்.{0,80}உறுதி", re.I | re.S)
 
 
-def _is_role_only(text: str) -> bool:
-    return bool(ROLE.search(text)) and len(text.split()) <= 4
-
-
 def _detail_role(text: str) -> str:
     """Which side a label belongs to: the first party (petitioner, plaintiff, appellant, complainant) or the second
     (respondent, defendant). 'Accused' alone is the second side, but 'Petitioner / Accused' is the first."""
