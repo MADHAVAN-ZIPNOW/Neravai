@@ -30,3 +30,6 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# local Claude instructions (not shared)
+CLAUDE.md
