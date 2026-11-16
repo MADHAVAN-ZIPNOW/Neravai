@@ -4,7 +4,7 @@
 # Remove:  powershell -ExecutionPolicy Bypass -File deploy\install-auto-deploy.ps1 -Remove
 param(
     [string]$EnvFile = (Join-Path (Split-Path $PSScriptRoot) '.env'),  # your real .env in the dev folder
-    [string]$LiveDir = 'E:\MADHAVAN\DTEK\Devloper\projects\layerai\Lawyer AI live',
+    [string]$LiveDir = 'E:\MADHAVAN\DTEK\Devloper\projects\layerai\Lawyer AI\.live',
     [string]$RepoUrl = 'https://dteksoftware@dev.azure.com/dteksoftware/Lawyer%20AI/_git/Lawyer%20AI',
     [switch]$Remove
 )
