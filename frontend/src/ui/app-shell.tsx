@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/use-auth';
 import { findModuleForPath } from '../modules/registry';
 import { ConnectionIndicator } from './connection-indicator';
 import { ErrorBoundary } from './error-boundary';
+import { LanguageSwitch } from './language-switch';
 import { PageButtons } from './page-buttons';
 import { Sidebar } from './sidebar';
 
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
           <ConnectionIndicator />
           <div className="flex min-w-0 items-center gap-3 text-sm text-slate-700">
+            <LanguageSwitch />
             <span className="min-w-0 truncate">
               {credentials?.username}
               {role && <span className="ml-2 rounded bg-slate-200 px-2 py-0.5 text-xs font-medium">{role}</span>}

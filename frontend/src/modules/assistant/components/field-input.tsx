@@ -1,5 +1,6 @@
 import { childRowsOf, documentRowsOf, textOf } from '../lib/field-values';
-import { LABELS } from '../labels';
+import { getUiLanguage } from '../../../hooks/ui-language';
+import { LABELS, text } from '../labels';
 import type { FieldView } from '../types';
 import { ChildrenEditor, DocumentsEditor } from './rows-editor';
 
@@ -17,7 +18,7 @@ export function FieldInput({ field, draft, onChange }: FieldInputProps) {
   const id = `edit-${field.key}`;
   const label = (
     <label htmlFor={id} className="mb-1 block text-sm font-medium text-slate-900">
-      {field.label_en} <span lang="ta" className="font-normal text-slate-600">· {field.label_ta}</span>
+      {getUiLanguage() === 'ta' ? field.label_ta : field.label_en}
       {field.required && <span aria-hidden="true" className="text-rose-700"> *</span>}
     </label>
   );
@@ -29,15 +30,15 @@ export function FieldInput({ field, draft, onChange }: FieldInputProps) {
   } else if (field.type === 'boolean') {
     control = (
       <select id={id} className={`${BASE} min-h-11`} value={textOf(draft)} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{LABELS.notSet.en} · {LABELS.notSet.ta}</option>
-        <option value="true">{LABELS.yes.en} · {LABELS.yes.ta}</option>
-        <option value="false">{LABELS.no.en} · {LABELS.no.ta}</option>
+        <option value="">{text(LABELS.notSet)}</option>
+        <option value="true">{text(LABELS.yes)}</option>
+        <option value="false">{text(LABELS.no)}</option>
       </select>
     );
   } else if (field.type === 'enum') {
     control = (
       <select id={id} className={`${BASE} min-h-11`} value={textOf(draft)} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{LABELS.notSet.en}</option>
+        <option value="">{text(LABELS.notSet)}</option>
         {field.options.map((option) => (
           <option key={option} value={option}>
             {option}

@@ -9,6 +9,8 @@ export interface ModulePage {
   path: string;
   label: string;
   color: ButtonColor;
+  /** Emoji shown beside the page in the sidebar (only used when the module lists its pages there). */
+  icon?: string;
   /** Lit only on exactly this path, not on nested ones (a sibling page may live under it). */
   exact?: boolean;
 }
@@ -26,6 +28,8 @@ export interface DashboardModule {
   homePath: string;
   pages: ModulePage[];
   routes: ModuleRoute[];
+  /** List the pages (other than home) under the module link in the sidebar instead of as top buttons. */
+  pagesInSidebar?: boolean;
 }
 
 /**

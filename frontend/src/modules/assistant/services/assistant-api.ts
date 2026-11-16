@@ -35,6 +35,11 @@ export const assistantApi = {
   getChat: (chatId: number) => apiRequest<ChatDetail>(`/api/chats/${chatId}`),
   sendMessage: (chatId: number, content: string) =>
     apiRequest<SendMessageResponse>(`/api/chats/${chatId}/messages`, json({ content })),
+  attachmentText: (chatId: number, file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest<{ text: string; was_cut: boolean }>(`/api/chats/${chatId}/attachment-text`, { method: 'POST', body });
+  },
   clearChat: (chatId: number) => apiRequest<{ status: string }>(`/api/chats/${chatId}/messages`, { method: 'DELETE' }),
   editCase: (caseId: number, changes: CaseChanges) =>
     apiRequest<CaseView>(`/api/cases/${caseId}`, { method: 'PATCH', body: JSON.stringify({ changes }) }),
