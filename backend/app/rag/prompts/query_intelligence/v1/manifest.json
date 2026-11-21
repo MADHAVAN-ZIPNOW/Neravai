@@ -1,0 +1,22 @@
+{
+  "name": "query_intelligence",
+  "version": "v1",
+  "description": "Search-query suggestions from the question alone (rewrite, translation, extra queries, sub-questions). Every suggestion is checked in code; the original question is always searched too.",
+  "files": {"system": "system.txt", "user": "user.txt"},
+  "placeholders": {
+    "system": ["boundary", "task", "language", "max_items"],
+    "user": ["boundary", "question"]
+  },
+  "tasks": {
+    "rewrite": "Rewrite the question as ONE search query that a matching document would contain: remove filler, expand obvious abbreviations, fix obvious misspellings. Keep the question's own language and every identifier.",
+    "translate": "Write ONE search query in the language named in rule 5 that asks exactly what the question asks, so documents written in that language can be found. Keep names, case numbers, dates, section numbers and statute names exactly as the question writes them.",
+    "multi_query": "Write up to {{max_items}} different short search queries, each looking for a different wording or part of what the question asks (for example the event, its date, the document that records it). Every query must stay inside the question's meaning.",
+    "decompose": "If the question asks several separate things, split it into up to {{max_items}} self-contained sub-questions, each asking exactly one of those things with the question's own words and details. If it asks only one thing, return status \"uncertain\" and an empty list."
+  },
+  "answer_language": {
+    "tamil": "Tamil (தமிழ்)",
+    "english": "English",
+    "mixed": "the same mix of Tamil and English as the question",
+    "unknown": "the same language as the question"
+  }
+}

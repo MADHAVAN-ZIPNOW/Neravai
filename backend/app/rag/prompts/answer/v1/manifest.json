@@ -1,0 +1,19 @@
+{
+  "name": "answer",
+  "version": "v1",
+  "description": "Grounded answer from numbered sources: every claim cites a source and quotes it; refuses when the sources do not answer.",
+  "files": {"system": "system.txt", "user": "user.txt"},
+  "placeholders": {
+    "system": ["boundary", "advice_policy", "answer_language", "max_claims"],
+    "user": ["boundary", "question", "evidence", "answer_language"]
+  },
+  "advice_policy": {
+    "forbidden": "do not answer that part. Set status to \"insufficient_evidence\" and refusal_reason to \"advice_not_permitted\". You may still report what the sources say if the question also asks for that.",
+    "allowed": "you may mention a next step only when a source itself states it, as a cited claim with its own quote. Never add advice of your own."
+  },
+  "answer_language": {
+    "tamil": "Tamil (தமிழ்)",
+    "english": "English",
+    "mixed": "the language the question mainly uses (English if it is evenly mixed, keeping Tamil terms as written)"
+  }
+}

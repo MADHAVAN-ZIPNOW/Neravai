@@ -1,0 +1,9 @@
+<<<QUESTION {{boundary}}>>>
+{{question}}
+<<<END QUESTION {{boundary}}>>>
+
+<<<EVIDENCE {{boundary}}>>>
+{{evidence}}
+<<<END EVIDENCE {{boundary}}>>>
+
+Answer in {{answer_language}}. Return only the JSON object.

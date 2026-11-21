@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import (actions, archive, chunk_vectors, document_files, documents, events, images, jobs, metrics, pipeline_control, quality, validation)
+from app.api import (actions, archive, chunk_vectors, document_files, documents, events, images, jobs, metrics, pipeline_control, quality, rag_answers, rag_ops, search, search_fusion, validation)
 from app.petition.api import cases, chats, template_builds, template_download, templates
 from app.core.fsutil import ensure_data_dirs
 from app.core.logging_setup import setup_logging
@@ -31,6 +31,12 @@ def resume_template_builds() -> None:
         logging.getLogger("app.template_builder").error("could not resume template builds: %s", type(exc).__name__)
 
 
+@app.on_event("startup")
+def check_rag_settings() -> None:
+    """An invalid RAG_* value stops the server from starting, with one message that lists every problem."""
+    rag_answers.get_settings()
+
+
 for module in (metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
-               images, archive, templates, template_download, chats, cases, template_builds):
+               images, archive, search, search_fusion, rag_answers, rag_ops, templates, template_download, chats, cases, template_builds):
     app.include_router(module.router)

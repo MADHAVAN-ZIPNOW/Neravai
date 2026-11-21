@@ -1,0 +1,5 @@
+<<<QUESTION {{boundary}}>>>
+{{question}}
+<<<END QUESTION {{boundary}}>>>
+
+Return only the JSON object.

@@ -1,2 +1,6 @@
 open-tamil==1.1
 python-docx==1.2.0
+# Claude subscription answer model (RAG_LLM_PROVIDER=claude). The wheel bundles the Claude Code CLI, so no Node.js is needed.
+# starlette is held below 0.42: newer mcp pulls starlette 1.x, which breaks the pinned fastapi 0.115.6.
+claude-agent-sdk==0.2.180
+starlette<0.42

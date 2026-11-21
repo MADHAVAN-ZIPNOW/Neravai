@@ -1,0 +1,119 @@
+"""POST /api/v1/rag/answers: off by default (404 before login), authentication, request validation, audit log, metrics, and the unchanged petition chat."""
+import base64
+import logging
+
+import pytest
+
+
+
+from app.api import rag_answers  # noqa: E402
+from app.api.auth import USERS  # noqa: E402
+from app.api.main import app  # noqa: E402
+from app.rag.metrics import METRICS  # noqa: E402
+from tests.asgi_client import Client  # noqa: E402
+from tests.rag_answer_helpers import GOOD_CLAIM, QUESTION, TWO_SOURCES, FakeLlm, model_json, service, settings  # noqa: E402
+
+PASSWORD = "test-password-not-default"
+ADMIN = next((name for name, user in USERS.items() if user["role"] == "admin"), None)
+
+
+def basic(user: str, password: str = PASSWORD) -> dict:
+    return {"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()}
+
+
+@pytest.fixture
+def client():
+    return Client(app)
+
+
+@pytest.fixture
+def enabled(monkeypatch):
+    """The endpoint switched on, with a fake model and fake retrieval behind it."""
+    config = settings(endpoint_enabled=True)
+    svc = service(TWO_SOURCES, FakeLlm(model_json([GOOD_CLAIM])), config=config, metrics=METRICS)
+    app.dependency_overrides[rag_answers.get_settings] = lambda: config
+    app.dependency_overrides[rag_answers.get_service] = lambda: svc
+    METRICS.reset()
+    yield svc
+    app.dependency_overrides.clear()
+
+
+def post(client, body=None, user=None, **kwargs):
+    return client.post("/api/v1/rag/answers", json=body if body is not None else {"question": QUESTION}, headers=basic(user or ADMIN), **kwargs)
+
+
+def test_the_endpoint_is_off_by_default_and_answers_404_even_without_a_login(client):
+    app.dependency_overrides[rag_answers.get_settings] = lambda: settings(endpoint_enabled=False)
+    try:
+        assert client.post("/api/v1/rag/answers", json={"question": QUESTION}).status_code == 404  # not 401: the route does not exist yet
+        assert post(client).status_code == 404
+        assert client.get("/api/v1/rag/metrics", headers=basic(ADMIN)).status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_the_real_default_settings_keep_it_off():
+    from app.rag.settings import RagSettings
+    assert RagSettings.from_env({}).endpoint_enabled is False
+
+
+def test_a_login_is_required_when_it_is_on(client, enabled):
+    assert client.post("/api/v1/rag/answers", json={"question": QUESTION}).status_code == 401
+    assert client.post("/api/v1/rag/answers", json={"question": QUESTION}, headers=basic(ADMIN, "wrong")).status_code == 401
+
+
+def test_an_answer_comes_back_as_the_documented_json(client, enabled):
+    response = post(client)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "answered" and body["answer"] == "The petition was filed on 12.03.2023. [1]"
+    assert body["citations"][0]["marker"] == 1 and body["citations"][0]["source_url"] is None and body["refusal"] is None
+    assert body["trace_id"] and body["model"]["prompt_version"] == "v1" and body["grounding"]["claims_kept"] == 1
+
+
+def test_a_refusal_is_a_normal_200_with_no_answer_text(client, enabled):
+    app.dependency_overrides[rag_answers.get_service] = lambda: service((), FakeLlm(model_json()), config=settings(endpoint_enabled=True))
+    body = post(client).json()
+    assert body["status"] == "insufficient" and body["answer"] is None and body["citations"] == [] and body["refusal"]["reason"]
+
+
+def test_bad_requests_are_rejected_before_anything_runs(client, enabled):
+    assert post(client, {"question": "  "}).status_code == 422
+    assert post(client, {"question": "x" * 2001}).status_code == 422
+    assert post(client, {"question": QUESTION, "filters": {"language": "klingon"}}).status_code == 422
+    assert post(client, {"question": QUESTION, "unknown": 1}).status_code == 422
+    assert enabled.runner is not None and not enabled.metrics.snapshot()["requests"]
+
+
+def test_as_of_is_refused_rather_than_silently_ignored(client, enabled):
+    response = post(client, {"question": QUESTION, "options": {"as_of": "2024-01-01"}})
+    assert response.status_code == 422 and "as_of" in response.json()["detail"]
+
+
+def test_history_and_conversation_id_are_accepted(client, enabled):
+    body = {"question": QUESTION, "conversation_id": "c-1", "history": [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}]}
+    assert post(client, body).status_code == 200
+
+
+def test_the_audit_log_names_user_status_and_filters_but_never_the_question_or_answer(client, enabled, caplog):
+    with caplog.at_level(logging.INFO, logger="rag.audit"):
+        response = post(client, {"question": "When did Rajan file the confidential writ petition?", "conversation_id": "c-9", "filters": {"court": "Madras", "language": "tamil"}})
+    line = next(r.getMessage() for r in caplog.records if r.name == "rag.audit")
+    assert response.status_code == 200 and f"trace={response.json()['trace_id']}" in line and f"user={ADMIN}" in line and "role=admin" in line
+    assert "filters=['court', 'language']" in line and "status=answered" in line and "citations=1" in line and "conversation=c-9" in line
+    for secret in ("Rajan", "confidential", "12.03.2023", "Madras"):
+        assert secret not in line
+
+
+def test_metrics_are_for_admins_only_and_hold_counts_not_text(client, enabled):
+    post(client)
+    snap = client.get("/api/v1/rag/metrics", headers=basic(ADMIN)).json()
+    assert snap["requests"] == 1 and snap["by_status"] == {"answered": 1} and "Rajan" not in str(snap)
+    viewer = next((n for n, u in USERS.items() if u["role"] != "admin"), None)
+    if viewer:
+        assert client.get("/api/v1/rag/metrics", headers=basic(viewer)).status_code == 403
+
+
+def test_the_petition_chat_routes_are_not_touched():
+    paths = {route.path for route in app.routes}
+    assert any(p.startswith("/api/chats") or "chat" in p for p in paths) and "/api/v1/rag/answers" in paths

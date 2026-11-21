@@ -54,3 +54,22 @@ The dashboard is read-only except retry / reprocess / delete / upload / review a
   ```
   Display only; there are no actions on this panel. Section order on screen: file, duplicate, page mapping, OCR, Tamil sanity, sections, tables, chunks, embeddings, pgvector, acceptance, rollback/version status.
 - Job `status` can end as: `COMPLETED` (zero warnings), `COMPLETED_WITH_WARNINGS` (only warning-level issues), `FAILED` (mandatory check failed, rolled back), `DEAD_LETTER`.
+
+## Search (backend only; the chat UI calls these) — details in `docs/search.md`
+All are `POST` with a JSON body `{ query: string (1-1000), top_k: 1-100 (default 10), filters?: { court?, case_number?, document_type?, language?: "tamil"|"english"|"mixed", folder?, date?, date_from?, date_to?, document_ids?: number[], version?: number } }` and return `{ method, query, top_k, count, took_ms, results: Hit[] }`. Filters are applied inside the SQL query of every method.
+Every `Hit` has `{ chunk_id, document_id, document_version_id, content, metadata, start_page, end_page, section_title, paragraph_numbers }` plus:
+- `POST /api/search/dense` -> `score` (cosine similarity)
+- `POST /api/search/sparse` (extra field `mode`: `any`|`all`|`phrase`|`websearch`, default `any`) -> `score` (full-text rank, higher is better, not capped at 1)
+- `POST /api/search/hybrid` (extra fields `mode`, `candidates` 1-200) -> `dense_rank`, `dense_score`, `bm25_rank`, `bm25_score` (null when that search did not return the chunk), `rrf_score` (RRF, k = 60)
+- `POST /api/search/colbert` (needs `SEARCH_COLBERT_ENABLED=true` and `python -m app.search.colbert_index`) -> `score` (MaxSim sum), `score_per_token`
+- `POST /api/search/multivector` (needs `SEARCH_MULTIVECTOR_ENABLED=true` and `python -m app.search.multivector_index`; extra field `kinds`: any of `chunk`,`section`,`page`,`table`) -> `score`, `matched_kind`, `kind_scores`
+- `GET /api/search/methods` -> `{ dense, sparse, hybrid: {enabled}, colbert: {enabled, indexed_chunks, model, dim}, multivector: {enabled, kinds, indexed_vectors: {kind: count}} }`
+Errors: `404` method not enabled, `409` enabled but not indexed or wrong vector size, `422` invalid request, `401` no login.
+
+## RAG operations (admin only; 404 while `RAG_ENDPOINT_ENABLED` is off) — details in `docs/rag-caching-observability.md`
+- `GET /api/v1/rag/metrics` -> the A3 summary (unchanged) plus `enabled`, `by_cache` and `metrics` (every metric family with bounded labels).
+- `GET /api/v1/rag/metrics/prometheus` -> the same families as Prometheus text.
+- `GET /api/v1/rag/cache` -> `{enabled, caches: {query|answer: {enabled, entries, max_entries, ttl_seconds, evictions, expirations}}}`.
+- `POST /api/v1/rag/cache/invalidate` body `{cache: "all"|"query"|"answer", document_ids: int[], version_ids: int[]}` -> `{enabled, invalidated: {cache: count}}`.
+- `GET /api/v1/rag/traces?limit=50` -> `{traces: [{trace_id, request_id, status, duration_ms, answer_status, cache, slowest_stage, slowest_stage_ms, spans, rejected_attributes}]}`, newest first.
+- `GET /api/v1/rag/traces/{trace_id}` -> `{trace_id, request_id, status, duration_ms, rejected_attributes, spans: [{name, span_id, parent_id, start_ms, duration_ms, status, error_type, attributes}]}`; 404 when no longer in memory.
