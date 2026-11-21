@@ -144,3 +144,25 @@ def test_word_forms_match_in_english_and_tamil_but_unrelated_words_do_not():
     assert term_matches("petition", {"petitioner"}) and term_matches("மனு", {"மனுவை"}) and term_matches("மனுவில்", {"மனு"})
     assert not term_matches("petition", {"pension"}) and not term_matches("மன", {"மனுவை"}) and not term_matches("fee", {"feet"})
     assert coverage(["writ", "petition"], "The writ petitioner") == 1.0 and coverage([], "anything") == 1.0
+
+
+def test_an_advice_question_is_refused_in_code_before_any_search():
+    from app.rag.models import RagContext, RagRequest, UserScope
+    from app.rag.query.understand_stage import UnderstandStage
+    from app.rag.settings import RagSettings
+    ctx = RagContext(request=RagRequest(question="Should the petitioner file an appeal against the order?"), scope=UserScope(username="u", role="viewer"))
+    done = UnderstandStage(RagSettings()).run(ctx)
+    assert done.stop_reason == "advice_not_permitted" and done.answer.answer is None and done.answer.citations == []
+    allowed = UnderstandStage(RagSettings(allow_legal_advice=True)).run(ctx)
+    assert allowed.stop_reason is None
+    factual = UnderstandStage(RagSettings()).run(ctx.but(request=RagRequest(question="What did the lawyer advise in the notice?")))
+    assert factual.stop_reason is None
+
+
+def test_common_tamil_and_mixed_ways_of_asking_for_advice_are_recognised():
+    from app.rag.query.understanding import requests_legal_advice
+    for question in ("மனுதாரர் மேல்முறையீடு செய்ய வேண்டுமா?", "நாங்கள் வழக்கை வாபஸ் பெறலாமா? செய்யலாமா?", "சமரசம் செய்வது நல்லதா?",
+                     "இந்த வழக்கில் வெல்ல முடியுமா?", "Petitioner appeal file செய்ய வேண்டுமா?"):
+        assert requests_legal_advice(question), question
+    for question in ("எதிர்மனுதாரருக்கு அறிவிப்பு எப்போது அனுப்பப்பட்டது?", "மனுதாரர் என்ன நிவாரணம் கோருகிறார்?"):
+        assert not requests_legal_advice(question), question

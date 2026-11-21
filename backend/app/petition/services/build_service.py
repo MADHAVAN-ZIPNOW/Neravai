@@ -16,6 +16,7 @@ from app.petition.builder.pipeline import build_template
 from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
 from app.petition.schemas.builder_schema import BuildDetail, BuildEvent, BuildSummary, DraftField, DraftSection
+from app.petition.services.claude_petition_client import petition_llm
 from app.petition.services.ollama_client import OllamaClient
 
 log = logging.getLogger("app.template_builder")
@@ -135,7 +136,7 @@ def _asker(client: Optional[OllamaClient], write) -> ClauseAsker:
     return ClauseAsker(client)
 
 
-def run_build(build_id: int, ollama: Optional[Callable[[], OllamaClient]] = OllamaClient, factory=None) -> None:
+def run_build(build_id: int, ollama: Optional[Callable[[], OllamaClient]] = petition_llm, factory=None) -> None:
     """The background job. It opens its own short database sessions and never raises."""
     from app.petition.api.template_deps import session_factory
 

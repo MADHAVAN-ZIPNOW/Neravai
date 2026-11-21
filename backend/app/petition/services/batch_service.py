@@ -19,6 +19,7 @@ from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
 from app.petition.services import build_service
 from app.petition.services.build_service import BuildError, clean_filename
+from app.petition.services.claude_petition_client import petition_llm
 from app.petition.services.ollama_client import OllamaClient
 
 log = logging.getLogger("app.template_builder")
@@ -131,7 +132,7 @@ def _maybe_refine(factory, batch_id: int) -> None:
         build_service._executor.submit(refine_batch, batch_id)
 
 
-def refine_batch(batch_id: int, factory=None, ollama: Optional[Callable[[], OllamaClient]] = OllamaClient) -> None:
+def refine_batch(batch_id: int, factory=None, ollama: Optional[Callable[[], OllamaClient]] = petition_llm) -> None:
     """Compares the petitions of one batch kind by kind and rebuilds each with the wording that at least half of them share."""
     factory = factory or build_service_factory()
     try:

@@ -3,6 +3,7 @@ from app.rag.models import RagContext
 from app.rag.observability.tracing import span
 from app.rag.query.filters import extract_filters
 from app.rag.query.understanding import understand
+from app.rag.refusals import refuse
 from app.rag.settings import RagSettings
 
 
@@ -33,6 +34,9 @@ class UnderstandStage:
                 filters, applied, skipped = extract_filters(analysis, ctx.request.filters.to_filters(ctx.scope.access))
                 traced.set(rag__count__filters_applied=len(applied), rag__count__filters_skipped=len(skipped))  # names stay in the stage detail
             analysis = analysis.model_copy(update={"filters": filters, "filters_applied": applied, "filters_skipped": skipped})
+        if analysis.requests_legal_advice and not self.settings.allow_legal_advice:
+            # refused by code, before any search or model call: a model may otherwise "answer" an advice question with facts
+            return refuse(ctx.but(analysis=analysis), "advice_not_permitted")
         return ctx.but(analysis=analysis)
 
     def describe(self, ctx: RagContext) -> str:

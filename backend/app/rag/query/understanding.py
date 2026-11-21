@@ -26,7 +26,8 @@ ADVICE = re.compile(r"\bshould (i|we|he|she|they|my|our|the (petitioner|responde
                     r"\bshould\b.{0,40}\b(appeal|file|settle|withdraw|sue|accept|sign|pay|approach|contest|proceed|go to court)\b|"
                     r"\b(advise|advice|recommend\w*|suggest\w*)\b|\b(can|will|would) (i|we|my client|the petitioner|the respondent) win\b|"
                     r"\bchances? of (winning|success)\b|\bis it (better|wise|advisable)\b|\bwhat are (my|our) options\b|"
-                    r"ஆலோசனை|என்ன செய்ய வேண்டும்|வெற்றி பெற முடியுமா|பரிந்துரை", re.I)
+                    r"ஆலோசனை|என்ன செய்ய வேண்டும்|வெற்றி பெற முடியுமா|பரிந்துரை|"
+                    r"வேண்டுமா|செய்யலாமா|போகலாமா|நல்லதா|வெல்ல முடியுமா|வாய்ப்பு (உள்ளதா|இருக்கிறதா)", re.I)  # Tamil: should?, may we?, is it better?, can we win?
 REPORTED_ADVICE = re.compile(r"\b(did|has|have|was|were)\b.{0,40}\b(advise|advice|recommend|suggest)\w*|"
                              r"\b(advice|recommendations?|suggestions?)\b.{0,30}\b(did|was|were|has|had)\b.{0,40}\b(give|gave|given|make|made|offer\w*)\b|"
                              r"\b(advice|recommendation)s? (given|made|of|by|from)\b", re.I)  # asking what a document says is not asking for advice

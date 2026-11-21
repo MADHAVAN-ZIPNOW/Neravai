@@ -18,7 +18,7 @@ REPLY = {"status": "answered", "refusal_reason": "none", "claims": [], "conflict
 
 def result(structured=REPLY, **changes):
     base = dict(is_error=False, structured_output=structured, result="", stop_reason="end_turn", subtype="success", api_error_status=None,
-                usage={"input_tokens": 200, "output_tokens": 30})
+                usage={"input_tokens": 2, "cache_read_input_tokens": 150, "cache_creation_input_tokens": 48, "output_tokens": 30})
     base.update(changes)
     return SimpleNamespace(**base)
 

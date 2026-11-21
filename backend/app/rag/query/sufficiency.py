@@ -48,6 +48,15 @@ def material_values(sentence: str, amounts: bool) -> List[str]:
     return ["%02d.%02d.%s" % (int(d), int(m), y) for d, m, y in DATE_NUMERIC.findall(sentence)]
 
 
+def matter_of(candidate: Candidate) -> Optional[str]:
+    """The matter a chunk belongs to: its client folder, else its case number, else unknown (None: all unknowns count as one, as before).
+    A different client's document giving another date is not a conflict (seen with an admin, who can see every client's files)."""
+    meta = candidate.metadata or {}
+    case = str(meta.get("case_number") or "").strip().lower()
+    folder = str(meta.get("folder_path") or "").strip().lower()
+    return f"folder:{folder}" if folder else f"case:{case}" if case else None
+
+
 def find_conflict(question: str, analysis: Optional[QueryAnalysis], relevant: Sequence[Candidate]) -> Tuple[Tuple[int, ...], Dict[int, str]]:
     """Two different documents stating different dates (timeline questions) or amounts (amount questions) in sentences about the question.
     Returns the chunk ids and their exact sentences, or ((), {})."""
@@ -56,7 +65,7 @@ def find_conflict(question: str, analysis: Optional[QueryAnalysis], relevant: Se
         return (), {}
     terms = content_terms(question)
     named = set(analysis.required_identifiers) if analysis else set()
-    seen: Dict[str, Tuple[int, int, str]] = {}  # value -> (document, chunk, sentence)
+    seen: Dict[str, Tuple[int, int, str, Optional[str]]] = {}  # value -> (document, chunk, sentence, matter)
     for candidate in relevant:
         for part in SENTENCE_BREAK.split(candidate.content):
             sentence = part.strip()
@@ -64,10 +73,10 @@ def find_conflict(question: str, analysis: Optional[QueryAnalysis], relevant: Se
                 continue
             for value in material_values(sentence, amounts):
                 if value not in named:
-                    seen.setdefault(value, (candidate.document_id, candidate.chunk_id, sentence))
-    for value, (doc, chunk, sentence) in seen.items():
-        for other, (doc2, chunk2, sentence2) in seen.items():
-            if other != value and doc2 != doc:
+                    seen.setdefault(value, (candidate.document_id, candidate.chunk_id, sentence, matter_of(candidate)))
+    for value, (doc, chunk, sentence, matter) in seen.items():
+        for other, (doc2, chunk2, sentence2, matter2) in seen.items():
+            if other != value and doc2 != doc and matter2 == matter:  # only documents of the same matter can contradict each other
                 return (chunk, chunk2), {chunk: sentence, chunk2: sentence2}
     return (), {}
 

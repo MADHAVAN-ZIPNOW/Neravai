@@ -176,3 +176,19 @@ def test_conflicting_chunks_reach_the_prompt_even_when_other_chunks_score_higher
     ask(service(fillers + conflict, llm, config=settings(evidence_max_chunks=2, min_evidence_chunks=1)), QUESTION)
     prompt = llm.calls[0][0][1]["content"]
     assert NOTICE_A in prompt and NOTICE_B in prompt and "file number 1 was opened" not in prompt
+
+
+def test_a_different_clients_document_is_not_a_conflict():
+    """Seen in the preview: an admin sees every client, and another client's notice date was flagged as a conflict."""
+    from app.rag.query.sufficiency import find_conflict
+    from app.rag.query.understanding import understand
+    from tests.rag_answer_helpers import candidate
+    question = "When was the encroachment notice sent?"
+    ours = candidate(1, "The petitioner sent the encroachment notice on 12.03.2023.", document_id=1)
+    other = candidate(2, "Selvi sent an encroachment notice on 20.03.2023.", document_id=2)
+    same_matter = candidate(3, "The encroachment notice was sent on 14.03.2023.", document_id=3)
+    for c, folder in ((ours, "clients/raja/wp-1"), (other, "clients/selvi/notice"), (same_matter, "clients/raja/wp-1")):
+        object.__setattr__(c, "metadata", {"folder_path": folder})
+    assert find_conflict(question, understand(question), [ours, other]) == ((), {})
+    chunks, _ = find_conflict(question, understand(question), [ours, other, same_matter])
+    assert set(chunks) == {1, 3}

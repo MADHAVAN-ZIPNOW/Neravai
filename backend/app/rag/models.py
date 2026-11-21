@@ -28,6 +28,7 @@ class HistoryTurn(Frozen):
 
 class RagOptions(Frozen):
     as_of: Optional[date] = Field(None, description="only versions indexed on or before this date (historical versions are not stored)")
+    model: Optional[Literal["opus", "sonnet", "haiku"]] = Field(None, description="which Claude model answers (only when Claude is the provider)")
 
 
 class RagRequest(Frozen):

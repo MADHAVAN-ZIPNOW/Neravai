@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.petition.services.case_service import CaseNotFound, InvalidChange, NoTemplateSelected, TemplateNotUsable
 from app.petition.services.chat_service import ChatNotFound
 from app.petition.services.local_template_storage import InvalidTemplatePath, StorageError, TemplateFileMissing
+from app.petition.services.claude_petition_client import petition_llm
 from app.petition.services.ollama_client import OllamaBadResponse, OllamaClient, OllamaError, OllamaUnavailable
 from app.petition.services.template_renderer import InvalidCaseData, MissingRequiredFields, UnresolvedPlaceholders
 from app.petition.services.template_selection_service import TemplateSelectionUnavailable
@@ -18,8 +19,8 @@ log = logging.getLogger("app.assistant_api")
 
 
 def get_ollama() -> OllamaClient:
-    """Overridable in tests; always the local Ollama server."""
-    return OllamaClient()
+    """Overridable in tests. Claude when PETITION_LLM_PROVIDER=claude, else the local Ollama server."""
+    return petition_llm()
 
 
 def _fail(status: int, message: str, details: list[str] | None = None) -> HTTPException:

@@ -33,8 +33,10 @@ def resume_template_builds() -> None:
 
 @app.on_event("startup")
 def check_rag_settings() -> None:
-    """An invalid RAG_* value stops the server from starting, with one message that lists every problem."""
-    rag_answers.get_settings()
+    """An invalid RAG_* value stops the server from starting, with one message that lists every problem. With the endpoint on, the
+    question-embedding model is loaded in the background now: loaded on the first question it overran the search timeout."""
+    if rag_answers.get_settings().endpoint_enabled:
+        rag_answers.warm_embedder_in_background()
 
 
 for module in (metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
