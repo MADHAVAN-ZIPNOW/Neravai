@@ -21,7 +21,37 @@ export const CHAT = {
   ready: { en: 'All required details are collected.', ta: 'தேவையான அனைத்து விவரங்களும் சேகரிக்கப்பட்டன.' },
   dismiss: { en: 'Dismiss', ta: 'மூடு' },
   working: { en: 'Claude is reading the facts…', ta: 'Claude விவரங்களைப் படிக்கிறது…' },
+  thinking: { en: 'Working on it…', ta: 'செய்கிறது…' },
+  caseTitle: { en: 'Petition in progress', ta: 'வரைவில் உள்ள மனு' },
+  newPetition: { en: 'New petition', ta: 'புதிய மனு' },
+  details: { en: 'Details', ta: 'விவரங்கள்' },
+  show: { en: 'Details', ta: 'விவரங்கள்' },
+  hide: { en: 'Hide', ta: 'மறை' },
+  chooseTemplate: { en: 'Choose a template for this petition', ta: 'இந்த மனுவுக்கு வார்ப்புருவைத் தேர்ந்தெடுக்கவும்' },
+  stillNeeded: { en: 'Still needed', ta: 'இன்னும் தேவை' },
+  changeTemplate: { en: 'Change template', ta: 'வார்ப்புருவை மாற்று' },
+  advanced: { en: 'Advanced', ta: 'மேம்பட்டது' },
+  clearChat: { en: 'Clear chat', ta: 'உரையாடலை அழி' },
+  fromDocs: { en: 'From your documents', ta: 'உங்கள் ஆவணங்களிலிருந்து' },
+  intro: { en: 'Ask about any case, or tell me what petition you need. Answers come only from your documents, with exact quotes.',
+    ta: 'எந்த வழக்கைப் பற்றியும் கேளுங்கள், அல்லது உங்களுக்குத் தேவையான மனுவைச் சொல்லுங்கள். பதில்கள் உங்கள் ஆவணங்களிலிருந்து மட்டுமே.' },
+  placeholder: { en: 'Ask about a case, or describe the petition you need…', ta: 'வழக்கைப் பற்றிக் கேளுங்கள், அல்லது தேவையான மனுவை விவரியுங்கள்…' },
+  collapse: { en: 'Collapse', ta: 'சுருக்கு' },
+  expand: { en: 'Expand', ta: 'விரி' },
+  today: { en: 'Today', ta: 'இன்று' },
+  earlier: { en: 'Earlier', ta: 'முன்பு' },
 };
+
+export const MIXED_SUGGESTIONS: { icon: string; title: Label; text: Label }[] = [
+  { icon: '💍', title: { en: 'Draft a divorce petition', ta: 'விவாகரத்து மனு வரைவு' },
+    text: { en: 'I need a divorce petition in the Family Court, Chennai.', ta: 'சென்னை குடும்ப நல நீதிமன்றத்தில் விவாகரத்து மனு வேண்டும்.' } },
+  { icon: '🔓', title: { en: 'Draft anticipatory bail', ta: 'முன்ஜாமீன் மனு வரைவு' },
+    text: { en: 'Prepare an anticipatory bail petition in the Madras High Court.', ta: 'சென்னை உயர் நீதிமன்றத்தில் முன்ஜாமீன் மனு தயார் செய்.' } },
+  { icon: '📅', title: { en: 'Ask a date', ta: 'தேதியைக் கேள்' },
+    text: { en: 'When was the encroachment notice sent to the respondent?', ta: 'எதிர்மனுதாரருக்கு அறிவிப்பு எப்போது அனுப்பப்பட்டது?' } },
+  { icon: '💰', title: { en: 'Ask an amount', ta: 'தொகையைக் கேள்' },
+    text: { en: 'What monthly rent was payable for the shop at Door No. 14?', ta: 'கதவு எண் 14 கடையின் மாத வாடகை எவ்வளவு?' } },
+];
 
 export const DRAFT_SUGGESTIONS: { icon: string; title: Label; text: Label }[] = [
   { icon: '💍', title: { en: 'Divorce petition', ta: 'விவாகரத்து மனு' },

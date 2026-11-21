@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { setUiLanguage, useUiLanguage } from '../../../hooks/ui-language';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
 import { LABELS, text, type Label } from '../labels';
-import type { ModelChoice } from '../types';
-import { ModelPicker } from './model-picker';
 
 const MAX_LENGTH = 2000;
 const LANGUAGES = [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }] as const;
@@ -11,9 +9,6 @@ const LANGUAGES = [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமி
 interface ComposerProps {
   busy: boolean;
   onSend: (question: string) => void;
-  models: ModelChoice[];
-  model: string | null;
-  onModel: (id: string) => void;
   placeholder?: Label;
   /** Draft mode: read a file's text into the message (PDF, DOCX, image...). */
   onAttach?: (file: File) => Promise<{ text: string; was_cut: boolean }>;
@@ -36,7 +31,7 @@ function MicIcon() {
 }
 
 /** The message box: grows with the text, Enter sends, Shift+Enter adds a line. Voice uses the browser's speech service (Chrome/Edge). */
-export function Composer({ busy, onSend, models, model, onModel, placeholder = LABELS.placeholder, onAttach }: ComposerProps) {
+export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach }: ComposerProps) {
   const language = useUiLanguage();
   const [input, setInput] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -133,7 +128,6 @@ export function Composer({ busy, onSend, models, model, onModel, placeholder = L
         </button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {models.length > 0 && <ModelPicker models={models} value={model} onChange={onModel} disabled={busy} />}
         <div className="flex h-8 items-center overflow-hidden rounded-full border border-[#c8c6c4] text-xs" role="group" aria-label="Language">
           {LANGUAGES.map((l) => (
             <button

@@ -1,0 +1,76 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { MsBadge, WorkingMark } from '../../../ui/ms-logo';
+import { text } from '../../ask/labels';
+import { CHAT } from '../chat-labels';
+import type { AskTurn } from '../hooks/use-conversation';
+import type { ChatMessage } from '../types';
+import { AnswerCard } from './answer-card';
+
+type Item =
+  | { kind: 'message'; at: string; message: ChatMessage }
+  | { kind: 'ask'; at: string; turn: AskTurn };
+
+function UserBubble({ content }: { content: string }) {
+  return (
+    <div className="flex justify-end">
+      <p className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[#0f6cbd] px-4 py-2.5 text-sm leading-6 text-white shadow-sm">{content}</p>
+    </div>
+  );
+}
+
+function Assistant({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <MsBadge size={30} />
+      <div className="min-w-0 flex-1 pt-0.5">{children}</div>
+    </div>
+  );
+}
+
+function Working({ label }: { label: string }) {
+  return (
+    <Assistant>
+      <div className="flex items-center gap-3 text-sm text-[#605e5c]" role="status">
+        <WorkingMark size={22} />
+        {label}
+        <span className="fluent-bar h-[3px] w-24 overflow-hidden rounded-full bg-[#edebe9]" aria-hidden />
+      </div>
+    </Assistant>
+  );
+}
+
+/** Petition messages (stored) and document answers (this tab) in one timeline, oldest first, newest scrolled into view. */
+export function Timeline({ messages, askTurns, working }: { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null }) {
+  const end = useRef<HTMLDivElement>(null);
+  const items: Item[] = [
+    ...messages.map((message): Item => ({ kind: 'message', at: message.created_at, message })),
+    ...askTurns.map((turn): Item => ({ kind: 'ask', at: turn.at, turn })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }, [items.length, working, askTurns.map((t) => (t.answer || t.error ? 1 : 0)).join('')]);
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-6 py-2" aria-live="polite">
+      {items.map((item) =>
+        item.kind === 'message' ? (
+          item.message.role === 'user' ? <UserBubble key={`m${item.message.id}`} content={item.message.content} /> : (
+            <Assistant key={`m${item.message.id}`}>
+              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-[#201f1e]">{item.message.content}</p>
+            </Assistant>
+          )
+        ) : (
+          <div key={`a${item.turn.id}`} className="space-y-6">
+            <UserBubble content={item.turn.question} />
+            {item.turn.answer || item.turn.error ? (
+              <Assistant><AnswerCard answer={item.turn.answer} error={item.turn.error} /></Assistant>
+            ) : <Working label={text(CHAT.thinking)} />}
+          </div>
+        ),
+      )}
+      {working && <Working label={working} />}
+      <div ref={end} />
+    </div>
+  );
+}
