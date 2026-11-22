@@ -1,3 +1,4 @@
+import { ChatIcon, PetitionsIcon } from '../../ui/fluent-icons';
 import type { DashboardModule } from '../registry';
 import { AssistantPage } from './pages/assistant-page';
 import { GeneratedPetitionsPage } from './pages/generated-petitions-page';
@@ -6,12 +7,12 @@ import { GeneratedPetitionsPage } from './pages/generated-petitions-page';
 export const assistantModule: DashboardModule = {
   id: 'assistant',
   title: 'Lawyer AI Chat',
-  icon: '💬',
+  icon: <ChatIcon />,
   homePath: '/assistant',
   pagesInSidebar: true,
   pages: [
     { path: '/assistant', label: 'Lawyer AI Chat', color: 'blue', exact: true },
-    { path: '/assistant/petitions', label: 'Generated Petitions', color: 'emerald', icon: '📑' },
+    { path: '/assistant/petitions', label: 'Generated Petitions', color: 'emerald', icon: <PetitionsIcon /> },
   ],
   routes: [
     { path: '/assistant', element: <AssistantPage /> },

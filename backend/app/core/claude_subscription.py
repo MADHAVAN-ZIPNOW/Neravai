@@ -11,9 +11,10 @@ import concurrent.futures
 import os
 import tempfile
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
 MAX_TURNS = 4  # structured output may take a turn of its own; with no tools nothing else can happen
+WEB_TOOLS = ("WebSearch", "WebFetch")  # the only tools any caller may enable, and only the general chat does
 RunQuery = Callable[[str, Any], Awaitable[List[Any]]]
 
 
@@ -37,16 +38,20 @@ def scratch_dir() -> str:
     return str(path)
 
 
-def subscription_options(model: str, system: str, effort: str, output_format: Optional[Dict[str, Any]] = None) -> Any:
+def subscription_options(model: str, system: str, effort: str, output_format: Optional[Dict[str, Any]] = None, tools: Sequence[str] = (),
+                         max_turns: int = MAX_TURNS) -> Any:
+    """No tools unless the caller names them; only WebSearch / WebFetch can ever be enabled (the general chat), never files or a shell."""
     from claude_agent_sdk import ClaudeAgentOptions
+
+    allowed = [t for t in tools if t in WEB_TOOLS]
 
     env = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}  # subscription only: never fall back to API billing
     token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
     if token:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     extra = {"output_format": output_format} if output_format else {}
-    return ClaudeAgentOptions(model=model, system_prompt=system, tools=[], allowed_tools=[], setting_sources=[], permission_mode="dontAsk",
-                              max_turns=MAX_TURNS, cwd=scratch_dir(), env=env, effort=effort, **extra)
+    return ClaudeAgentOptions(model=model, system_prompt=system, tools=allowed, allowed_tools=allowed, setting_sources=[],
+                              permission_mode="dontAsk", max_turns=max_turns, cwd=scratch_dir(), env=env, effort=effort, **extra)
 
 
 def run_sync(run_query: RunQuery, prompt: str, options: Any, timeout_s: float) -> List[Any]:

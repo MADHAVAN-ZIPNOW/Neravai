@@ -2,6 +2,7 @@
 Saving and approving are in build_save.py. No client text is ever logged; only ids, stages, counts and error types."""
 import hashlib
 import logging
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
@@ -12,6 +13,7 @@ from app.petition.builder import duplicate_archive, extract_cache, source_storag
 from app.petition.builder.extract import UnsupportedFile, detect_kind, extract
 from app.petition.builder.textutil import PLACEHOLDER, norm
 from app.petition.builder.llm import ClauseAsker
+from app.petition.builder.claude_review import reviewer_for_builds
 from app.petition.builder.pipeline import build_template
 from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
@@ -21,7 +23,14 @@ from app.petition.services.ollama_client import OllamaClient
 
 log = logging.getLogger("app.template_builder")
 STAGE_PROGRESS = {"extract": 10, "segment": 25, "find_facts": 50, "build_template": 70, "verify": 90, "compare": 100}
-_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="template-build")  # one at a time: the PC is CPU-only
+def _build_workers() -> int:
+    """One build at a time with the local model (CPU-only PC); with Claude the heavy work is remote, so BUILDER_WORKERS (default 4) run."""
+    if (os.environ.get("PETITION_LLM_PROVIDER") or "").strip().lower() != "claude":
+        return 1
+    return max(1, min(8, int(os.environ.get("BUILDER_WORKERS") or 4)))
+
+
+_executor = ThreadPoolExecutor(max_workers=_build_workers(), thread_name_prefix="template-build")
 
 
 class BuildError(Exception):
@@ -162,7 +171,8 @@ def run_build(build_id: int, ollama: Optional[Callable[[], OllamaClient]] = peti
             with factory() as session:
                 return BuildRepository(session).candidates(petition_type, language)
 
-        outcome = build_template(extracted, str(build_id), asker, candidates, names, write, asker.summary())
+        outcome = build_template(extracted, str(build_id), asker, candidates, names, write, asker.summary(),
+                                 reviewer=reviewer_for_builds())
         outcome.report["stats"]["model"] = asker.summary()
         _apply_notes(outcome.report, notes)
         with factory() as session, session.begin():

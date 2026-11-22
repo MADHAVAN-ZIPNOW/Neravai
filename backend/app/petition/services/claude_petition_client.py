@@ -33,6 +33,7 @@ def first_json_object(reply: str) -> str:
 
 
 class ClaudePetitionClient(OllamaClient):
+    is_claude = True  # reads every missing template field in one call (see template_fact_extractor)
     def __init__(self, model: Optional[str] = None, run_query: Optional[RunQuery] = None) -> None:
         super().__init__(model=model or os.environ.get("PETITION_CLAUDE_MODEL") or DEFAULT_MODEL)
         self.run_query = run_query or sdk_query

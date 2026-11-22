@@ -67,6 +67,7 @@ export function TemplatePicker({ options, disabled, onPick }: TemplatePickerProp
           items={options}
           itemHeight={OPTION_ROW_HEIGHT}
           rowKey={(option) => option.template_id}
+          compact
           empty={
             <EmptyView
               title="No template is available."

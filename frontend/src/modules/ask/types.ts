@@ -33,6 +33,7 @@ export type RagStatus = 'answered' | 'conflicting' | 'insufficient' | 'needs_cla
 
 export interface RagAnswer {
   answer: string | null;
+  opinion?: boolean;
   status: RagStatus;
   confidence: 'high' | 'medium' | 'low' | 'insufficient' | null;
   partial: boolean;

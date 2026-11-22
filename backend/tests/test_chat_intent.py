@@ -13,6 +13,13 @@ from app.services.chat_intent import by_rules, classify
     ("What monthly rent was payable for the shop at Door No. 14?", False, "ask"),
     ("எதிர்மனுதாரருக்கு அறிவிப்பு எப்போது அனுப்பப்பட்டது?", False, "ask"),
     ("Survey number 79-ன் extent என்ன?", False, "ask"),
+    ("hii", False, "chat"),
+    ("hi", True, "chat"),
+    ("Thank you!", True, "chat"),
+    ("வணக்கம்", False, "chat"),
+    ("What is anticipatory bail?", False, "chat"),
+    ("Explain section 13 of the Hindu Marriage Act", False, "chat"),
+    ("What is the limitation period for a writ petition under Article 226?", False, "chat"),
     ("The petitioner is Meenakshi, aged 31, residing at 5 Gandhi Street, Vellore.", True, "draft"),
     ("They married on 10.06.2016 at Trichy and separated in 2020.", True, "draft"),
     ("மனுதாரர் பெயர் மீனாட்சி, வயது 31.", True, "draft"),
@@ -22,16 +29,23 @@ def test_clear_messages_are_decided_by_the_rules(message, drafting, expected):
 
 
 def test_an_unclear_message_goes_to_the_model_and_falls_back_safely():
-    message = "What is the respondent's address?"  # while drafting: the case details, or the documents?
-    assert by_rules(message, True) == (None, "ask")
-    assert classify(message, True, ask_model=lambda prompt: "DRAFT") == ("draft", "model")
-    assert classify(message, True, ask_model=lambda prompt: "ASK.") == ("ask", "model")
-    assert classify(message, True, ask_model=lambda prompt: "maybe") == ("ask", "default")
+    message = "Who signed it?"  # about the files, or general?
+    assert by_rules(message, False) == (None, "ask")
+    assert classify(message, False, ask_model=lambda prompt: "DRAFT") == ("draft", "model")
+    assert classify(message, False, ask_model=lambda prompt: "ASK.") == ("ask", "model")
+    assert classify(message, False, ask_model=lambda prompt: "CHAT") == ("chat", "model")
+    assert classify(message, False, ask_model=lambda prompt: "maybe") == ("ask", "default")
 
     def broken(prompt):
         raise ConnectionError("down")
-    assert classify(message, True, ask_model=broken) == ("ask", "default")
-    assert classify(message, True) == ("ask", "default")
+    assert classify(message, False, ask_model=broken) == ("ask", "default")
+    assert classify(message, False) == ("ask", "default")
+
+
+def test_claude_decides_first_even_when_a_rule_would_match():
+    assert classify("hii", False, ask_model=lambda prompt: "ASK") == ("ask", "model")
+    assert classify("I need a divorce petition", False, ask_model=lambda prompt: "CHAT") == ("chat", "model")
+    assert classify("hii", False, ask_model=lambda prompt: "??") == ("chat", "rules")  # no usable word: rules fallback
 
 
 def test_the_model_prompt_says_whether_a_petition_is_in_progress_and_nothing_is_logged(caplog):

@@ -23,6 +23,7 @@ from app.petition.services.local_template_storage import LocalTemplateStorage
 from app.petition.services.template_catalog import (InvalidJurisdiction, InvalidLanguage, InvalidPetitionType,
                                            normalize_jurisdiction, normalize_language, normalize_petition_type)
 from app.petition.services.template_renderer import render
+from app.petition.services.ai_section_writer import draft_sections
 
 log = logging.getLogger("app.cases")
 CORE_KEYS = ("petition_type", "jurisdiction", "language")
@@ -134,11 +135,23 @@ def select_template(session: Session, user: str, case_id: int, template_id: int)
         return load_view(session, case)
 
 
+def _draft_free_text(session: Session, user: str, case_id: int) -> dict:
+    """Claude's drafts of the free-text sections the lawyer left empty; {} when Claude is off, fails, or nothing is needed."""
+    with session.begin():
+        case = own_case(CaseRepository(session), user, case_id)
+        definition = load_definition(session, case)
+        values = cf.effective_fields(case.case_data or {})
+    if definition is None or cf.missing_keys(definition.fields, values):
+        return {}  # the renderer will report what is missing; no point drafting yet
+    return draft_sections(definition, values)
+
+
 def generate_document(session: Session, user: str, case_id: int, template_storage: Optional[LocalTemplateStorage] = None,
                       generated_storage: Optional[GeneratedStorage] = None) -> GenerateResponse:
     """Validates, renders, builds the DOCX and stores it, all in one transaction; the file is removed if the
     database step fails. Raises the renderer's errors for missing details, bad dates or leftover placeholders."""
     template_storage, generated_storage = template_storage or LocalTemplateStorage(), generated_storage or GeneratedStorage()
+    drafts = _draft_free_text(session, user, case_id)  # Claude writes before the transaction, so no row is locked meanwhile
     written: Optional[str] = None
     try:
         with session.begin():
@@ -149,7 +162,7 @@ def generate_document(session: Session, user: str, case_id: int, template_storag
                 raise NoTemplateSelected()
             if definition.status not in usable_template_statuses():
                 raise TemplateNotUsable()
-            result = render(definition, case.case_data or {})  # the lawyer's own gaps are reported first
+            result = render(definition, case.case_data or {}, drafts=drafts)  # the lawyer's own gaps are reported first
             template_file = template_storage.get_template_file_path(definition.template_id, lambda _id: definition.file_path)
             data = build_docx(template_file, result.blocks)
             document = repo.add_document(case, user)

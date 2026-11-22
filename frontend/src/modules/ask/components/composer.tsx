@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { setUiLanguage, useUiLanguage } from '../../../hooks/ui-language';
+import { useUiLanguage } from '../../../hooks/ui-language';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
 import { LABELS, text, type Label } from '../labels';
 
 const MAX_LENGTH = 2000;
-const LANGUAGES = [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }] as const;
 
 interface ComposerProps {
   busy: boolean;
@@ -127,22 +126,7 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
           </svg>
         </button>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <div className="flex h-8 items-center overflow-hidden rounded-full border border-[#c8c6c4] text-xs" role="group" aria-label="Language">
-          {LANGUAGES.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => setUiLanguage(l.id)}
-              aria-pressed={language === l.id}
-              className={`px-3 py-1 ${language === l.id ? 'bg-[#deecf9] font-medium text-[#201f1e]' : 'text-[#605e5c] hover:bg-[#f3f2f1]'}`}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
-        <span className="ml-auto text-[11px] text-[#a19f9d]">{text(mic.listening ? LABELS.listening : LABELS.hint)}</span>
-      </div>
+      <p className="mt-1.5 text-center text-[11px] text-[#a19f9d]">{text(mic.listening ? LABELS.listening : LABELS.hint)}</p>
       {mic.error && <p className="mt-1 text-xs text-[#d13438]" role="alert">{mic.error}</p>}
       {note && <p className="mt-1 text-xs text-[#605e5c]" role="status">{note}</p>}
     </form>

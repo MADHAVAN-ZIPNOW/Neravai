@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { MsBadge, WorkingMark } from '../../../ui/ms-logo';
+import { MsBadge } from '../../../ui/ms-logo';
+import { RichText } from '../../../ui/rich-text';
 import { text } from '../../ask/labels';
 import { CHAT } from '../chat-labels';
 import type { AskTurn } from '../hooks/use-conversation';
@@ -27,11 +28,20 @@ function Assistant({ children }: { children: ReactNode }) {
   );
 }
 
+/** A free Claude reply in Claude's own format, marked as not coming from the user's documents. */
+function ChatReply({ content }: { content: string }) {
+  return (
+    <div>
+      <RichText text={content} />
+      <p className="mt-1.5 text-xs text-[#8a8886]">{text(CHAT.generalAnswer)}</p>
+    </div>
+  );
+}
+
 function Working({ label }: { label: string }) {
   return (
     <Assistant>
       <div className="flex items-center gap-3 text-sm text-[#605e5c]" role="status">
-        <WorkingMark size={22} />
         {label}
         <span className="fluent-bar h-[3px] w-24 overflow-hidden rounded-full bg-[#edebe9]" aria-hidden />
       </div>
@@ -49,7 +59,7 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [items.length, working, askTurns.map((t) => (t.answer || t.error ? 1 : 0)).join('')]);
+  }, [items.length, working, askTurns.map((t) => (t.answer || t.reply || t.error ? 1 : 0)).join('')]);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 py-2" aria-live="polite">
@@ -57,13 +67,15 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
         item.kind === 'message' ? (
           item.message.role === 'user' ? <UserBubble key={`m${item.message.id}`} content={item.message.content} /> : (
             <Assistant key={`m${item.message.id}`}>
-              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-[#201f1e]">{item.message.content}</p>
+              <RichText text={item.message.content} />
             </Assistant>
           )
         ) : (
           <div key={`a${item.turn.id}`} className="space-y-6">
             <UserBubble content={item.turn.question} />
-            {item.turn.answer || item.turn.error ? (
+            {item.turn.reply !== null ? (
+              <Assistant><ChatReply content={item.turn.reply} /></Assistant>
+            ) : item.turn.answer || item.turn.error ? (
               <Assistant><AnswerCard answer={item.turn.answer} error={item.turn.error} /></Assistant>
             ) : <Working label={text(CHAT.thinking)} />}
           </div>

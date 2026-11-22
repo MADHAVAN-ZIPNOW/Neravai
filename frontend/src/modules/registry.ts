@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { ButtonColor } from '../ui/button-colors';
 import { assistantModule } from './assistant';
 import { ingestionModule } from './ingestion';
@@ -10,7 +10,7 @@ export interface ModulePage {
   label: string;
   color: ButtonColor;
   /** Emoji shown beside the page in the sidebar (only used when the module lists its pages there). */
-  icon?: string;
+  icon?: ReactNode;
   /** Lit only on exactly this path, not on nested ones (a sibling page may live under it). */
   exact?: boolean;
 }
@@ -24,7 +24,7 @@ export interface DashboardModule {
   id: string;
   title: string;
   /** Short glyph shown in the (collapsed) sidebar. */
-  icon: string;
+  icon: ReactNode;
   homePath: string;
   pages: ModulePage[];
   routes: ModuleRoute[];

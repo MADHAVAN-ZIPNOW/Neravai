@@ -10,8 +10,8 @@ export function ConnectionIndicator() {
   const { status } = useLiveEvents();
   const { dot, text } = STATES[status];
   return (
-    <span role="status" className="inline-flex items-center gap-2 text-sm text-slate-700">
-      <span className={`h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />
+    <span role="status" className="inline-flex items-center gap-2 text-xs font-medium text-[#605e5c]">
+      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
       {text}
     </span>
   );

@@ -18,6 +18,7 @@ from app.rag.metrics import METRICS
 from app.rag.models import RagAnswer, RagRequest, UserScope, new_trace_id
 from app.rag.observability.tracing import span
 from app.rag.service import RagService
+from app.rag.verification.answer_writer import rewrite
 from app.rag.settings import RagSettings
 from app.search.access import scope_for_user
 
@@ -93,6 +94,9 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
             auth.set(enduser__id=user["username"], enduser__role=user["role"])
         started = time.perf_counter()
         answer = service.answer(request, scope)
+        if is_claude(service.settings):
+            with span("rag.answer_writer"):
+                answer = rewrite(request.question, answer, service.settings.claude_model, service.settings.claude_effort)
         with span("rag.api.response"):
             audit.info("rag.audit trace=%s user=%s role=%s filters=%s status=%s confidence=%s citations=%d degraded=%s conversation=%s latency_ms=%d",
                        answer.trace_id, user["username"], user["role"], filter_names(request), answer.status, answer.confidence,

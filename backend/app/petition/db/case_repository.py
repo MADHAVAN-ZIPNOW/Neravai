@@ -38,6 +38,13 @@ class CaseRepository:
                                                                                   ChatSession.id.desc()).limit(limit)
         return list(self.session.execute(stmt).scalars().all())
 
+    def empty_chat_ids(self, user_id: str) -> list[int]:
+        """The user's chats with no stored message, newest first."""
+        has_message = select(ChatMessage.id).where(ChatMessage.chat_session_id == ChatSession.id).exists()
+        stmt = select(ChatSession.id).where(ChatSession.user_id == user_id, ~has_message).order_by(ChatSession.updated_at.desc(),
+                                                                                                ChatSession.id.desc())
+        return list(self.session.execute(stmt).scalars().all())
+
     def add_message(self, chat_id: int, role: str, content: str) -> ChatMessage:
         message = ChatMessage(chat_session_id=chat_id, role=role, content=content)
         self.session.add(message)

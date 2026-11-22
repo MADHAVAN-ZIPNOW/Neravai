@@ -57,6 +57,7 @@ class RagAnswer(Frozen):
     """`answer` is built by code from the claims that passed citation and grounding checks, each followed by its [n] markers; it is null for
     every refusal. `status` is "answered" or "conflicting" only when at least one valid citation supports the answer."""
     answer: Optional[str] = None
+    opinion: bool = False  # the text includes Claude's own view (an advice question, RAG_ALLOW_LEGAL_ADVICE on): shown labelled as an opinion
     status: Literal["evidence_ready", "answered", "insufficient", "conflicting", "needs_clarification", "unavailable", "no_matching_version"]
     confidence: Optional[Literal["high", "medium", "low", "insufficient"]] = None
     partial: bool = False  # the model said the sources cover only part of the question

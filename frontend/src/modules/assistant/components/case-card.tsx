@@ -30,8 +30,11 @@ function Action({ label, onClick, disabled, tone = 'plain' }: { label: string; o
 }
 
 /** The petition being drafted, pinned above the conversation: what it is, how complete it is, and every action on it. */
+const MISSING_SHOWN = 12;
+
 export function CaseCard({ view, busy, onPickTemplate, onChangeTemplate, onEdit, onGenerate, onDownload, onClear, onAdvanced }: CaseCardProps) {
   const [open, setOpen] = useState(view.template === null);
+  const [allMissing, setAllMissing] = useState(false);
   const required = view.fields.filter((f) => f.required);
   const done = required.filter((f) => !f.missing).length;
   const percent = required.length ? Math.round((done / required.length) * 100) : 0;
@@ -68,7 +71,6 @@ export function CaseCard({ view, busy, onPickTemplate, onChangeTemplate, onEdit,
         <div className="border-t border-[#edebe9] px-4 py-3">
           {view.template === null ? (
             <div className="h-56">
-              <p className="mb-2 text-xs font-semibold text-[#323130]">{text(CHAT.chooseTemplate)}</p>
               <TemplatePicker options={view.template_options} disabled={busy} onPick={onPickTemplate} />
             </div>
           ) : (
@@ -77,10 +79,16 @@ export function CaseCard({ view, busy, onPickTemplate, onChangeTemplate, onEdit,
               {missing.length > 0 ? (
                 <>
                   <p className="text-xs font-semibold text-[#323130]">{text(CHAT.stillNeeded)} ({missing.length})</p>
-                  <div className="mt-1.5 flex max-h-20 flex-wrap gap-1.5 overflow-hidden">
-                    {missing.map((f) => (
-                      <span key={f.key} className="rounded-full bg-white px-2 py-0.5 text-[11px] text-[#a4262c] ring-1 ring-[#f1bbbc]">{tamil ? f.label_ta : f.label_en}</span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {(allMissing ? missing : missing.slice(0, MISSING_SHOWN)).map((f) => (
+                      <span key={f.key} className="rounded-full border border-[#f1bbbc] bg-white px-2 py-0.5 text-[11px] text-[#a4262c]">{tamil ? f.label_ta : f.label_en}</span>
                     ))}
+                    {missing.length > MISSING_SHOWN && (
+                      <button type="button" onClick={() => setAllMissing(!allMissing)}
+                        className="rounded-full border border-[#c7e0f4] bg-[#eff6fc] px-2 py-0.5 text-[11px] font-semibold text-[#0f6cbd] hover:bg-[#deecf9]">
+                        {allMissing ? text(CHAT.hide) : `+${missing.length - MISSING_SHOWN}`}
+                      </button>
+                    )}
                   </div>
                 </>
               ) : (

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import logging
 
 import pytest
@@ -134,7 +135,8 @@ def test_english_cases_get_english_only_replies(monkeypatch):
 
 
 def test_missing_petition_details_are_asked_for_before_a_template_is_chosen(monkeypatch):
-    session, chat = start(monkeypatch, rec(1, status="approved"))
+    bail = rec(2, "tn_bail_english", petition_type="bail", language="English")
+    session, chat = start(monkeypatch, rec(1, status="approved"), bail)
     reply = say(session, chat, FakeOllama(facts(petitioner={"full_name": "Meena"})))
     # nothing names the petition, so the chat asks which one, listing the petitions that really exist
     assert "Which petition do you need?" in reply.assistant_message.content and "1. " in reply.assistant_message.content
@@ -178,7 +180,10 @@ def test_the_chat_history_is_saved_in_order_and_can_be_cleared(monkeypatch):
 
 def test_every_chat_is_linked_to_its_own_case(monkeypatch):
     session = wire(monkeypatch, FakeSession())
-    one, two = chat_service.create_chat(session, "alice", None), chat_service.create_chat(session, "alice", "Mine")
+    one = chat_service.create_chat(session, "alice", None)
+    assert chat_service.create_chat(session, "alice", None).id == one.id  # an empty chat is reused, never piled up
+    session.messages.append(SimpleNamespace(chat_session_id=one.id))
+    two = chat_service.create_chat(session, "alice", "Mine")
     assert one.case_id != two.case_id and two.title == "Mine" and one.title == "New chat"
     assert {c.id for c in chat_service.list_chats(session, "alice")} == {one.id, two.id}
 
@@ -285,3 +290,21 @@ def test_case_repository_queries_filter_by_user():
         compiled = stmt.compile(dialect=postgresql.dialect())
         assert "user_id = %(user_id_1)s" in str(compiled) and compiled.params["user_id_1"] == "alice"
         assert "alice" not in str(compiled)
+
+
+def test_a_question_with_only_one_possible_answer_is_never_asked(monkeypatch):
+    session, chat = start(monkeypatch, rec(1, status="approved"))
+    reply = say(session, chat, FakeOllama(facts(petitioner={"full_name": "Meena"})))
+    assert "Reply with the number" not in reply.assistant_message.content
+    assert session.cases[chat.case_id].template_id == 1  # the only petition, state and language were used
+
+
+def test_the_divorce_template_also_reads_its_other_fields_from_the_chat(monkeypatch):
+    session, chat = start(monkeypatch, rec(1, status="approved"))
+    ollama = FakeOllama(facts(**CRUELTY))
+    say(session, chat, ollama, "Chennai court. No children. Petitioner's father is Sundaram.")
+    ollama.is_claude = True  # Claude reads every missing field at once
+    say(session, chat, ollama, "Chennai court. No children. Petitioner's father is Sundaram.")
+    asked = ollama.field_asks[-1]
+    assert "court_city" in asked and "has_children" in asked and "No children." in asked
+    assert "sensitive_allegations_approved" not in asked  # an approval is the lawyer's own decision, never read from text

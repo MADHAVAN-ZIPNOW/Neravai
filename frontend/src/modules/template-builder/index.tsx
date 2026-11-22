@@ -1,3 +1,4 @@
+import { TemplateIcon } from '../../ui/fluent-icons';
 import type { DashboardModule } from '../registry';
 import { TemplateBuilderPage } from './pages/template-builder-page';
 
@@ -5,7 +6,7 @@ import { TemplateBuilderPage } from './pages/template-builder-page';
 export const templateBuilderModule: DashboardModule = {
   id: 'template-builder',
   title: 'Template Builder',
-  icon: '🧩',
+  icon: <TemplateIcon />,
   homePath: '/template-builder',
   pages: [{ path: '/template-builder', label: 'Upload & Builds', color: 'fuchsia' }],
   routes: [{ path: '/template-builder', element: <TemplateBuilderPage /> }],

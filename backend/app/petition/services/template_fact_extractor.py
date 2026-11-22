@@ -14,7 +14,9 @@ from app.petition.services import case_facts as cf
 from app.petition.services.field_values import InvalidValue, coerce_value
 from app.petition.services.ollama_client import OllamaClient
 
+MAX_TEXT_CHARS = 6000  # the whole conversation of the lawyer, newest last
 MAX_FIELDS_PER_ASK = 14  # a CPU-only PC answers a long list slowly; the rest are asked on the next message
+MAX_FIELDS_PER_ASK_CLAUDE = 40  # Claude reads every missing field in one go
 DIVORCE_KEYS = {"petitioner_name", "respondent_name", "marriage_date"}
 SKIP_TYPES = ("ai_generated", "json_array")
 LABELLED_LINE = re.compile(r"^\s*(?P<label>[^:\n]{2,60}?)\s*[:：]\s*(?P<value>\S.*)$")
@@ -94,8 +96,8 @@ def _field_line(field: FieldDef) -> str:
 
 def extract_fields(client: OllamaClient, fields: list[FieldDef], text: str) -> dict[str, Any]:
     """Asks the local model for the missing fields only. May raise OllamaError; the caller keeps the message anyway."""
-    asked = fields[:MAX_FIELDS_PER_ASK]
-    prompt = PROMPT.replace("{fields}", "\n".join(_field_line(f) for f in asked)).replace("{text}", text[:3000])
+    asked = fields[:MAX_FIELDS_PER_ASK_CLAUDE if getattr(client, "is_claude", False) else MAX_FIELDS_PER_ASK]
+    prompt = PROMPT.replace("{fields}", "\n".join(_field_line(f) for f in asked)).replace("{text}", text[:MAX_TEXT_CHARS])
     answers = client.ask_json(prompt, FieldAnswers).fields
     found: dict[str, Any] = {}
     for field in asked:

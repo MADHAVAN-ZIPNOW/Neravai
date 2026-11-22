@@ -94,6 +94,24 @@ def _grounds_rule(grounds: list[str]) -> dict:
     return rule
 
 
+FACTS_INSTRUCTIONS = ("Write the facts of the case as numbered paragraphs in the order of events, in the language and register of the "
+                      "lawyer's own text: who the parties are, what happened and when, and how it led to this petition.")
+
+
+def _ai_rules(segments: list[TemplateSegment], grounds: list[str]) -> list[dict]:
+    """One drafting rule per AI-written section of the template (Claude may make a separate facts section besides the grounds)."""
+    rules = []
+    for segment in segments:
+        if segment.section_type != "ai_generated_section" or len(segment.variables) != 1:
+            continue
+        rule = _grounds_rule(grounds)
+        rule["section_id"], rule["section_name"], rule["placeholder"] = segment.section_id, segment.name, "{{" + segment.variables[0] + "}}"
+        if segment.variables[0] != "grounds_section":
+            rule["drafting_instructions"], rule["approved_clause_types"] = FACTS_INSTRUCTIONS, []
+        rules.append(rule)
+    return rules or [_grounds_rule(grounds)]
+
+
 def build_document(meta: Meta, segments: list[TemplateSegment], registry: Registry, flags: list[Flag],
                    separate: list[dict], checks_ok: bool, grounds: list[str] | None = None) -> dict:
     fields = _fields(segments, registry)
@@ -114,7 +132,7 @@ def build_document(meta: Meta, segments: list[TemplateSegment], registry: Regist
                               "template_summary": f"Draft built from an uploaded petition: {len(segments)} sections, "
                                                   f"{len(fields)} variables. Case facts removed; legal review required."},
         "document_structure": _sections(segments), "template_fields": fields, "conditional_logic": [],
-        "ai_generated_sections": [_grounds_rule(grounds or [])], "pii_found": _pii(registry.facts), "separate_templates": separate,
+        "ai_generated_sections": _ai_rules(segments, grounds or []), "pii_found": _pii(registry.facts), "separate_templates": separate,
         "quality_checks": {"all_placeholders_valid": checks_ok, "duplicate_placeholders_found": [],
                            "missing_required_fields": [], "unused_fields": unused, "ambiguous_conditions": [],
                            "unclassified_sections": [], "date_conflicts": [], "sensitive_allegations_control_present": False,

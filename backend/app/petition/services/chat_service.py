@@ -14,6 +14,7 @@ from app.petition.schemas.case_facts_schema import ExtractedFacts
 from app.petition.schemas.chat_schema import ChatDetail, ChatMessageOut, ChatSummary, SendMessageResponse
 from app.petition.services import case_facts as cf
 from app.petition.services.assistant_replies import build_reply, reply_language
+from app.petition.services.claude_replies import naturalize
 from app.petition.services.field_values import InvalidValue, coerce_value
 from app.petition.services.quick_facts import quick_parse
 from app.petition.services.case_service import load_definition, load_view, own_case
@@ -22,9 +23,10 @@ from app.petition.services.template_question import (NONE_TO_CHOOSE, NUMBER_ANSW
                                                       other_templates_question, wants_other_template)
 from app.petition.services.case_template_selector import SelectionOutcome, run_selection
 from app.petition.services.ollama_client import OllamaClient, OllamaError
-from app.petition.services.template_fact_extractor import (askable_fields, extract_fields, parse_labelled_lines,
+from app.petition.services.template_fact_extractor import (askable_fields, MAX_TEXT_CHARS, extract_fields, parse_labelled_lines,
                                                             uses_generic_flow)
 
+READ_FOR_TEMPLATE = "fields_read_for_template"  # the template whose fields have read the whole conversation once
 log = logging.getLogger("app.chat")
 FALLBACK_REPLY = "Details noted.\nவிவரங்கள் பதிவு செய்யப்பட்டன."
 
@@ -49,9 +51,12 @@ def _own_chat(repo: CaseRepository, user: str, chat_id: int, lock: bool = False)
 
 
 def create_chat(session: Session, user: str, title: str | None) -> ChatSummary:
-    """Every chat is linked to its own new case."""
+    """Every chat is linked to its own new case. An existing empty chat is reused, so 'New chat' never piles up empty chats."""
     with session.begin():
         repo = CaseRepository(session)
+        empty = repo.empty_chat_ids(user)
+        if empty:
+            return _summary(_own_chat(repo, user, empty[0]))
         case = repo.create_case(user, {"facts": cf.empty_facts(), "fields": {}})
         chat = repo.create_chat(user, case.id, title or "New chat")
         session.refresh(chat)
@@ -59,8 +64,11 @@ def create_chat(session: Session, user: str, title: str | None) -> ChatSummary:
 
 
 def list_chats(session: Session, user: str) -> list[ChatSummary]:
+    """Chats with messages, plus at most one empty chat (the newest), so old empty chats do not crowd the list."""
     with session.begin():
-        return [_summary(c) for c in CaseRepository(session).list_chats(user)]
+        repo = CaseRepository(session)
+        hidden = set(repo.empty_chat_ids(user)[1:])
+        return [_summary(c) for c in repo.list_chats(user) if c.id not in hidden]
 
 
 def get_chat_detail(session: Session, user: str, chat_id: int) -> ChatDetail:
@@ -128,35 +136,46 @@ def send_message(session: Session, ollama: OllamaClient, user: str, chat_id: int
                  case.status,
                  len(view.missing))
         response = SendMessageResponse(assistant_message=_message(reply), case=view)
-    if source == "answer":
-        return response
-    return _fill_template_fields(session, ollama, user, chat_id, case_id, content, outcome, response)
+    if source != "answer":
+        response = _fill_template_fields(session, ollama, user, chat_id, case_id, content, outcome, response)
+    return naturalize(session, user, chat_id, content, response)  # Claude words the reply when it is on
 
 
 def _fill_template_fields(session: Session, ollama: OllamaClient, user: str, chat_id: int, case_id: int, content: str,
                           outcome: SelectionOutcome | None, response: SendMessageResponse) -> SendMessageResponse:
-    """For any template other than the divorce one: reads the typed facts into the template's own missing fields
-    (labelled lines by rules, the rest by the local model), then rewrites the reply with what is still missing."""
+    """For any template: reads the typed facts into the template's own missing fields (labelled lines by rules, the rest by
+    the model), then rewrites the reply with what is still missing."""
     with session.begin():
-        case = own_case(CaseRepository(session), user, case_id)
+        repo = CaseRepository(session)
+        case = own_case(repo, user, case_id)
         definition = load_definition(session, case)
-        fields = askable_fields(definition, cf.effective_fields(case.case_data or {})) if uses_generic_flow(definition) else []
+        # every template, the divorce one too: its own reader covers names and dates, this reads the rest (court, parentage,
+        # children, counsel...). An approval switch is the lawyer's own decision, never read from text.
+        askable = askable_fields(definition, cf.effective_fields(case.case_data or {})) if definition is not None else []
+        fields = [f for f in askable if not f.key.endswith("_approved")]
+        # The first time a template is filled, read everything the lawyer has said in this chat (facts typed before the template was
+        # chosen must still reach its fields); after that, only the new message.
+        first_read = (case.case_data or {}).get(READ_FOR_TEMPLATE) != case.template_id
+        said = ("\n\n".join(m.content for m in repo.list_messages(chat_id) if m.role == "user")[-MAX_TEXT_CHARS:] if first_read
+                else content)
+        template_id = case.template_id
     if not fields:
         return response
     found = parse_labelled_lines(content, fields)
     rest = [f for f in fields if f.key not in found]
-    if rest and len(found) < len([ln for ln in content.splitlines() if ln.strip()]):  # a fully labelled message needs no model
+    if rest and (len(found) < len([ln for ln in content.splitlines() if ln.strip()]) or first_read):  # a fully labelled new message needs no model
         try:
-            found.update(extract_fields(ollama, rest, content))
+            found.update(extract_fields(ollama, rest, said))
         except OllamaError as exc:  # the message and the first reply are already saved; say nothing more
             log.warning("template field extraction failed: %s", type(exc).__name__)
-    if not found:
+    if not found and not first_read:
         return response
     with session.begin():
         repo = CaseRepository(session)
         case = own_case(repo, user, case_id, lock=True)
         data = copy.deepcopy(case.case_data or {})
         data.setdefault("fields", {}).update(found)
+        data[READ_FOR_TEMPLATE] = template_id
         case.case_data = data
         view = load_view(session, case)
         text = build_reply(view, outcome, reply_language(content, case.language)) or FALLBACK_REPLY

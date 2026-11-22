@@ -6,7 +6,8 @@ from typing import Callable, Optional
 
 from pydantic import ValidationError
 
-from app.petition.builder import verify
+from app.petition.builder import claude_apply, verify
+from app.petition.builder.claude_review import Review, ReviewFailed
 from app.petition.builder.assemble import assemble
 from app.petition.builder.batch_compare import fingerprints
 from app.petition.builder.document import Meta, build_document
@@ -18,12 +19,12 @@ from app.petition.builder.match import Candidate, Suggestion, suggest
 from app.petition.builder.model import ExtractedDocument, Flag
 from app.petition.builder.naming import resolve
 from app.petition.builder.registry import Registry
-from app.petition.builder.vocabulary import GROUND_TYPES
+from app.petition.builder.vocabulary import GROUND_TYPES, KNOWN
 from app.petition.builder.segment import split_sections
 from app.petition.schemas.template_schema import TemplateDocument
 from app.petition.services.template_validation import run_checks
 
-STAGES = ("segment", "find_facts", "build_template", "verify", "compare")
+STAGES = ("segment", "find_facts", "build_template", "claude_review", "verify", "compare")
 Progress = Callable[[str, str, str, int], None]  # stage, status, detail, duration_ms
 
 
@@ -77,8 +78,10 @@ def _fact_rows(registry: Registry) -> list[dict]:
 def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[Callable[[str], Optional[str]]],
                    candidates: Callable[[str, str], list[Candidate]], existing_names: set[str],
                    progress: Progress, model_summary: Optional[dict] = None,
-                   extra_known: Optional[Callable[[str], bool]] = None) -> BuildOutcome:
-    """`extra_known` says whether a sentence is wording that the other petitions of this batch share."""
+                   extra_known: Optional[Callable[[str], bool]] = None,
+                   reviewer: Optional[Callable[[str, list[dict], list[str]], Optional[Review]]] = None) -> BuildOutcome:
+    """`extra_known` says whether a sentence is wording that the other petitions of this batch share. `reviewer` is Claude finishing the
+    template from the original text and the rules draft (claude_review.review); its work is applied, then checked like everything else."""
     done = _timed(progress, "segment")
     segments = split_sections(extracted.paras)
     if not segments:
@@ -105,13 +108,32 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
     swept = verify.sweep(sections, registry)
     done("done", f"{len(sections)} sections, {swept} leftover fact(s) swept")
 
+    claude: Optional[Review] = None
+    if reviewer is not None:
+        done = _timed(progress, "claude_review")
+        draft = [{"section_id": s.section_id, "name": s.name, "section_type": s.section_type, "text": s.text} for s in sections]
+        try:
+            claude = reviewer("\n".join(p.text for p in extracted.paras), draft, sorted(set(KNOWN) | set(registry.specs)))
+        except ReviewFailed as failed:
+            flags.append(Flag("warning", "claude_unavailable", f"Claude could not finish this template ({failed.code}); this is the "
+                              "rules-only draft. Read it carefully, or use Retry later."))
+        if claude is not None:
+            sections, identity, claude_flags = claude_apply.apply(sections, registry, identity, claude)
+            flags += claude_flags
+            verify.sweep(sections, registry)
+        done("done" if claude is not None else "skipped",
+             f"{len(sections)} sections, {len(claude.removed_facts)} facts removed, audit found {len(claude.leftovers)}"
+             if claude is not None else "Claude not used")
+
     done = _timed(progress, "verify")
     checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
+    checks.append(claude_apply.check_claude_facts(sections, claude, registry))
     if any(c.status == "fail" for c in checks):  # remove again: a second pass takes out what the checks still found
         repaired = verify.repair(sections, registry)
         if repaired:
             flags.append(Flag("info", "auto_repaired", f"{repaired} left-over piece(s) were removed in a second pass. Please read the Page view."))
             checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
+            checks.append(claude_apply.check_claude_facts(sections, claude, registry))
     pairs = [(s.section_id, s.text) for s in sections]
     suggestion: Suggestion = suggest(pairs, found)
     name, version = resolve(suggestion.decision if suggestion.decision != "duplicate" else "new_template", identity,

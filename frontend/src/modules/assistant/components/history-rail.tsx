@@ -71,13 +71,13 @@ export function HistoryRail({ chats, activeId, busy, onSelect, onNew }: {
               items={chats}
               itemHeight={ROW_HEIGHT}
               rowKey={(chat) => chat.id}
+              compact
               empty={<p className="px-2 text-xs text-[#605e5c]">{text(CHAT.noChats)}</p>}
               renderItem={(chat) => {
                 const active = chat.id === activeId;
                 return (
                   <button type="button" onClick={() => onSelect(chat.id)} aria-current={active ? 'true' : undefined}
-                    className={`relative flex h-full w-full flex-col justify-center overflow-hidden rounded-md px-3 text-left transition ${active ? 'bg-white shadow-sm ring-1 ring-[#e1dfdd]' : 'hover:bg-[#edebe9]'}`}>
-                    {active && <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-[#0078d4]" aria-hidden />}
+                    className={`relative flex h-full w-full flex-col justify-center overflow-hidden rounded-md px-3 text-left transition ${active ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[#e1dfdd]' : 'hover:bg-[#edebe9]'}`}>
                     <span className={`truncate text-[13px] capitalize ${active ? 'font-semibold text-[#201f1e]' : 'text-[#323130]'}`}>{chat.title.replace(/_/g, ' ')}</span>
                     <span className="truncate text-[11px] text-[#a19f9d]">{when(chat.updated_at)}</span>
                   </button>

@@ -1,3 +1,4 @@
+import { IngestIcon } from '../../ui/fluent-icons';
 import type { DashboardModule } from '../registry';
 import { ArchivePage } from './pages/archive-page';
 import { DatabasePage } from './pages/database-page';
@@ -15,7 +16,7 @@ import { UploadPage } from './pages/upload-page';
 export const ingestionModule: DashboardModule = {
   id: 'ingestion',
   title: 'Ingestion',
-  icon: '📥',
+  icon: <IngestIcon />,
   homePath: '/',
   pages: [
     { path: '/', label: 'Overview', color: 'blue' },

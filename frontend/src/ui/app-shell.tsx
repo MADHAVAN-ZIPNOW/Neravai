@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/use-auth';
 import { findModuleForPath } from '../modules/registry';
 import { ConnectionIndicator } from './connection-indicator';
 import { ErrorBoundary } from './error-boundary';
+import { AccountMenu } from './account-menu';
 import { LanguageSwitch } from './language-switch';
 import { PageButtons } from './page-buttons';
 import { Sidebar } from './sidebar';
@@ -23,21 +24,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-screen overflow-hidden">
       <Sidebar activeId={module.id} />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#e1dfdd] bg-white px-4">
           <ConnectionIndicator />
-          <div className="flex min-w-0 items-center gap-3 text-sm text-slate-700">
+          <div className="flex min-w-0 items-center gap-3">
             <LanguageSwitch />
-            <span className="min-w-0 truncate">
-              {credentials?.username}
-              {role && <span className="ml-2 rounded bg-slate-200 px-2 py-0.5 text-xs font-medium">{role}</span>}
-            </span>
-            <button
-              type="button"
-              onClick={logout}
-              className="min-h-11 shrink-0 rounded-md border border-slate-300 px-4 font-medium hover:bg-slate-100"
-            >
-              Sign out
-            </button>
+            <AccountMenu username={credentials?.username ?? ''} role={role ?? null} onSignOut={logout} />
           </div>
         </header>
         <PageButtons module={module} />

@@ -95,6 +95,28 @@ def _with_question(outcome: SelectionOutcome, repository, case: Case, petition_t
     return outcome
 
 
+def _single_choices(repository, petition_type: Optional[str], jurisdiction: Optional[str],
+                    language: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """A question with only one possible answer is never asked: that answer is used (e.g. the only state is Tamil Nadu)."""
+    records = None
+    for _ in range(3):
+        missing = [n for n, v in (("petition_type", petition_type), ("jurisdiction", jurisdiction), ("language", language)) if v is None]
+        if not missing:
+            break
+        records = records if records is not None else repository.list_templates(usable_template_statuses())
+        question = build_question("incomplete", missing, records, petition_type, jurisdiction, language, [])
+        if question is None or len(question.options) != 1:
+            break
+        only = question.options[0]
+        if question.field == "petition_type":
+            petition_type = only
+        elif question.field == "language":
+            language = str(only).capitalize()
+        else:
+            jurisdiction = f"{only}, India - Sub Court"  # matched by state, as for a numbered answer
+    return petition_type, jurisdiction, language
+
+
 def run_selection(repository, case: Case, facts: dict, latest_text: str, user: str) -> SelectionOutcome:
     """Updates the case's petition_type, jurisdiction, language, template and status."""
     stated = classify(_sentence(facts, latest_text), None)
@@ -111,6 +133,7 @@ def run_selection(repository, case: Case, facts: dict, latest_text: str, user: s
             petition_type = petition_type or only.petition_type
             jurisdiction, language = jurisdiction or only.jurisdiction, language or only.language
             assumed = True
+    petition_type, jurisdiction, language = _single_choices(repository, petition_type, jurisdiction, language)
     case.petition_type, case.jurisdiction = petition_type, jurisdiction
     case.language = language.lower() if language else None
     missing = [name for name, value in (("petition_type", petition_type), ("jurisdiction", jurisdiction),

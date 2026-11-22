@@ -124,6 +124,10 @@ class FakeCaseRepo:
     def list_chats(self, user_id, limit=100):
         return [c for c in self.s.chats.values() if c.user_id == user_id]
 
+    def empty_chat_ids(self, user_id):
+        used = {m.chat_session_id for m in self.s.messages}
+        return [c.id for c in sorted(self.s.chats.values(), key=lambda c: c.id, reverse=True) if c.user_id == user_id and c.id not in used]
+
     def add_message(self, chat_id, role, content):
         message = ChatMessage(id=self.s.new_id(), chat_session_id=chat_id, role=role, content=content)
         message.created_at = _now()
@@ -176,6 +180,11 @@ class FakeOllama:
         if self.error:
             raise self.error
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+    def ask_json(self, prompt, schema):
+        """The template field reader: this fake finds no further field (tests that need one use their own fake)."""
+        self.field_asks = getattr(self, "field_asks", []) + [prompt]
+        return schema()
 
 
 def _now():

@@ -101,3 +101,15 @@ def test_when_everything_is_given_the_petition_can_be_generated(monkeypatch):
     reply = say(session, chat, model, "Accused name: Ramesh\nFIR number: 123/2020\nPolice station: Anna Nagar\nArrest date: 2020-05-10\n"
                                        "Court city: Chennai\nFacts for the grounds: He is innocent and has no previous case.")
     assert reply.case.can_generate and "Generate petition?" in reply.assistant_message.content
+
+
+def test_facts_typed_before_the_template_was_chosen_still_reach_its_fields(monkeypatch):
+    session, chat = start(monkeypatch)
+    model = FakeFieldModel({"fir_number": "112/2026", "police_station": "Tambaram"})
+    say(session, chat, model, "Bail petition for Tamil Nadu in English. Arrested by Tambaram police in Crime No. 112/2026.")
+    say(session, chat, model, "The accused is Ravi.")
+    first_read = model.asks[0]
+    assert "Crime No. 112/2026" in first_read  # the whole conversation is read the first time this template is filled
+    fields = session.cases[chat.case_id].case_data["fields"]
+    assert fields["fir_number"] == "112/2026" and fields["police_station"] == "Tambaram"
+    assert "Crime No. 112/2026" not in model.asks[-1]  # afterwards only the new message is read

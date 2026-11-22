@@ -4,16 +4,38 @@ import { askDocuments } from '../../ask/services/rag-answers-api';
 import type { RagAnswer } from '../../ask/types';
 import type { useChat } from './use-chat';
 
-/** A question answered from the documents. Kept in this browser tab only (the server stores petition chats, not document answers). */
+/**
+ * A question answered from the documents ('ask') or a free reply from Claude ('chat'). Kept in this browser tab only (the server
+ * stores petition chats, not these turns).
+ */
 export interface AskTurn {
   id: string;
+  kind: 'ask' | 'chat';
   question: string;
   at: string;
   answer: RagAnswer | null;
+  reply: string | null;
   error: string | null;
 }
 
-type Intent = 'draft' | 'ask';
+type Intent = 'draft' | 'ask' | 'chat';
+interface Turn { role: 'user' | 'assistant'; content: string }
+interface Stamped { at: string; turns: Turn[] }
+const HISTORY_TURNS = 12;
+
+function replyToChat(message: string, history: Turn[], petition: string | null): Promise<{ reply: string }> {
+  return apiRequest<{ reply: string }>('/api/chat/reply', { method: 'POST', body: JSON.stringify({ message, history, petition }) });
+}
+
+/** The recent conversation (petition messages and this tab's turns, oldest first), so Claude replies to the moment. */
+function recentHistory(messages: { role: string; content: string; created_at: string }[], turns: AskTurn[]): Turn[] {
+  const stored: Stamped[] = messages.map((m) => ({ at: m.created_at, turns: [{ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }] }));
+  const local: Stamped[] = turns.map((t) => {
+    const answer = t.reply ?? t.answer?.answer ?? '';
+    return { at: t.at, turns: answer ? [{ role: 'user', content: t.question }, { role: 'assistant', content: answer }] : [{ role: 'user', content: t.question }] };
+  });
+  return [...stored, ...local].sort((a, b) => a.at.localeCompare(b.at)).flatMap((s) => s.turns).filter((t) => t.content.trim()).slice(-HISTORY_TURNS);
+}
 
 function routeMessage(message: string, drafting: boolean): Promise<{ intent: Intent }> {
   return apiRequest<{ intent: Intent }>('/api/chat/intent', { method: 'POST', body: JSON.stringify({ message, drafting }) });
@@ -38,13 +60,14 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     }
   }, [pending, activeId, chat]);
 
-  const ask = useCallback(async (question: string, chatKey: string) => {
+  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null) => {
     const id = `${Date.now()}`;
-    const turn: AskTurn = { id, question, at: new Date().toISOString(), answer: null, error: null };
+    const turn: AskTurn = { id, kind, question, at: new Date().toISOString(), answer: null, reply: null, error: null };
     setAskTurns((all) => ({ ...all, [chatKey]: [...(all[chatKey] ?? []), turn] }));
     let done: AskTurn;
     try {
-      done = { ...turn, answer: await askDocuments(question, null) };
+      done = kind === 'chat' ? { ...turn, reply: (await replyToChat(question, history, petition)).reply }
+        : { ...turn, answer: await askDocuments(question, null) };
     } catch (error) {
       const message = error instanceof ApiError && error.status === 404 ? 'not_enabled' : error instanceof Error ? error.message : 'failed';
       done = { ...turn, error: message };
@@ -64,8 +87,8 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     } finally {
       setRouting(false);
     }
-    if (intent === 'ask') {
-      void ask(text, key);
+    if (intent === 'ask' || intent === 'chat') {
+      void ask(text, key, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null);
       return;
     }
     if (activeId !== null) {
@@ -74,10 +97,10 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     }
     const created = await createChat();
     if (created !== null) setPending(text);
-  }, [routing, chat, drafting, ask, key, activeId, createChat]);
+  }, [routing, chat, drafting, ask, key, activeId, createChat, askTurns, view]);
 
   const turns = askTurns[key] ?? [];
-  const asking = turns.some((t) => t.answer === null && t.error === null);
+  const asking = turns.some((t) => t.answer === null && t.reply === null && t.error === null);
   return { submit, askTurns: turns, busy: routing || asking || chat.busy !== 'idle' || pending !== null, routing, drafting,
     clearAsk: () => setAskTurns((all) => ({ ...all, [key]: [] })) };
 }

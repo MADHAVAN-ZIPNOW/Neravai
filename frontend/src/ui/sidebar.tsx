@@ -2,6 +2,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { MsLogo } from './ms-logo';
 import { isPageActive, MODULES } from '../modules/registry';
 
+// selected item: the blue of the Microsoft logo (#00a4ef), white text; the colour icon sits on a white tile
+const SELECTED = 'bg-[#00a4ef] font-semibold text-white shadow-sm';
+const IDLE = 'text-[#323130] hover:bg-[#f3f2f1]';
+
 /** Lists modules only (today: Ingestion). Collapses to icons on narrow screens. */
 export function Sidebar({ activeId }: { activeId: string }) {
   const { pathname } = useLocation();
@@ -14,7 +18,9 @@ export function Sidebar({ activeId }: { activeId: string }) {
       <nav aria-label="Modules">
         <ul className="space-y-1">
           {MODULES.map((module) => {
-            const active = module.id === activeId;
+            // a module whose other pages are listed below it is selected only on its own home page, so one item is lit at a time
+            const home = module.pages.find((page) => page.path === module.homePath);
+            const active = module.id === activeId && (!module.pagesInSidebar || (home ? isPageActive(home, pathname) : true));
             return (
               <li key={module.id}>
                 <Link
@@ -22,10 +28,9 @@ export function Sidebar({ activeId }: { activeId: string }) {
                   title={module.title}
                   aria-label={module.title}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative flex min-h-11 items-center justify-center gap-3 rounded-md px-2 text-sm lg:justify-start ${active ? 'bg-[#eff6fc] font-semibold text-[#201f1e]' : 'text-[#323130] hover:bg-[#f3f2f1]'}`}
+                  className={`relative flex min-h-11 items-center justify-center gap-3 rounded-md px-2 text-sm lg:justify-start ${active ? SELECTED : IDLE}`}
                 >
-                  {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-[#0078d4]" aria-hidden="true" />}
-                  <span aria-hidden="true" className="text-lg">
+                  <span aria-hidden="true" className={`flex rounded-md p-0.5 ${active ? 'bg-white' : ''}`}>
                     {module.icon}
                   </span>
                   <span className="hidden lg:inline">{module.title}</span>
@@ -41,9 +46,9 @@ export function Sidebar({ activeId }: { activeId: string }) {
                             <Link
                               to={page.path}
                               aria-current={pageActive ? 'page' : undefined}
-                              className={`flex min-h-11 items-center gap-3 rounded-md px-2 text-sm ${pageActive ? 'bg-[#eff6fc] font-semibold text-[#201f1e]' : 'text-[#323130] hover:bg-[#f3f2f1]'}`}
+                              className={`flex min-h-11 items-center gap-3 rounded-md px-2 text-sm ${pageActive ? SELECTED : IDLE}`}
                             >
-                              <span aria-hidden="true" className="text-lg">
+                              <span aria-hidden="true" className={`flex rounded-md p-0.5 ${pageActive ? 'bg-white' : ''}`}>
                                 {page.icon}
                               </span>
                               {page.label}

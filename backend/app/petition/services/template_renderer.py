@@ -146,8 +146,10 @@ def _section_blocks(section: SectionDef, text: str, values: dict, blocks: list[B
     return out
 
 
-def render(definition: TemplateDefinition, case_data: dict, today: Optional[date] = None) -> RenderResult:
-    """Raises MissingRequiredFields, InvalidCaseData or UnresolvedPlaceholders; a result is always complete."""
+def render(definition: TemplateDefinition, case_data: dict, today: Optional[date] = None,
+           drafts: Optional[dict[str, list[str]]] = None) -> RenderResult:
+    """Raises MissingRequiredFields, InvalidCaseData or UnresolvedPlaceholders; a result is always complete. `drafts` holds the
+    paragraphs Claude wrote for free-text sections the lawyer left empty (see ai_section_writer); they are numbered here."""
     values = cf.effective_fields(case_data)
     missing = cf.missing_keys(definition.fields, values)
     if missing:
@@ -165,7 +167,9 @@ def render(definition: TemplateDefinition, case_data: dict, today: Optional[date
             result.skipped_sections.append(section.section_id)
             continue
         if section.section_id in definition.ai_section_ids and not context.get(section.section_id):
-            from_facts = _from_lawyer_facts(section.section_id, values, _next_number(result.blocks))
+            drafted = (drafts or {}).get(section.section_id)
+            from_facts = (_numbered(drafted, _next_number(result.blocks)) if drafted
+                          else _from_lawyer_facts(section.section_id, values, _next_number(result.blocks)))
             if from_facts:
                 context[section.section_id] = from_facts
             else:  # no grounds text and no incidents given: say so clearly instead of leaving a gap
@@ -205,3 +209,8 @@ def _from_lawyer_facts(section_id: str, values: dict, start: int = 2) -> str:
     if lines and all(NUMBERED_LINE.match(line) for line in lines):
         return "\n".join(lines)
     return "\n".join(f"{number}. {line}" for number, line in enumerate(lines, start=start))
+
+
+def _numbered(paragraphs: list[str], start: int) -> str:
+    """Drafted paragraphs, numbered to continue the clauses already written."""
+    return "\n".join(f"{number}. {NUMBERED_LINE.sub('', p.strip())}" for number, p in enumerate(paragraphs, start=start) if p.strip())

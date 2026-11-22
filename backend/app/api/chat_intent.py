@@ -1,9 +1,16 @@
-"""POST /api/chat/intent: what one chat message wants (draft a petition, or ask the documents), so the chat needs no mode switch."""
-from fastapi import APIRouter, Depends
+"""The single Lawyer AI chat:
+- POST /api/chat/intent  what one message wants: draft a petition, ask the documents, or general conversation (no mode switch);
+- POST /api/chat/reply   a general reply from Claude that sees the recent conversation (greetings, follow-ups, legal knowledge).
+"""
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.auth import current_user
+from app.petition.services.ollama_client import OllamaError
 from app.services.chat_intent import claude_router, classify
+from app.services.general_chat import reply
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -18,7 +25,31 @@ class IntentResponse(BaseModel):
     source: str
 
 
+class Turn(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., max_length=20000)
+
+
+class ReplyRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=20000)
+    history: List[Turn] = Field(default_factory=list, max_length=40)
+    petition: Optional[str] = Field(None, max_length=300, description="the petition in progress, e.g. 'divorce, Family Court Chennai'")
+
+
+class ReplyResponse(BaseModel):
+    reply: str
+
+
 @router.post("/intent", response_model=IntentResponse)
 def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> IntentResponse:
     intent, source = classify(request.message, request.drafting, claude_router())
     return IntentResponse(intent=intent, source=source)
+
+
+@router.post("/reply", response_model=ReplyResponse)
+def chat_reply(request: ReplyRequest, _user: dict = Depends(current_user)) -> ReplyResponse:
+    try:
+        answer = reply(request.message, [t.model_dump() for t in request.history], request.petition)
+    except OllamaError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
+        raise HTTPException(503, str(error)) from None
+    return ReplyResponse(reply=answer)

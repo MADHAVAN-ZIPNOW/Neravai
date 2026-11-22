@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { text } from '../../ask/labels';
 import { LABELS as ASK } from '../../ask/labels';
 import type { RagAnswer } from '../../ask/types';
+import { RichText } from '../../../ui/rich-text';
 import { CHAT } from '../chat-labels';
 
 function Badge({ label, tone }: { label: string; tone: string }) {
@@ -38,7 +39,10 @@ export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error:
         {answer.partial && <Badge label={text(ASK.partial)} tone="bg-[#fff4ce] text-[#835b00]" />}
         {answer.confidence && <Badge label={`${text(ASK.confidence)}: ${answer.confidence}`} tone="bg-[#f3f2f1] text-[#323130]" />}
       </div>
-      <p className="whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-[#201f1e]">{answer.answer}</p>
+      <div className="px-4 py-3"><RichText text={answer.answer} /></div>
+      {answer.opinion && (
+        <p className="mx-4 mb-3 rounded-md border border-[#ffe8a3] bg-[#fffbeb] px-3 py-1.5 text-xs text-[#835b00]">{text(CHAT.opinion)}</p>
+      )}
       {answer.citations.length > 0 && (
         <div className="border-t border-[#f3f2f1] px-4 py-2.5">
           <div className="flex flex-wrap gap-1.5">
@@ -51,7 +55,6 @@ export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error:
                 className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
                   open === c.marker ? 'border-[#0078d4] bg-[#eff6fc] text-[#004578]' : 'border-[#e1dfdd] text-[#323130] hover:bg-[#f3f2f1]'}`}
               >
-                <span className="font-bold text-[#0078d4]">{c.marker}</span>
                 {text(ASK.document)} {c.document_id} · p.{c.page_start}{c.section ? ` · ${c.section}` : ''}
               </button>
             ))}

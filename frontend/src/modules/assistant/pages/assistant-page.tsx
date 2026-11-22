@@ -62,7 +62,7 @@ export function AssistantPage() {
   return (
     <div className="flex h-full min-h-0 flex-col pt-4" style={FLUENT_FONT}>
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-[#e1dfdd] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
-        <HistoryRail chats={sessions.chats} activeId={activeId} busy={talk.busy} onSelect={(id) => open(id)} onNew={() => void createChat()} />
+        <HistoryRail chats={sessions.chats} activeId={activeId} busy={talk.busy} onSelect={(id) => open(id)} onNew={() => { talk.clearAsk(); void createChat(); }} />
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-[#edebe9] px-5 py-2.5">
