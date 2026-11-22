@@ -35,18 +35,18 @@ export function ConfirmDialog({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-        <h2 id="confirm-title" className="text-lg font-semibold text-slate-900">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+      <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md rounded-xl border border-[#e1dfdd] bg-white p-6 shadow-xl">
+        <h2 id="confirm-title" className="text-lg font-semibold text-[#242424]">
           {title}
         </h2>
-        <p className="mt-2 break-words text-sm text-slate-600">{message}</p>
+        <p className="mt-2 break-words text-sm text-[#424242]">{message}</p>
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <button
             ref={cancelRef}
             type="button"
             onClick={onCancel}
-            className="min-h-11 rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-100"
+            className="min-h-10 rounded border border-[#d1d1d1] bg-white px-4 text-sm font-semibold text-[#242424] hover:bg-[#f5f5f5]"
           >
             Cancel
           </button>

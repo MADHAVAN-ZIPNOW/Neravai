@@ -1,4 +1,5 @@
 import { IngestIcon } from '../../ui/fluent-icons';
+import { ArchiveGlyph, DatabaseGlyph, DocumentGlyph, ImageGlyph, OverviewGlyph, PipelineGlyph, QualityGlyph, QueueGlyph, ScanGlyph, UploadGlyph, WarningGlyph } from '../../ui/page-glyphs';
 import type { DashboardModule } from '../registry';
 import { ArchivePage } from './pages/archive-page';
 import { DatabasePage } from './pages/database-page';
@@ -19,17 +20,17 @@ export const ingestionModule: DashboardModule = {
   icon: <IngestIcon />,
   homePath: '/',
   pages: [
-    { path: '/', label: 'Overview', color: 'blue' },
-    { path: '/documents', label: 'Documents', color: 'emerald' },
-    { path: '/pipeline', label: 'Pipeline View', color: 'violet' },
-    { path: '/ocr', label: 'OCR Quality', color: 'orange' },
-    { path: '/errors', label: 'Errors & Retries', color: 'rose' },
-    { path: '/database', label: 'Database Health', color: 'cyan' },
-    { path: '/queue', label: 'Queue Health', color: 'indigo' },
-    { path: '/images', label: 'Images', color: 'cyan' },
-    { path: '/quality', label: 'Quality', color: 'emerald' },
-    { path: '/archive', label: 'Archive', color: 'indigo' },
-    { path: '/upload', label: 'Upload', color: 'fuchsia' },
+    { path: '/', label: 'Overview', color: 'blue', icon: <OverviewGlyph /> },
+    { path: '/documents', label: 'Documents', color: 'emerald', icon: <DocumentGlyph /> },
+    { path: '/pipeline', label: 'Pipeline View', color: 'violet', icon: <PipelineGlyph /> },
+    { path: '/ocr', label: 'OCR Quality', color: 'orange', icon: <ScanGlyph /> },
+    { path: '/errors', label: 'Errors & Retries', color: 'rose', icon: <WarningGlyph /> },
+    { path: '/database', label: 'Database Health', color: 'cyan', icon: <DatabaseGlyph /> },
+    { path: '/queue', label: 'Queue Health', color: 'indigo', icon: <QueueGlyph /> },
+    { path: '/images', label: 'Images', color: 'cyan', icon: <ImageGlyph /> },
+    { path: '/quality', label: 'Quality', color: 'emerald', icon: <QualityGlyph /> },
+    { path: '/archive', label: 'Archive', color: 'indigo', icon: <ArchiveGlyph /> },
+    { path: '/upload', label: 'Upload', color: 'fuchsia', icon: <UploadGlyph /> },
   ],
   routes: [
     { path: '/', element: <OverviewPage /> },

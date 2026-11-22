@@ -68,7 +68,7 @@ export function ImagesPage() {
   const current = viewing !== null ? items[viewing] : undefined;
 
   return (
-    <div className="flex h-full min-h-[34rem] flex-col gap-2">
+    <div className="flex h-full flex-col gap-2">
       <PageHeader title="Images" subtitle="Photos and ID cards are held here. OK sends one to the pipeline; Not OK sets it aside." />
       <ActionNotice notice={actions.notice} onDismiss={actions.dismissNotice} />
       <SubTabs

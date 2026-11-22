@@ -1,6 +1,7 @@
 """Case operations: view, edit, choose a template, and generate the DOCX draft. Every function works only on the
 signed-in user's own case (another user's id is reported as 'not found'). Nothing here logs case data."""
 import copy
+import json
 import logging
 from typing import Optional
 
@@ -24,6 +25,9 @@ from app.petition.services.template_catalog import (InvalidJurisdiction, Invalid
                                            normalize_jurisdiction, normalize_language, normalize_petition_type)
 from app.petition.services.template_renderer import render
 from app.petition.services.ai_section_writer import draft_sections
+from app.petition.services.petition_composer import compose
+from app.petition.services.petition_proofreader import proofread
+from app.petition.services.template_fixes import save_fix_version
 
 log = logging.getLogger("app.cases")
 CORE_KEYS = ("petition_type", "jurisdiction", "language")
@@ -146,12 +150,44 @@ def _draft_free_text(session: Session, user: str, case_id: int) -> dict:
     return draft_sections(definition, values)
 
 
+def _proofread_first(session: Session, user: str, case_id: int, drafts: dict,
+                     fix: Optional[dict] = None) -> tuple[Optional[list], list[str], str]:
+    """Renders once without a lock, then Claude writes the petition from the stored template (petition_composer), or, if that
+    fails its checks, proofreads the filled-in draft (petition_proofreader). Returns (Claude's blocks or None, notes,
+    a snapshot of the case data) so the locked step can use the proofread text only if the case did not change meanwhile."""
+    with session.begin():
+        case = own_case(CaseRepository(session), user, case_id)
+        definition = load_definition(session, case)
+        snapshot = json.dumps(case.case_data or {}, sort_keys=True, default=str)
+        values = cf.effective_fields(case.case_data or {})
+        if definition is None or definition.status not in usable_template_statuses():
+            return None, [], snapshot
+        try:
+            rendered = render(definition, case.case_data or {}, drafts=drafts)
+        except Exception:  # noqa: BLE001 - the locked step raises the same error with its proper message
+            return None, [], snapshot
+    fixes: list = []
+    composed = compose(definition, values, rendered.blocks, fixes_out=fixes)  # Claude writes the petition from the stored template
+    if composed is not None:
+        log.info("petition written case_id=%s writer=composer", case_id)
+        if fix is not None and fixes:  # mistakes in the template's own wording: saved after the petition as a new draft version
+            fix.update(template_id=definition.template_id, values=values, fixes=fixes)
+        return composed[0], composed[1], snapshot
+    blocks, notes = proofread(rendered.blocks, values)  # fallback: Claude corrects the filled-in draft
+    log.info("petition written case_id=%s writer=%s", case_id, "proofreader" if blocks is not rendered.blocks or notes else "none")
+    if blocks is rendered.blocks and not notes:
+        return None, [], snapshot  # Claude off or failed: the petition is built as rendered, and not marked proofread
+    return blocks, notes, snapshot
+
+
 def generate_document(session: Session, user: str, case_id: int, template_storage: Optional[LocalTemplateStorage] = None,
                       generated_storage: Optional[GeneratedStorage] = None) -> GenerateResponse:
     """Validates, renders, builds the DOCX and stores it, all in one transaction; the file is removed if the
     database step fails. Raises the renderer's errors for missing details, bad dates or leftover placeholders."""
     template_storage, generated_storage = template_storage or LocalTemplateStorage(), generated_storage or GeneratedStorage()
     drafts = _draft_free_text(session, user, case_id)  # Claude writes before the transaction, so no row is locked meanwhile
+    fix: dict = {}
+    proofread_blocks, notes, snapshot = _proofread_first(session, user, case_id, drafts, fix)  # also before the lock
     written: Optional[str] = None
     try:
         with session.begin():
@@ -164,17 +200,22 @@ def generate_document(session: Session, user: str, case_id: int, template_storag
                 raise TemplateNotUsable()
             result = render(definition, case.case_data or {}, drafts=drafts)  # the lawyer's own gaps are reported first
             template_file = template_storage.get_template_file_path(definition.template_id, lambda _id: definition.file_path)
-            data = build_docx(template_file, result.blocks)
+            unchanged = proofread_blocks is not None and json.dumps(case.case_data or {}, sort_keys=True, default=str) == snapshot
+            data = build_docx(template_file, proofread_blocks if unchanged else result.blocks)  # proofread only if the case is the same
             document = repo.add_document(case, user)
             written = generated_storage.write(case.id, document.id, data)
             document.file_path, case.status = written, "generated"
             response = GenerateResponse(document_id=document.id, status="draft", pending_sections=result.pending_sections,
-                                        download_url=f"/api/generated-documents/{document.id}/download")
+                                        download_url=f"/api/generated-documents/{document.id}/download",
+                                        proofread=unchanged, review_notes=notes if unchanged else [])
     except Exception:
         if written:
             generated_storage.delete(written)
         raise
-    log.info("document generated case_id=%s document_id=%s user=%s", case_id, response.document_id, user)
+    log.info("document generated case_id=%s document_id=%s user=%s claude_text_used=%s", case_id, response.document_id, user,
+             response.proofread)
+    if fix.get("fixes") and response.proofread:
+        response.template_fix_version = save_fix_version(session, fix["template_id"], fix["fixes"], fix["values"], user)
     return response
 
 

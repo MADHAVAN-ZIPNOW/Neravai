@@ -84,3 +84,12 @@ def check_claude_facts(sections: list[TemplateSegment], review: Optional[Review]
     if "(audit unavailable)" in review.leftovers:
         return Check(name, "warn", "The independent Claude audit could not run; read the template carefully.")
     return Check(name, "fail", f"{len(left)} case fact(s) still in the text") if left else Check(name, "pass")
+
+
+def facts_still_left(sections: list[TemplateSegment], review: Optional[Review], registry: Registry) -> list[str]:
+    """The facts (from Claude's list, its audit and the rules) still written in the template: what a repair must remove."""
+    if review is None:
+        return []
+    text = "\n".join(s.text for s in sections)
+    found = review.removed_facts + [f for f in review.leftovers if f != "(audit unavailable)"] + [f.value for f in registry.facts]
+    return facts_left(text, found)

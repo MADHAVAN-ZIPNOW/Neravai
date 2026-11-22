@@ -33,6 +33,6 @@ export function ImageThumb({ path, status, alt }: ImageThumbProps) {
   }, [path, status]);
 
   if (failed) return <div className="flex h-full items-center justify-center px-2 text-center text-xs text-slate-500">Cannot preview this file</div>;
-  if (!url) return <div className="h-full animate-pulse bg-slate-100" aria-label="Loading preview" />;
+  if (!url) return <div className="fluent-skeleton h-full rounded-none" aria-label="Loading preview" />;
   return <img src={url} alt={alt} className="h-full w-full object-cover" />;
 }

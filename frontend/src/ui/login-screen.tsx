@@ -90,7 +90,7 @@ export function LoginScreen() {
             </p>
           )}
           <button type="submit" disabled={busy} className="mt-8 min-h-12 w-full rounded-lg bg-[#0f2a43] px-4 text-base font-semibold text-white shadow-md transition hover:bg-[#16375a] disabled:opacity-60">
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy ? <span className="inline-flex items-center justify-center gap-2.5"><span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Signing in…</span> : 'Sign in'}
           </button>
           <p className="mt-6 text-center text-xs text-slate-500">Use only the account given to you. Draft petitions are for advocate review.</p>
         </form>

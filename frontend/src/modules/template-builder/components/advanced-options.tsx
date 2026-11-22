@@ -87,13 +87,13 @@ export function AdvancedOptions({ build, actions, editable }: AdvancedOptionsPro
         </label>
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <Button className="bg-slate-700 hover:bg-slate-800" disabled={!editable || actions.busy} onClick={() => void actions.updatePreview(changes)}>
+        <Button variant="secondary" disabled={!editable || actions.busy} onClick={() => void actions.updatePreview(changes)}>
           Update name
         </Button>
-        <Button className="bg-emerald-700 hover:bg-emerald-800" disabled={saveDisabled} onClick={() => void actions.save(changes, 'draft')}>
+        <Button variant="secondary" disabled={saveDisabled} onClick={() => void actions.save(changes, 'draft')}>
           Save draft
         </Button>
-        <Button className="bg-violet-700 hover:bg-violet-800" disabled={saveDisabled} onClick={() => void actions.save(changes, 'ready_for_legal_review')}>
+        <Button disabled={saveDisabled} onClick={() => void actions.save(changes, 'ready_for_legal_review')}>
           Save for legal review
         </Button>
       </div>

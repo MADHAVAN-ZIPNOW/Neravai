@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.petition.builder import extract_cache, source_storage
 from app.petition.builder.batch_compare import common_hashes, known_from_hashes
 from app.petition.builder.extract import MAX_BYTES
-from app.petition.builder.claude_review import reviewer_for_builds
+from app.petition.builder.claude_review import repairer_for_builds, reviewer_for_builds
 from app.petition.builder.pipeline import build_template
 from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
@@ -191,7 +191,8 @@ def _rebuild(factory, build_id: int, common: set[str], group_size: int, ollama) 
             return BuildRepository(session).candidates(petition_type, language)
 
     outcome = build_template(extracted, str(build_id), asker, candidates, names, lambda *_args: None, asker.summary(),
-                             known_from_hashes(common), reviewer=reviewer_for_builds())
+                             known_from_hashes(common), reviewer=reviewer_for_builds(),
+                             repairer=repairer_for_builds())
     outcome.report["stats"]["model"] = asker.summary()
     outcome.report["stats"]["refined_with"] = group_size
     with factory() as session, session.begin():

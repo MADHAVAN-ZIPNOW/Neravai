@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { Button } from '../../../ui/button';
-import { ErrorView, LoadingView } from '../../../ui/view-states';
+import { ErrorView, LoadingView, ProgressBar } from '../../../ui/view-states';
 import type { BatchUpload } from '../hooks/use-batch-upload';
 import { formatList } from '../lib/check-files';
 import type { BatchLimits } from '../types';
@@ -56,8 +56,20 @@ export function UploadCard({ canUpload, limits, limitsError, onRetryLimits, uplo
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
-      className={`flex flex-col gap-2 rounded-lg border-2 border-dashed p-2 ${dragging ? 'border-fuchsia-600 bg-fuchsia-50' : 'border-transparent'}`}
+      className={`flex flex-col gap-3 rounded-lg border border-dashed px-4 py-4 transition-colors ${
+        dragging ? 'border-[#0f6cbd] bg-[#ebf3fc]' : 'border-[#c8c6c4] bg-[#faf9f8]'}`}
     >
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#ebf3fc] text-[#0f6cbd]">
+          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 14H5a3.5 3.5 0 0 1-.4-7A5 5 0 0 1 14.3 6 3.5 3.5 0 0 1 15 13h-1M10 9v8M7.5 11.5 10 9l2.5 2.5" />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#242424]">{sending ? 'Uploading…' : 'Drag petitions or a ZIP here'}</p>
+          <p className="text-xs text-[#616161]">PDF, Word, scans or photos, or one ZIP of many</p>
+        </div>
+      </div>
       <input
         ref={inputRef}
         type="file"
@@ -67,8 +79,8 @@ export function UploadCard({ canUpload, limits, limitsError, onRetryLimits, uplo
         aria-label="Choose petition files"
         onChange={(event) => handleFiles(event.target.files)}
       />
-      <Button disabled={disabled} onClick={() => inputRef.current?.click()} className="bg-fuchsia-700 hover:bg-fuchsia-800">
-        {sending ? 'Uploading…' : 'Choose files or a ZIP, or drop them here'}
+      <Button disabled={disabled} onClick={() => inputRef.current?.click()} className="self-start">
+        Browse files
       </Button>
       <p className="text-xs text-slate-600">
         {canUpload
@@ -85,15 +97,13 @@ export function UploadCard({ canUpload, limits, limitsError, onRetryLimits, uplo
               aria-valuemin={0}
               aria-valuemax={upload.total}
               aria-valuenow={upload.sent}
-              className="h-2 overflow-hidden rounded-full bg-slate-200"
+              className="h-1 overflow-hidden rounded-full bg-[#e0e0e0]"
             >
-              <div className="h-full rounded-full bg-fuchsia-600 transition-all" style={{ width: `${(100 * upload.sent) / upload.total}%` }} />
+              <div className="h-full rounded-full bg-[#0f6cbd] transition-all" style={{ width: `${(100 * upload.sent) / upload.total}%` }} />
             </div>
           )}
           {upload.kind === 'zip' && sending && (
-            <div role="progressbar" aria-label="Uploading the ZIP" className="h-2 overflow-hidden rounded-full bg-slate-200">
-              <div className="h-full w-1/2 animate-pulse rounded-full bg-fuchsia-600" />
-            </div>
+            <ProgressBar label="Uploading the ZIP" />
           )}
           <p className="text-sm text-slate-800">{progressText(upload)}</p>
           {upload.error && (

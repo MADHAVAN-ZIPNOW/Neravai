@@ -85,8 +85,10 @@ notes: short notes for the reviewing lawyer (what you were unsure about), no cli
 AUDIT_SYSTEM = """You audit a petition TEMPLATE for a law firm. A template must contain no case-specific fact: no names of real people,
 no ages, addresses, villages, dates or years of this case, case/crime/FIR numbers, amounts, ID or property numbers, police stations, or
 charge sections of a specific case. {{variables}}, statute names, the sections a petition is filed under, court-type words and general
-legal wording are fine. List every case-specific fact still present, spelled exactly as it appears in the template. Return an empty
-list if there is none."""
+legal wording are fine. You also get the ORIGINAL petition: any sentence or phrase of the template that retells THIS case's story
+(its incidents, allegations, events, what the parties did) is a leftover too, even with the names removed, because the story must be
+a {{facts_paragraph}} / {{grounds_section}} variable. List every case-specific fact or story phrase still present, quoted exactly as
+it appears in the template (a short exact phrase, not a paraphrase). Return an empty list if there is none."""
 
 
 @dataclass
@@ -149,15 +151,17 @@ def review(source_text: str, draft: list[dict], vocabulary: list[str], run_query
                     notes=[str(n)[:300] for n in data.get("notes", [])][:10])
     if not result.sections:
         raise ReviewFailed("no_sections")
-    result.leftovers = audit("\n\n".join(s["text"] for s in result.sections), run_query)
+    result.leftovers = audit("\n\n".join(s["text"] for s in result.sections), run_query, source_text)
     return result
 
 
-def audit(template_text: str, run_query: Optional[Callable] = None) -> list[str]:
+def audit(template_text: str, run_query: Optional[Callable] = None, source_text: str = "") -> list[str]:
     """An independent Claude read of the finished text: the case facts it still sees (only those really present in the text)."""
-    data = _ask(f"TEMPLATE:\n<<<\n{template_text}\n>>>", AUDIT_SYSTEM, AUDIT_SCHEMA, run_query, effort="medium")
-    if data is None:
-        return ["(audit unavailable)"]
+    original = f"\n\nORIGINAL PETITION:\n<<<\n{source_text[:MAX_SOURCE_CHARS]}\n>>>" if source_text else ""
+    try:
+        data = _ask(f"TEMPLATE:\n<<<\n{template_text}\n>>>{original}", AUDIT_SYSTEM, AUDIT_SCHEMA, run_query, effort="medium")
+    except ReviewFailed:
+        return ["(audit unavailable)"]  # never treated as clean: check_claude_facts turns this into a warning
     return [f for f in (str(x).strip() for x in data.get("leftover_facts", [])) if len(f) >= 2 and f in template_text]
 
 
@@ -177,3 +181,10 @@ def reviewer_for_builds() -> Optional[Callable[[str, list[dict], list[str]], Opt
     from app.petition.services.claude_petition_client import petition_provider
 
     return review if enabled() and petition_provider() == "claude" and token_ready() else None
+
+
+def repairer_for_builds() -> Optional[Callable]:
+    """Claude repairing its own template when the checks find a problem; on whenever the reviewer is on."""
+    from app.petition.builder.claude_repair import repair
+
+    return repair if reviewer_for_builds() is not None else None

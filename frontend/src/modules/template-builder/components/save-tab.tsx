@@ -86,17 +86,17 @@ export function SaveTab({ build, onChanged, onDiscarded }: SaveTabProps) {
       {actions.message && <p role="status" className="line-clamp-2 shrink-0 break-words text-sm text-green-800">{actions.message}</p>}
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {showPrimary && isAdmin && (
-          <Button className="bg-emerald-700 hover:bg-emerald-800" disabled={actions.busy} onClick={() => void actions.publish()}>
+          <Button disabled={actions.busy} onClick={() => void actions.publish()}>
             Publish for users
           </Button>
         )}
         {showPrimary && !isAdmin && (
-          <Button className="bg-violet-700 hover:bg-violet-800" disabled={actions.busy} onClick={() => void actions.save({}, 'ready_for_legal_review')}>
+          <Button disabled={actions.busy} onClick={() => void actions.save({}, 'ready_for_legal_review')}>
             Send for legal review
           </Button>
         )}
         {blocked && build.status === 'failed' && canUpload && (
-          <Button className="bg-orange-700 hover:bg-orange-800" disabled={actions.busy} onClick={() => void actions.retry()}>
+          <Button variant="secondary" disabled={actions.busy} onClick={() => void actions.retry()}>
             Retry
           </Button>
         )}

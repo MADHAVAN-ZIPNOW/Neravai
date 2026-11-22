@@ -7,6 +7,7 @@ import { ErrorView, LoadingView } from '../../../ui/view-states';
 import { BatchPanel } from '../components/batch-panel';
 import { BuildListView } from '../components/build-list';
 import { BuildReview } from '../components/build-review';
+import { TemplateUpdates } from '../components/template-updates';
 import { UploadCard } from '../components/upload-card';
 import { useBatchUpload } from '../hooks/use-batch-upload';
 import { useBuilds } from '../hooks/use-builds';
@@ -30,6 +31,7 @@ export function TemplateBuilderPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title="Template Builder" subtitle="Turn past petitions into reusable templates. Client facts are removed automatically." />
+      <TemplateUpdates />
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="flex min-h-0 flex-col gap-4">
           <Card title="Upload petitions">

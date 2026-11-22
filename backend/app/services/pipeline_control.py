@@ -9,6 +9,8 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from app.core.config import settings
 from app.core.fsutil import DATA_FOLDERS, data_dir
 from app.core.queueing import publish_job
+from redis.exceptions import RedisError
+
 from app.core.redis_client import get_redis, list_workers
 from app.db.connection import db
 from app.db.jobs_repo import TERMINAL_STATUSES, add_event, audit, stale_open_jobs
@@ -64,7 +66,12 @@ def files_in_pipeline() -> Set[str]:
 
     Walked once per call: a stat per source file is far too slow across the Docker mount.
     """
-    found: Set[str] = held_paths_ever()  # held images count even after the person deletes them from the folder
+    found: Set[str] = set()
+    if _queue["ok"]:
+        try:
+            found = held_paths_ever()  # held images count even after the person deletes them from the folder
+        except RedisError:  # queue down: the folders below are still counted
+            found = set()
     for folder in DATA_FOLDERS:
         root = data_dir(folder)
         for current, dirs, names in os.walk(root):
@@ -123,9 +130,25 @@ def without_working_jobs(jobs: List[dict], working_ids: Set[int]) -> List[dict]:
     return [job for job in jobs if job["id"] not in working_ids]
 
 
+_queue = {"ok": True}  # the last answer of queue_reachable(), set at the start of each backlog refresh
+
+
+def queue_reachable() -> bool:
+    """Whether the job queue (Redis) answers. The dashboard shows the counts it can either way."""
+    try:
+        return bool(get_redis().ping())
+    except RedisError:
+        return False
+
+
 def working_job_ids() -> Set[int]:
-    """Job ids that a worker's heartbeat says it is busy with at this moment."""
-    return {w["job_id"] for w in list_workers() if w.get("status") == "busy" and w.get("job_id")}
+    """Job ids that a worker's heartbeat says it is busy with at this moment (none known when the queue is down)."""
+    if not _queue["ok"]:
+        return set()
+    try:
+        return {w["job_id"] for w in list_workers() if w.get("status") == "busy" and w.get("job_id")}
+    except RedisError:
+        return set()
 
 
 def parked_jobs(conn) -> List[dict]:
@@ -140,11 +163,17 @@ def pick_documents_to_rerun(flagged: Iterable[int], already_done: Set[int], busy
 def documents_to_rerun(conn) -> List[int]:
     """Documents whose stored text is unreadable, or that finished with nothing searchable (photos excluded)."""
     flagged = set(quality_audit.audit()["unreadable_document_ids"]) | set(finished_empty_document_ids(conn))
-    done = {int(item) for item in get_redis().smembers(RERUN_KEY)}
+    done: Set[int] = set()
+    if _queue["ok"]:
+        try:
+            done = {int(item) for item in get_redis().smembers(RERUN_KEY)}
+        except RedisError:  # queue down: nothing can be re-run now anyway, so report none as done
+            done = set()
     return pick_documents_to_rerun(flagged, done, busy_document_ids(conn, list(TERMINAL_STATUSES)))
 
 
 def compute_backlog() -> dict:
+    _queue["ok"] = queue_reachable()  # asked once: when the queue is down the other lookups skip it instead of each timing out
     available = os.path.isdir(settings.source_root)
     files = sorted(source_file_set()) if available else []  # the 5-minute cached listing, not a fresh walk
     taken = files_in_pipeline()
@@ -163,6 +192,7 @@ def compute_backlog() -> dict:
         "rerun_documents": len(rerun),
         "batch_size": BATCH_DEFAULT,
         "loading": loader_status(),
+        "queue_available": _queue["ok"],
     }
 
 

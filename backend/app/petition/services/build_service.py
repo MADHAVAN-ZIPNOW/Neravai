@@ -13,7 +13,7 @@ from app.petition.builder import duplicate_archive, extract_cache, source_storag
 from app.petition.builder.extract import UnsupportedFile, detect_kind, extract
 from app.petition.builder.textutil import PLACEHOLDER, norm
 from app.petition.builder.llm import ClauseAsker
-from app.petition.builder.claude_review import reviewer_for_builds
+from app.petition.builder.claude_review import repairer_for_builds, reviewer_for_builds
 from app.petition.builder.pipeline import build_template
 from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
@@ -172,7 +172,7 @@ def run_build(build_id: int, ollama: Optional[Callable[[], OllamaClient]] = peti
                 return BuildRepository(session).candidates(petition_type, language)
 
         outcome = build_template(extracted, str(build_id), asker, candidates, names, write, asker.summary(),
-                                 reviewer=reviewer_for_builds())
+                                 reviewer=reviewer_for_builds(), repairer=repairer_for_builds())
         outcome.report["stats"]["model"] = asker.summary()
         _apply_notes(outcome.report, notes)
         with factory() as session, session.begin():

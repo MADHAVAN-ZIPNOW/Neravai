@@ -6,7 +6,7 @@ export function Table({ children, label }: { children: ReactNode; label: string 
     <div className="overflow-x-auto overflow-y-hidden">
       <table
         aria-label={label}
-        className="min-w-full divide-y divide-slate-200 text-left text-sm [&_tbody_tr]:h-14 [&_thead_th]:h-10"
+        className="min-w-full divide-y divide-[#e1dfdd] text-left text-sm [&_tbody_tr]:h-14 [&_tbody_tr:hover]:bg-[#f5f5f5] [&_thead_th]:h-10 [&_thead]:bg-[#faf9f8]"
       >
         {children}
       </table>
@@ -16,7 +16,7 @@ export function Table({ children, label }: { children: ReactNode; label: string 
 
 export function Th({ children }: { children?: ReactNode }) {
   return (
-    <th scope="col" className="whitespace-nowrap px-3 font-medium text-slate-600">
+    <th scope="col" className="whitespace-nowrap px-3 text-xs font-semibold text-[#616161]">
       {children}
     </th>
   );
@@ -31,7 +31,7 @@ interface TdProps extends TdHTMLAttributes<HTMLTableCellElement> {
 
 export function Td({ children, className = '', clamp = false, width = '', ...rest }: TdProps) {
   return (
-    <td className={`px-3 py-1 align-middle text-slate-800 ${clamp ? '' : `${width} ${className}`}`} {...rest}>
+    <td className={`px-3 py-1 align-middle text-[#242424] ${clamp ? '' : `${width} ${className}`}`} {...rest}>
       {clamp ? <div className={`line-clamp-2 break-words ${width} ${className}`}>{children}</div> : children}
     </td>
   );

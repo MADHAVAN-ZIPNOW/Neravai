@@ -63,6 +63,8 @@ export interface PipelineBacklog {
   /** Documents with unreadable or nothing-searchable text that the Run button will read again. */
   rerun_documents: number;
   batch_size: number;
+  /** False when the job queue (Redis) does not answer: counts still show, running the pipeline must wait. */
+  queue_available?: boolean;
 }
 
 export interface RetrievalScores {

@@ -87,6 +87,9 @@ class GenerateResponse(BaseModel):
     status: Literal["draft", "reviewed", "approved"]
     download_url: str
     pending_sections: list[str]
+    proofread: bool = False  # Claude proofread the petition before it was built (petition_proofreader)
+    review_notes: list[str] = Field(default_factory=list)  # what Claude could not fix, for the lawyer to check
+    template_fix_version: Optional[str] = None  # a new DRAFT version of the template with mistakes Claude fixed, for the admin to approve
 
 
 class ModelStatus(BaseModel):

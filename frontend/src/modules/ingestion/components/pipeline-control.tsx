@@ -72,6 +72,12 @@ export function PipelineControl() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <ActionNotice notice={notice} onDismiss={() => setNotice(null)} />
+      {data.queue_available === false && (
+        <div role="status" className="flex shrink-0 items-start gap-2.5 rounded-md border border-[#fde8a3] bg-[#fffcf0] px-3 py-2 text-sm text-[#835b00]">
+          <span aria-hidden className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#eaa300] text-[10px] font-bold text-white">!</span>
+          <span><strong className="font-semibold">Job queue is offline.</strong> The counts below are current, but runs start once the queue service is back.</span>
+        </div>
+      )}
       {/* The buttons come first: in a short window the card clips from the bottom, and they must never be the part cut off. */}
       {isAdmin ? (
         <div className="flex shrink-0 flex-wrap items-center gap-3">

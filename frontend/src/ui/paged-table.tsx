@@ -31,7 +31,7 @@ export function TableView<T>({ label, columns, rows, rowKey }: TableViewProps<T>
           ))}
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100">
+      <tbody className="divide-y divide-[#f3f2f1]">
         {rows.map((row) => (
           <tr key={rowKey(row)}>
             {columns.map((column) => (

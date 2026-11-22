@@ -96,7 +96,7 @@ export function AllDonePopup({ metrics }: { metrics: OverviewMetrics | null }) {
           type="button"
           autoFocus
           onClick={close}
-          className="mt-5 min-h-11 w-full rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800"
+          className="mt-5 min-h-11 w-full rounded bg-[#0f6cbd] px-4 text-sm font-semibold text-white hover:bg-[#115ea3]"
         >
           Thank you
         </button>

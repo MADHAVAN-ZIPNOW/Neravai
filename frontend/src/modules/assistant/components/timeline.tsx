@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { MsBadge } from '../../../ui/ms-logo';
 import { RichText } from '../../../ui/rich-text';
+import { Spinner } from '../../../ui/view-states';
 import { text } from '../../ask/labels';
 import { CHAT } from '../chat-labels';
 import type { AskTurn } from '../hooks/use-conversation';
@@ -41,9 +42,9 @@ function ChatReply({ content }: { content: string }) {
 function Working({ label }: { label: string }) {
   return (
     <Assistant>
-      <div className="flex items-center gap-3 text-sm text-[#605e5c]" role="status">
+      <div className="flex items-center gap-2.5 pt-1 text-sm text-[#424242]" role="status">
+        <Spinner size={20} />
         {label}
-        <span className="fluent-bar h-[3px] w-24 overflow-hidden rounded-full bg-[#edebe9]" aria-hidden />
       </div>
     </Assistant>
   );

@@ -11,8 +11,8 @@ import { PageButtons } from './page-buttons';
 import { Sidebar } from './sidebar';
 
 /**
- * Exactly one viewport tall. Pages are laid out to fit it without scrolling; the main area only scrolls as a
- * safety net, when a page has a minimum height and the window is shorter than that (small laptop screens, zoom).
+ * Exactly one viewport tall, and nothing scrolls: pages fit the window and page their content (Prev/Next). The page bar is
+ * one line (extra pages go into "More"), so it never pushes the page down.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { credentials, logout } = useAuth();
@@ -32,7 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <PageButtons module={module} />
-        <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-4">
+        <main className="min-h-0 flex-1 overflow-hidden bg-[#faf9f8] px-5 pb-4 pt-3">
           <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
         </main>
       </div>

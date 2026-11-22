@@ -1,12 +1,12 @@
 """The builder pipeline: extracted text in, draft template JSON plus a review report out. Pure orchestration; it
 touches no database and no file, so every step can be tested with plain text. Stage names are shown in the dashboard."""
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Optional
 
 from pydantic import ValidationError
 
-from app.petition.builder import claude_apply, verify
+from app.petition.builder import claude_apply, claude_repair, verify
 from app.petition.builder.claude_review import Review, ReviewFailed
 from app.petition.builder.assemble import assemble
 from app.petition.builder.batch_compare import fingerprints
@@ -79,7 +79,8 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
                    candidates: Callable[[str, str], list[Candidate]], existing_names: set[str],
                    progress: Progress, model_summary: Optional[dict] = None,
                    extra_known: Optional[Callable[[str], bool]] = None,
-                   reviewer: Optional[Callable[[str, list[dict], list[str]], Optional[Review]]] = None) -> BuildOutcome:
+                   reviewer: Optional[Callable[[str, list[dict], list[str]], Optional[Review]]] = None,
+                   repairer: Optional[Callable[[str, list, list[str]], Optional["claude_repair.Repair"]]] = None) -> BuildOutcome:
     """`extra_known` says whether a sentence is wording that the other petitions of this batch share. `reviewer` is Claude finishing the
     template from the original text and the rules draft (claude_review.review); its work is applied, then checked like everything else."""
     done = _timed(progress, "segment")
@@ -134,7 +135,26 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
             flags.append(Flag("info", "auto_repaired", f"{repaired} left-over piece(s) were removed in a second pass. Please read the Page view."))
             checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
             checks.append(claude_apply.check_claude_facts(sections, claude, registry))
-    pairs = [(s.section_id, s.text) for s in sections]
+    kept: list[str] = []
+    for _round in range(claude_repair.MAX_ROUNDS if (claude is not None and repairer is not None) else 0):
+        problems = claude_repair.failed_problems(checks, sections, claude_apply.facts_still_left(sections, claude, registry))
+        if not problems:
+            break
+        progress("claude_repair", "started", f"{len(problems)} problem(s) sent to Claude", 0)
+        fixed = repairer("\n".join(p.text for p in extracted.paras), sections, problems)
+        if fixed is None:
+            break
+        claude = replace(claude, sections=fixed.sections, variables=claude.variables + fixed.variables,
+                         removed_facts=claude.removed_facts + fixed.removed_facts, leftovers=fixed.leftovers, notes=[])
+        sections, identity, _ = claude_apply.apply(sections, registry, identity, claude)
+        verify.sweep(sections, registry)
+        kept = fixed.kept_legal
+        checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
+        checks.append(claude_apply.check_claude_facts(sections, claude, registry))
+        checks = claude_repair.adjust_checks(checks, sections, claude, kept)
+        flags.append(Flag("info", "claude_repaired", f"Claude fixed {len(problems)} problem(s) the checks found; everything was checked again."))
+        progress("claude_repair", "done", "fixed and re-checked", 0)
+    pairs =[(s.section_id, s.text) for s in sections]
     suggestion: Suggestion = suggest(pairs, found)
     name, version = resolve(suggestion.decision if suggestion.decision != "duplicate" else "new_template", identity,
                             suggestion.base_template_name, suggestion.base_version, None, existing_names)

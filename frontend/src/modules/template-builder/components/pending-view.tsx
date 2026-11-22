@@ -1,5 +1,6 @@
 import { useRole } from '../../../hooks/role';
 import { Button } from '../../../ui/button';
+import { ProgressBar, Spinner } from '../../../ui/view-states';
 import { useBuildActions } from '../hooks/use-build-actions';
 import type { BuildSummary } from '../types';
 
@@ -17,13 +18,19 @@ export function PendingView({ build, onChanged, onDiscarded }: PendingViewProps)
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-      <p className="text-sm text-slate-800">
-        {failed ? 'This build did not finish.' : `Working on it: ${build.stage ?? 'waiting'} (${build.progress}%)`}
-      </p>
+      {failed ? (
+        <p className="text-sm text-slate-800">This build did not finish.</p>
+      ) : (
+        <div role="status" className="flex w-full max-w-sm flex-col items-center gap-3">
+          <Spinner />
+          <p className="text-sm text-[#424242]">Building the template: {build.stage ?? 'waiting'} &middot; {build.progress}%</p>
+          <ProgressBar value={build.progress} label="Build progress" />
+        </div>
+      )}
       {actions.error && <p role="alert" className="line-clamp-3 break-words text-sm text-red-700">{actions.error}</p>}
       {failed && canUpload && (
         <div className="flex gap-2">
-          <Button className="bg-orange-700 hover:bg-orange-800" disabled={actions.busy} onClick={() => void actions.retry()}>
+          <Button variant="secondary" disabled={actions.busy} onClick={() => void actions.retry()}>
             Retry
           </Button>
           <Button variant="danger" disabled={actions.busy} onClick={() => void actions.discard()}>

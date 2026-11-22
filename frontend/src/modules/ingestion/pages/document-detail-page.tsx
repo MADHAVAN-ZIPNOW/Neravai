@@ -28,7 +28,7 @@ export function DocumentDetailPage() {
   const doc = document.data;
 
   return (
-    <div className="flex h-full min-h-[40rem] flex-col gap-3">
+    <div className="flex h-full flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="truncate text-lg font-semibold text-slate-900" title={doc.file_name}>

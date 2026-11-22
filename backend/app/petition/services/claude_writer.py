@@ -37,13 +37,14 @@ def ask_text(system: str, prompt: str, run_query: Optional[RunQuery] = None, eff
     return text.strip() or None
 
 
-def ask_json(system: str, prompt: str, schema: dict, run_query: Optional[RunQuery] = None, effort: str = "medium") -> Optional[Any]:
+def ask_json(system: str, prompt: str, schema: dict, run_query: Optional[RunQuery] = None, effort: str = "medium",
+             timeout_s: float = TIMEOUT_S) -> Optional[Any]:
     """Claude's structured answer (validated by the SDK against `schema`), or None."""
     if run_query is None and not enabled():
         return None
     options = subscription_options(model(), system, effort, output_format={"type": "json_schema", "schema": schema}, max_turns=4)
     try:
-        result = final_result(run_sync(run_query or sdk_query, prompt, options, TIMEOUT_S))
+        result = final_result(run_sync(run_query or sdk_query, prompt, options, timeout_s))
     except ClaudeCallError as error:
         log.warning("claude_writer json failed code=%s", error.code)
         return None

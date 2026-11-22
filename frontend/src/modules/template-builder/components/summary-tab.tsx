@@ -37,7 +37,7 @@ export function SummaryTab({ build }: { build: BuildDetail }) {
       <div className="min-h-0 overflow-hidden">
         <div className="mb-2" role="progressbar" aria-valuenow={build.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Build progress">
           <div className="h-3 overflow-hidden rounded-full bg-slate-200">
-            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${build.progress}%` }} />
+            <div className="h-full rounded-full bg-[#0f6cbd] transition-all" style={{ width: `${build.progress}%` }} />
           </div>
           <p className="mt-1 text-xs text-slate-600">
             {build.stage ? formatLabel(build.stage) : 'Waiting'} · {build.progress}%

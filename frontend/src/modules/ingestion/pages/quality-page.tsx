@@ -45,7 +45,7 @@ export function QualityPage() {
   const card = useLiveData(ingestionApi.scorecard, []);
   const data = card.data;
   return (
-    <div className="flex h-full min-h-[34rem] flex-col gap-3">
+    <div className="flex h-full flex-col gap-3">
       <PageHeader title="Quality" subtitle="How reliable is what is stored? Unreadable text caps the grade." />
       {card.loading && !data && <LoadingView />}
       {card.error && !data && <ErrorView message={card.error} onRetry={card.reload} />}

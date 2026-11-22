@@ -26,3 +26,21 @@ def test_batch_size_is_capped_but_can_be_large():
     from app.services import pipeline_control
 
     assert pipeline_control.BATCH_MAX >= 3200  # "all remaining" of the full case-file set must be selectable
+
+
+def test_a_missing_job_queue_is_reported_not_crashed(monkeypatch):
+    from redis.exceptions import ConnectionError as RedisDown
+
+    from app.services import pipeline_control
+
+    class Down:
+        def ping(self):
+            raise RedisDown("no queue")
+
+    monkeypatch.setattr(pipeline_control, "get_redis", lambda: Down())
+    monkeypatch.setattr(pipeline_control, "list_workers", lambda: (_ for _ in ()).throw(RedisDown("no queue")))
+    assert pipeline_control.queue_reachable() is False
+    monkeypatch.setitem(pipeline_control._queue, "ok", True)  # restored after the test; even when the cheap check was not run first, a lookup never raises
+    assert pipeline_control.working_job_ids() == set()
+    monkeypatch.setitem(pipeline_control._queue, "ok", False)
+    assert pipeline_control.working_job_ids() == set()

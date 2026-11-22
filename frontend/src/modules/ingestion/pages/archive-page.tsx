@@ -78,7 +78,7 @@ export function ArchivePage() {
   }
 
   return (
-    <div className="flex h-full min-h-[34rem] flex-col gap-2">
+    <div className="flex h-full flex-col gap-2">
       <PageHeader title="Archive" subtitle="Files set aside by Start fresh. Add the ones you want back into the pipeline." />
       <ActionNotice notice={notice} onDismiss={() => setNotice(null)} />
       {batches.loading && !batches.data && <LoadingView />}

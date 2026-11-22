@@ -9,14 +9,15 @@ interface CardProps {
   fill?: boolean;
 }
 
+/** A Fluent card: white, 8px corners, hairline border and a soft shadow; the title row is quiet and compact. */
 export function Card({ title, actions, children, className = '', fill = false }: CardProps) {
   return (
     <section
-      className={`rounded-lg border border-slate-200 bg-white shadow-sm ${fill ? 'flex h-full min-h-0 flex-col' : ''} ${className}`}
+      className={`rounded-lg border border-[#e1dfdd] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${fill ? 'flex h-full min-h-0 flex-col' : ''} ${className}`}
     >
       {title && (
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2">
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#f3f2f1] px-4 py-2.5">
+          <h2 className="text-[15px] font-semibold text-[#242424]">{title}</h2>
           {actions}
         </header>
       )}

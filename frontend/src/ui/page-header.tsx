@@ -6,15 +6,15 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
-/** One compact line: the page's name is already lit in the button row, so keep this short. */
+/** The page title in Fluent's subtitle style, a quiet description beside it, and the page's actions on the right. */
 export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
   return (
-    <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
+    <div className="mb-3 mt-1 flex shrink-0 flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-        <h1 className="text-lg font-semibold text-slate-900">{title}</h1>
-        {subtitle && <p className="hidden min-w-0 truncate text-sm text-slate-600 md:block">{subtitle}</p>}
+        <h1 className="text-xl font-semibold text-[#242424]">{title}</h1>
+        {subtitle && <p className="hidden min-w-0 truncate text-sm text-[#616161] md:block">{subtitle}</p>}
       </div>
-      {actions}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

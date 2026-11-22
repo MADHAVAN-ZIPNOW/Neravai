@@ -22,6 +22,7 @@ from app.petition.services.local_template_storage import MAX_DOCX_BYTES, DocxInv
 from app.petition.services.template_catalog import (InvalidJurisdiction, InvalidLanguage, InvalidPetitionType, normalize_jurisdiction,
                                                     normalize_language, normalize_petition_type)
 from app.petition.services.template_intake_classifier import classify
+from app.petition.services.template_updates import waiting_updates
 from app.petition.services.template_selection_service import TemplateSelectionService, TemplateSelectionUnavailable
 from app.petition.services.template_service import TemplateConflict, TemplateInvalid, TemplateLocked
 
@@ -116,6 +117,16 @@ def catalog(petition_type: Optional[str] = Query(None, max_length=120), jurisdic
         return catalog_service.list_variants(session, *wanted)
     except SQLAlchemyError as exc:
         log.error("template_catalog database_error=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
+
+
+@router.get("/updates")
+def template_updates(session: Session = Depends(get_session), user: dict = Depends(require_admin)) -> dict:
+    """Draft versions waiting for approval that follow an approved one (e.g. Claude's corrections), with the changed sections."""
+    try:
+        return {"updates": waiting_updates(session)}
+    except SQLAlchemyError as exc:
+        log.error("template_updates database_error=%s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
 
 

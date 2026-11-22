@@ -7,7 +7,7 @@ import { PagedList } from '../../../ui/paged-list';
 import { PageHeader } from '../../../ui/page-header';
 import { StatCard } from '../../../ui/stat-card';
 import { StatusBadge } from '../../../ui/status-badge';
-import { EmptyView, ErrorView, LoadingView } from '../../../ui/view-states';
+import { EmptyView, ErrorView, Skeleton, TileSkeletons } from '../../../ui/view-states';
 import { AllDonePopup } from '../components/all-done-popup';
 import { PipelineControl } from '../components/pipeline-control';
 import { ingestionApi } from '../services/ingestion-api';
@@ -69,12 +69,18 @@ export function OverviewPage() {
   const { recentEvents } = useLiveEvents();
 
   return (
-    <div className="flex h-full min-h-[46rem] flex-col">
+    <div className="flex h-full flex-col">
       <PageHeader title="Overview" subtitle="Live health of the ingestion pipeline." />
       <AllDonePopup metrics={metrics.data} />
 
       <div className="shrink-0 space-y-3">
-        {metrics.loading && !metrics.data && <LoadingView />}
+        {metrics.loading && !metrics.data && (
+          <>
+            <Skeleton className="h-6 w-80" />
+            <TileSkeletons count={5} />
+            <TileSkeletons count={6} />
+          </>
+        )}
         {metrics.error && !metrics.data && <ErrorView message={metrics.error} onRetry={metrics.reload} />}
         {metrics.data && (
           <>
@@ -86,7 +92,7 @@ export function OverviewPage() {
       </div>
 
       <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
-        <Card fill title="Pipeline control" actions={<Link to="/pipeline" className="text-sm font-medium text-blue-700 underline">Pipeline view</Link>}>
+        <Card fill title="Pipeline control" actions={<Link to="/pipeline" className="text-sm font-semibold text-[#0f6cbd] hover:underline">Pipeline view</Link>}>
           <PipelineControl />
         </Card>
 

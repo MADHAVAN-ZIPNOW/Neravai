@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { errorMessage } from '../../../lib/api-client';
-import { formatDateTime, formatLabel } from '../../../lib/format';
+import { formatLabel } from '../../../lib/format';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
+import { ChatMark, PdfMark, RefreshMark, SubtleAction, WordMark } from '../../../ui/file-actions';
 import { PagedTable, type Column } from '../../../ui/paged-table';
 import { PageHeader } from '../../../ui/page-header';
 import { StatusBadge } from '../../../ui/status-badge';
 import { ErrorView, EmptyView, LoadingView } from '../../../ui/view-states';
+import { Created, Parties, PetitionRef, TemplateName } from '../components/petition-cells';
 import { assistantApi } from '../services/assistant-api';
 import type { GeneratedPetition } from '../types';
 
@@ -47,30 +49,23 @@ export function GeneratedPetitionsPage() {
   }
 
   const columns: Column<GeneratedPetition>[] = [
-    { header: 'No.', cell: (row) => `#${row.document_id}` },
-    { header: 'Petitioner vs Respondent', clamp: true, cell: (row) => `${row.petitioner_name ?? '—'} vs ${row.respondent_name ?? '—'}` },
+    { header: 'Petition', cell: (row) => <PetitionRef id={row.document_id} /> },
+    { header: 'Parties', clamp: true, cell: (row) => <Parties row={row} /> },
     { header: 'Petition type', clamp: true, cell: (row) => (row.petition_type ? formatLabel(row.petition_type) : '—') },
-    { header: 'Template', clamp: true, cell: (row) => `${row.variant_label || row.template_name} v${row.template_version}` },
-    { header: 'Language', cell: (row) => row.language ?? '—' },
+    { header: 'Template', clamp: true, cell: (row) => <TemplateName row={row} /> },
+    { header: 'Language', cell: (row) => (row.language ? formatLabel(row.language) : '—') },
     { header: 'Status', cell: (row) => <StatusBadge status={row.status} /> },
-    { header: 'Created', cell: (row) => formatDateTime(row.created_at) },
+    { header: 'Created', cell: (row) => <Created iso={row.created_at} /> },
     {
       header: 'Actions',
       cell: (row) => (
-        <div className="flex gap-1">
-          <Button className="bg-blue-700 text-white hover:bg-blue-800" disabled={busyId !== null} onClick={() => void download(row.document_id, 'docx')}>
-            DOCX
-          </Button>
-          <Button className="bg-rose-700 text-white hover:bg-rose-800" disabled={busyId !== null} onClick={() => void download(row.document_id, 'pdf')}>
-            PDF
-          </Button>
-          <Button
-            className="bg-violet-700 text-white hover:bg-violet-800"
-            disabled={row.chat_id === null}
-            onClick={() => navigate(`/assistant?chat=${row.chat_id}`)}
-          >
-            Open chat
-          </Button>
+        <div className="flex items-center gap-0.5">
+          <SubtleAction icon={<WordMark />} label="Word" title={`Download petition #${row.document_id} as Word`}
+            disabled={busyId !== null} onClick={() => void download(row.document_id, 'docx')} />
+          <SubtleAction icon={<PdfMark />} label="PDF" title={`Download petition #${row.document_id} as PDF`}
+            disabled={busyId !== null} onClick={() => void download(row.document_id, 'pdf')} />
+          <SubtleAction icon={<ChatMark />} label="Chat" title={`Open the chat of petition #${row.document_id}`}
+            disabled={row.chat_id === null} onClick={() => navigate(`/assistant?chat=${row.chat_id}`)} />
         </div>
       ),
     },
@@ -81,7 +76,7 @@ export function GeneratedPetitionsPage() {
       <PageHeader
         title="Generated Petitions"
         subtitle="Every petition you have generated, newest first."
-        actions={<Button className="bg-emerald-700 text-white hover:bg-emerald-800" onClick={() => void load()}>Refresh</Button>}
+        actions={<Button variant="secondary" onClick={() => void load()}><RefreshMark />Refresh</Button>}
       />
       {downloadError && <p role="alert" className="mb-2 line-clamp-2 text-sm text-red-700">{downloadError}</p>}
       <div className="min-h-0 flex-1">

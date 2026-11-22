@@ -6,19 +6,24 @@ interface StatCardProps {
   hint?: string;
 }
 
-const TONES: Record<NonNullable<StatCardProps['tone']>, string> = {
-  default: 'border-slate-200 bg-white text-slate-900',
-  good: 'border-green-200 bg-green-50 text-green-800',
-  warn: 'border-amber-200 bg-amber-50 text-amber-800',
-  bad: 'border-red-200 bg-red-50 text-red-800',
+/** A Fluent metric tile: white card, coloured status dot and number, quiet label. */
+const TONES: Record<NonNullable<StatCardProps['tone']>, { dot: string; value: string }> = {
+  default: { dot: 'bg-[#0f6cbd]', value: 'text-[#242424]' },
+  good: { dot: 'bg-[#107c10]', value: 'text-[#0e700e]' },
+  warn: { dot: 'bg-[#eaa300]', value: 'text-[#835b00]' },
+  bad: { dot: 'bg-[#c50f1f]', value: 'text-[#b10e1c]' },
 };
 
 export function StatCard({ label, value, tone = 'default', hint }: StatCardProps) {
+  const colors = TONES[tone];
   return (
-    <div className={`rounded-lg border p-3 shadow-sm ${TONES[tone]}`}>
-      <p className="truncate text-sm text-slate-600">{label}</p>
-      <p className="mt-0.5 truncate text-2xl font-semibold">{value}</p>
-      {hint && <p className="mt-0.5 line-clamp-2 break-words text-xs text-slate-600">{hint}</p>}
+    <div className="rounded-lg border border-[#e1dfdd] bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+      <p className="flex items-center gap-2 truncate text-[13px] font-medium text-[#616161]">
+        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+        {label}
+      </p>
+      <p className={`mt-1 truncate text-[26px] font-semibold leading-8 ${colors.value}`}>{value}</p>
+      {hint && <p className="mt-0.5 line-clamp-2 break-words text-xs text-[#707070]">{hint}</p>}
     </div>
   );
 }
