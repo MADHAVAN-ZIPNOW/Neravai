@@ -1,18 +1,18 @@
-"""Claude (Anthropic API) as the answer model, chosen with RAG_LLM_PROVIDER=claude. Same interface and error codes as OllamaLlm, so every A3
+"""Claude (Anthropic API) as the answer model, chosen with RAG_LLM_PROVIDER=claude. Same interface and error codes as ClaudeCodeLlm, so every A3
 check (exact quotes, citations, grounding, refusals, the confidence ceiling) still decides what reaches the user.
 
 THIS SENDS THE QUESTION AND THE EVIDENCE PASSAGES (client document text) TO ANTHROPIC'S SERVERS. It is off by default; switching it on is
 the owner's decision. Credentials come from the environment (ANTHROPIC_API_KEY, or ANTHROPIC_AUTH_TOKEN), never from code or logs.
 Neither the messages nor the reply is ever logged. Errors carry a code and no text.
 
-The reply shape is enforced with structured outputs (output_config.format = the same JSON schema Gemma gets, minus the length limits the
+The reply shape is enforced with structured outputs (output_config.format = the same JSON schema, minus the length limits the
 API does not take; the code-side checks enforce content). A safety refusal or a cut-off reply is a bad reply, never an answer.
 """
 import json
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from app.rag.generation.ollama_llm import LlmBadReply, LlmError, LlmReply, LlmTimeout, LlmUnavailable
+from app.rag.generation.llm_types import LlmBadReply, LlmError, LlmReply, LlmTimeout, LlmUnavailable
 from app.rag.settings import RagSettings
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"  # on a safety decline the API re-runs the request on a suitable model
@@ -30,7 +30,7 @@ def claude_schema(schema: Any) -> Any:
 
 
 def split_system(messages: List[Dict[str, str]]) -> Tuple[str, List[Dict[str, str]]]:
-    """Ollama-style messages (system first) -> the API's top-level system prompt and the user/assistant turns."""
+    """Chat messages (system first) -> the API's top-level system prompt and the user/assistant turns."""
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     return system, [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]
 

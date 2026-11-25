@@ -8,7 +8,7 @@ caller wins and the AccessScope is never replaced). validate_plan refuses any pl
 from typing import List, Optional, Sequence
 
 from app.rag.models import PlannedQuery, RagContext, RetrievalPlan
-from app.rag.retrieval.planner import PlanError, SimplePlanner, has_metadata_filters, merge_filters, validate_plan
+from app.rag.retrieval.planner import PlanError, SimplePlanner, has_metadata_filters, merge_filters, validate_plan, kg_on
 from app.rag.settings import RagSettings
 from app.search.filters import SearchFilters
 
@@ -38,12 +38,15 @@ class QueryPlanner:
         methods = tuple(m for m in self.settings.search_plan if SimplePlanner.available(m, metadata))
         if not methods:
             raise PlanError("no search method is available for this request")
+        configured = len(methods)                       # the retrieval-call budget below is shared out over the CONFIGURED methods only
+        if kg_on() and "kg" not in methods:
+            methods += ("kg",)                          # the knowledge graph: a secondary list, added only when KG_ENABLED=1 (OFF changes nothing)
         analysis = ctx.analysis
         texts = [ctx.request.question] if prefix == "q" else []
         if analysis and prefix == "q":
             texts += ([analysis.rewrite] if analysis.rewrite else []) + list(analysis.extra_queries)
         texts = unique_queries(texts + list(extra))
-        room = (self.settings.query.max_retrieval_calls - ctx.usage.retrieval_calls) // len(methods)
+        room = (self.settings.query.max_retrieval_calls - ctx.usage.retrieval_calls) // configured
         texts = texts[:max(0, room)]
         if not texts:
             raise PlanError("the retrieval-call budget is spent")

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.petition.services.ollama_client import OllamaBadResponse, OllamaUnavailable
+from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmUnavailable
 from app.services.general_chat import reply, transcript
 
 
@@ -52,7 +52,7 @@ def test_no_caller_can_switch_on_files_or_a_shell():
 
 
 def test_failures_are_clear_errors_not_answers():
-    with pytest.raises(OllamaUnavailable):
+    with pytest.raises(PetitionLlmUnavailable):
         reply("hi", [], run_query=fake(result(is_error=True, api_error_status=401)))
-    with pytest.raises(OllamaBadResponse):
+    with pytest.raises(PetitionLlmBadResponse):
         reply("hi", [], run_query=fake(result("  ")))

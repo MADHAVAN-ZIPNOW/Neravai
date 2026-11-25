@@ -11,15 +11,15 @@ from app.petition.services.case_service import CaseNotFound, InvalidChange, NoTe
 from app.petition.services.chat_service import ChatNotFound
 from app.petition.services.local_template_storage import InvalidTemplatePath, StorageError, TemplateFileMissing
 from app.petition.services.claude_petition_client import petition_llm
-from app.petition.services.ollama_client import OllamaBadResponse, OllamaClient, OllamaError, OllamaUnavailable
+from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmClient, PetitionLlmError, PetitionLlmUnavailable
 from app.petition.services.template_renderer import InvalidCaseData, MissingRequiredFields, UnresolvedPlaceholders
 from app.petition.services.template_selection_service import TemplateSelectionUnavailable
 
 log = logging.getLogger("app.assistant_api")
 
 
-def get_ollama() -> OllamaClient:
-    """Overridable in tests. Claude when PETITION_LLM_PROVIDER=claude, else the local Ollama server."""
+def get_petition_llm() -> PetitionLlmClient:
+    """Overridable in tests. The Claude client."""
     return petition_llm()
 
 
@@ -45,11 +45,11 @@ def assistant_errors() -> Iterator[None]:
         raise _fail(409, "Choose a template first") from exc
     except TemplateFileMissing as exc:
         raise _fail(409, "The template's DOCX file is missing; upload it again") from exc
-    except OllamaUnavailable as exc:
+    except PetitionLlmUnavailable as exc:
         raise _fail(503, str(exc)) from exc
-    except OllamaBadResponse as exc:
+    except PetitionLlmBadResponse as exc:
         raise _fail(502, str(exc)) from exc
-    except OllamaError as exc:
+    except PetitionLlmError as exc:
         raise _fail(502, "The local model could not answer: " + str(exc)) from exc
     except (InvalidTemplatePath, StorageError) as exc:
         log.error("storage problem: %s", type(exc).__name__)

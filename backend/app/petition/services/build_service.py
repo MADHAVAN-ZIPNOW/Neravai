@@ -19,14 +19,12 @@ from app.petition.db.build_models import TemplateBuild
 from app.petition.db.build_repository import BuildRepository
 from app.petition.schemas.builder_schema import BuildDetail, BuildEvent, BuildSummary, DraftField, DraftSection
 from app.petition.services.claude_petition_client import petition_llm
-from app.petition.services.ollama_client import OllamaClient
+from app.petition.services.petition_llm_client import PetitionLlmClient
 
 log = logging.getLogger("app.template_builder")
 STAGE_PROGRESS = {"extract": 10, "segment": 25, "find_facts": 50, "build_template": 70, "verify": 90, "compare": 100}
 def _build_workers() -> int:
-    """One build at a time with the local model (CPU-only PC); with Claude the heavy work is remote, so BUILDER_WORKERS (default 4) run."""
-    if (os.environ.get("PETITION_LLM_PROVIDER") or "").strip().lower() != "claude":
-        return 1
+    """Claude does the heavy work remotely, so BUILDER_WORKERS (default 4) builds run at once."""
     return max(1, min(8, int(os.environ.get("BUILDER_WORKERS") or 4)))
 
 
@@ -134,7 +132,7 @@ def _event_writer(build_id: int, factory) -> Callable[[str, str, str, int], None
     return write
 
 
-def _asker(client: Optional[OllamaClient], write) -> ClauseAsker:
+def _asker(client: Optional[PetitionLlmClient], write) -> ClauseAsker:
     """The model is used only if it is running and ready; the build never waits on or fails because of it."""
     if client is None:
         return ClauseAsker(None)
@@ -145,7 +143,7 @@ def _asker(client: Optional[OllamaClient], write) -> ClauseAsker:
     return ClauseAsker(client)
 
 
-def run_build(build_id: int, ollama: Optional[Callable[[], OllamaClient]] = petition_llm, factory=None) -> None:
+def run_build(build_id: int, llm: Optional[Callable[[], PetitionLlmClient]] = petition_llm, factory=None) -> None:
     """The background job. It opens its own short database sessions and never raises."""
     from app.petition.api.template_deps import session_factory
 
@@ -165,7 +163,7 @@ def run_build(build_id: int, ollama: Optional[Callable[[], OllamaClient]] = peti
         notes = _register_text(factory, build_id, name, extracted)
         with factory() as session:
             names = BuildRepository(session).existing_names()
-        asker = _asker(ollama() if ollama else None, write)
+        asker = _asker(llm() if llm else None, write)
 
         def candidates(petition_type: str, language: str):
             with factory() as session:

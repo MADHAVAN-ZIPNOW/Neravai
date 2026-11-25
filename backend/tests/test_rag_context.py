@@ -3,7 +3,7 @@ import pytest
 
 from app.rag.context.builder import MIN_USEFUL_TOKENS, TRUNCATION_MARK, ContextBuilder
 from app.rag.context.stage import ContextStage
-from app.rag.context.tokens import gemma_counter
+from app.rag.context.tokens import token_counter
 from app.rag.models import EvidenceVerdict, RagContext, RagRequest
 from app.rag.prompting.assemble import PromptAssembler, render_source
 from app.rag.prompting.registry import load_prompt
@@ -127,11 +127,11 @@ def test_when_nothing_fits_the_window_the_stage_refuses_as_unavailable():
     assert ctx.stop_reason == "context_too_large" and ctx.answer.status == "unavailable"
 
 
-# ---- the same logic with the real Gemma tokenizer ----
+# ---- the same logic with a real tokenizer ----
 
 @needs_tokenizer
 def test_with_the_real_tokenizer_the_default_settings_leave_about_two_and_a_half_thousand_tokens_for_sources():
-    counter = gemma_counter(TOKENIZER_DIR)
+    counter = token_counter(TOKENIZER_DIR)
     b, _ = builder(counter, evidence_token_budget=2700)
     budget = b.budget_for(QUESTION, TRACE)
     assert 2000 < budget < 2700  # the window (4,096) minus answer reserve (640) minus the measured rules and question
@@ -139,7 +139,7 @@ def test_with_the_real_tokenizer_the_default_settings_leave_about_two_and_a_half
 
 @needs_tokenizer
 def test_with_the_real_tokenizer_tamil_chunks_fill_the_budget_by_real_token_counts():
-    counter = gemma_counter(TOKENIZER_DIR)
+    counter = token_counter(TOKENIZER_DIR)
     b, _ = builder(counter)
     tamil = "மனுதாரர் நீதிமன்ற கட்டணத்தை திரும்பப் பெறக் கோரி மனு தாக்கல் செய்தார். " * 14
     pack = b.build(QUESTION, [candidate(i, tamil + str(i), document_id=i) for i in range(1, 12)], TRACE)

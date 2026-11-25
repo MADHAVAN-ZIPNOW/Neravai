@@ -96,18 +96,18 @@ def test_settings_cannot_be_changed_after_start_up():
 
 # ---- answer generation settings (A3) ----
 
-def test_the_generation_defaults_are_local_gemma_with_a_window_that_fits_the_gpu():
+def test_the_generation_defaults_are_claude_with_a_window_for_the_prompt_and_answer():
     s = RagSettings()
-    assert (s.llm_model, s.llm_num_ctx, s.llm_max_output_tokens, s.prompt_version, s.allow_legal_advice) == ("gemma3:4b-it-q4_K_M", 4096, 640, "v1", False)
-    assert (s.answer_max_claims, s.max_confidence, s.llm_max_concurrent, s.llm_seed) == (3, "medium", 1, 7)
-    assert s.tokenizer_path == "/models/gemma3-tokenizer" and s.llm_base_url == ""
+    assert (s.llm_provider, s.claude_model, s.llm_num_ctx, s.llm_max_output_tokens, s.prompt_version, s.allow_legal_advice) == ("claude", "claude-opus-5-5", 4096, 640, "v1", False)
+    assert (s.answer_max_claims, s.max_confidence, s.llm_max_concurrent) == (3, "medium", 1)
+    assert s.tokenizer_path == "/models/hub/models--intfloat--multilingual-e5-base"
 
 
 def test_generation_variables_are_read_from_the_environment():
-    s = RagSettings.from_env({"RAG_LLM_MODEL": "gemma3:4b", "RAG_LLM_NUM_CTX": "8192", "RAG_PROMPT_VERSION": "v2", "RAG_ALLOW_LEGAL_ADVICE": "true",
+    s = RagSettings.from_env({"RAG_CLAUDE_MODEL": "claude-sonnet-5-5", "RAG_LLM_NUM_CTX": "8192", "RAG_PROMPT_VERSION": "v2", "RAG_ALLOW_LEGAL_ADVICE": "true",
                               "RAG_MAX_CONFIDENCE": "high", "RAG_ANSWER_MAX_CLAIMS": "5", "RAG_TOKENIZER_PATH": "/x"})
-    assert (s.llm_model, s.llm_num_ctx, s.prompt_version, s.allow_legal_advice, s.max_confidence, s.answer_max_claims, s.tokenizer_path) == (
-        "gemma3:4b", 8192, "v2", True, "high", 5, "/x")
+    assert (s.claude_model, s.llm_num_ctx, s.prompt_version, s.allow_legal_advice, s.max_confidence, s.answer_max_claims, s.tokenizer_path) == (
+        "claude-sonnet-5-5", 8192, "v2", True, "high", 5, "/x")
 
 
 @pytest.mark.parametrize("env", [{"RAG_PROMPT_VERSION": "../v1"}, {"RAG_PROMPT_VERSION": "V1"}, {"RAG_MAX_CONFIDENCE": "certain"},

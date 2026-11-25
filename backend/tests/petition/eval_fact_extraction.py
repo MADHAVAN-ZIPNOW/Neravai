@@ -1,7 +1,7 @@
-"""Manual test of the local model's fact extraction (NOT collected by pytest: the name has no test_ prefix).
-It sends made-up English and Tamil messages to the real Ollama model, compares what comes back with what the message
+"""Manual test of Claude's fact extraction (NOT collected by pytest: the name has no test_ prefix).
+It sends made-up English and Tamil messages to the real Claude model, compares what comes back with what the message
 says, and prints a score. It also checks 'no facts' messages for invented details.
-Run inside the api container (Ollama must be running):
+Run inside the api container (CLAUDE_CODE_OAUTH_TOKEN must be set):
   docker cp backend/tests lawyer-ai-api-1:/tmp/run/tests
   docker exec lawyer-ai-api-1 sh -c "cd /app && PYTHONPATH=/app:/tmp/run python /tmp/run/tests/petition/eval_fact_extraction.py"
 Every name, date and address below is invented."""
@@ -12,7 +12,8 @@ import time
 from typing import Any
 
 from app.petition.services import case_facts as cf
-from app.petition.services.ollama_client import OllamaClient, OllamaError
+from app.petition.services.claude_petition_client import petition_llm
+from app.petition.services.petition_llm_client import PetitionLlmError
 
 CASES: list[dict[str, Any]] = [
     {"id": "en-full", "text": "My name is Revathi, age 32. My husband is Karthik, age 36. We married on 15 January 2015 at Madurai. "
@@ -75,7 +76,7 @@ def same(a: Any, b: Any) -> bool:
 
 
 def main() -> None:
-    client = OllamaClient()
+    client = petition_llm()
     print("model:", client.status())
     totals = {"expected": 0, "correct": 0, "wrong": 0, "missing": 0, "invented": 0, "empty_checks": 0}
     results = []
@@ -84,7 +85,7 @@ def main() -> None:
         try:
             got = flat(client.extract_case_facts(case["text"], cf.empty_facts()))
             error = None
-        except OllamaError as exc:
+        except PetitionLlmError as exc:
             got, error = {}, type(exc).__name__
         seconds = round(time.time() - started, 1)
         detail = {"id": case["id"], "seconds": seconds, "error": error, "fields": {}}

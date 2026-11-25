@@ -8,6 +8,8 @@ export interface RagCitation {
   page_end: number;
   section: string | null;
   quotes: string[];
+  /** How the chunk was found: dense / bm25 (document search, RAG) and/or kg (the knowledge graph). Missing in older answers. */
+  found_by?: string[];
 }
 
 export interface ModelChoice {

@@ -3,7 +3,7 @@ the live one), migrates it, loads the invented A7 corpus, builds the real servic
 Postgres live-state fingerprint and cache revalidation) and drops the database afterwards.
 
 Models: `simulated` is the A5 extractive stand-in (fast, repeatable) that also follows the prompt's advice rule; it never blends or invents,
-so blending and invented-fact results need `gemma` (local Ollama). Real lawyer datasets are NOT run here: they reference real client
+so blending and invented-fact results need `claude`. Real lawyer datasets are NOT run here: they reference real client
 documents, and no evaluation may use those until an approved environment for it exists.
 """
 import dataclasses
@@ -20,7 +20,7 @@ from app.rag.answer_eval.corpus import CORPUS_A7
 from app.rag.answer_eval.profiles import Profile
 from app.rag.answer_eval.runner import EvalRunner
 from app.rag.answer_eval.world import FaultyLlm, FaultyOrchestrator, Faults, PostgresOracle
-from app.rag.generation.ollama_llm import LlmReply
+from app.rag.generation.llm_types import LlmReply
 from app.rag.metrics import RagMetrics
 from app.rag.quality.eval.embedders import EMBEDDERS
 from app.rag.quality.eval.runner import counter_for
@@ -46,7 +46,7 @@ class RuleFollowingSimulatedLlm(SimulatedLlm):
 
 
 def model_factory(name: str) -> Callable:
-    if name in ("gemma", "claude"):  # the profile settings say which (run_seed sets llm_provider=claude for "claude")
+    if name == "claude":  # the profile settings say which (run_seed sets llm_provider=claude for "claude")
         from app.rag.generation.providers import make_llm
         return make_llm
     return lambda settings: RuleFollowingSimulatedLlm()
@@ -74,7 +74,7 @@ def service_builder(embedder, model: str, label: list) -> Callable:
         llm = factory(config)
         faults = Faults(FaultyLlm(llm), FaultyOrchestrator(ConcurrentOrchestrator(config, embed=embedder.query)))
         label[:] = [counter_label, getattr(llm, "model", model)]
-        qi_llm = None if model in ("gemma", "claude") else llm  # a simulated run never calls Ollama, also not for query suggestions (a4_model_on)
+        qi_llm = None if model == "claude" else llm  # a simulated run never calls a model, also not for query suggestions (a4_model_on)
         return RagService(config, counter=counter, llm=faults.llm, orchestrator=faults.orchestrator, metrics=RagMetrics(), observer=observer,
                           qi_llm=qi_llm), faults
     return build

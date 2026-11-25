@@ -4,3 +4,5 @@ python-docx==1.2.0
 # starlette is held below 0.42: newer mcp pulls starlette 1.x, which breaks the pinned fastapi 0.115.6.
 claude-agent-sdk==0.2.180
 starlette<0.42
+# Neo4j: the knowledge graph store (KG, off by default). Pinned to the 5.x driver line that matches the pinned neo4j:5.26 server image.
+neo4j==5.28.8

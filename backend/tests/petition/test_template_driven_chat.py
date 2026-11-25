@@ -4,7 +4,7 @@ import pytest
 
 from app.petition.db.template_definition_repository import FieldDef, SectionDef, TemplateDefinition
 from app.petition.services import chat_service
-from tests.petition.assistant_helpers import FakeOllama, FakeSession, facts, rec, wire
+from tests.petition.assistant_helpers import FakePetitionLlm, FakeSession, facts, rec, wire
 
 
 def field(key, label, kind="text", required=True):
@@ -24,7 +24,7 @@ def bail_definition(extra=()):
                               fields, [], frozenset({"grounds_section"}))
 
 
-class FakeFieldModel(FakeOllama):
+class FakeFieldModel(FakePetitionLlm):
     """The divorce reader returns the type, state and language; the field reader returns what the test sets."""
 
     def __init__(self, answer):

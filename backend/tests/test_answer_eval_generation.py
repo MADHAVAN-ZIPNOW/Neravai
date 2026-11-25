@@ -143,7 +143,7 @@ def test_a_code_disclosed_conflict_counts_its_quoted_sides_as_stated():
 
 
 def test_a_table_row_quote_and_a_cross_script_name_are_not_false_failures():
-    """Seen with real Gemma: a sentence restating a table row, and an English claim naming a witness from a Tamil source."""
+    """Seen with a real model: a sentence restating a table row, and an English claim naming a witness from a Tamil source."""
     from app.rag.answer_eval.claims import Claim, unsupported_reasons
     from app.rag.models import Citation
     row = Citation(marker=1, chunk_id=1, document_id=1, page_start=1, page_end=1, quotes=["Total | 9.85 | -"])

@@ -23,6 +23,7 @@ class EvidenceItem(Frozen):
     original_text: str = Field("", repr=False)  # the chunk exactly as stored; every quote must be found here too (A5)
     table: bool = False  # rendered as a table (A5): claim numbers must come from the quoted row
     compressed: bool = False  # irrelevant sentences left out (A5)
+    found_by: Tuple[str, ...] = ()  # the search methods that returned this chunk: dense, bm25, metadata_*, kg (kg = the knowledge graph found or confirmed it)
 
 
 class EvidencePack(Frozen):
@@ -67,5 +68,5 @@ class Generation(Frozen):
     output_tokens: int = 0
     latency_ms: float = 0.0
     queue_ms: float = 0.0  # A6: time spent waiting for the model gate
-    load_ms: float = 0.0  # A6: model load time reported by Ollama (a cold start when large)
+    load_ms: float = 0.0  # A6: model load time (always 0 for Claude)
 

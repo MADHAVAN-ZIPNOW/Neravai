@@ -35,5 +35,5 @@ def docx_bytes() -> bytes:
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch):
     """Tests never depend on the settings of the machine they run on (for example the dev container's)."""
-    for name in ("OLLAMA_BASE_URL", "OLLAMA_MODEL", "APP_ENV", "GENERATED_STORAGE_ROOT", "TEMPLATE_STORAGE_ROOT"):
+    for name in ("APP_ENV", "GENERATED_STORAGE_ROOT", "TEMPLATE_STORAGE_ROOT"):
         monkeypatch.delenv(name, raising=False)

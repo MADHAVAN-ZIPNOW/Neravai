@@ -9,4 +9,4 @@ ports 5173 / 8000 / 5433). Own database and storage; nothing is built or pulled 
 - Wipe the preview's own data too (asks nothing, only affects this preview): `docker compose down -v`
 - Code is mounted from the repo root `../..` (backend/app, backend/alembic, frontend/src): after a backend edit run
   `docker compose restart api`; frontend edits reload by themselves.
-- The build uses the Ollama on this PC (qwen2.5:7b) if it is running; the first build can wait about a minute while it loads.
+- The build uses Claude (the subscription login in .env); no local model is needed.

@@ -10,8 +10,8 @@ import os
 from typing import Dict, List, Optional
 
 from app.core.claude_subscription import ClaudeCallError, RunQuery, final_result, run_sync, sdk_query, subscription_options
-from app.petition.services.claude_petition_client import DEFAULT_MODEL
-from app.petition.services.ollama_client import OllamaBadResponse, OllamaError, OllamaUnavailable
+from app.petition.services.claude_petition_client import current_model
+from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmError, PetitionLlmUnavailable
 
 MAX_TURNS = 12
 MAX_TURN_CHARS = 2000
@@ -41,16 +41,16 @@ def transcript(history: List[Dict[str, str]], message: str, petition: Optional[s
 
 def reply(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None) -> str:
     web = web_search_enabled()
-    model = os.environ.get("PETITION_CLAUDE_MODEL") or DEFAULT_MODEL
+    model = current_model()
     options = subscription_options(model, SYSTEM + (WEB_RULES if web else ""), os.environ.get("PETITION_CLAUDE_EFFORT") or "medium",
                                    tools=("WebSearch", "WebFetch") if web else (), max_turns=WEB_TURNS if web else 2)
     try:
         result = final_result(run_sync(run_query or sdk_query, transcript(history, message, petition), options, TIMEOUT_S))
     except ClaudeCallError as error:
         if error.code == "claude_credentials":
-            raise OllamaUnavailable("Claude is not connected. Check CLAUDE_CODE_OAUTH_TOKEN on the server.") from None
-        raise OllamaError("Claude took too long to answer" if error.timeout else f"Claude did not answer ({error.code})") from None
+            raise PetitionLlmUnavailable("Claude is not connected. Check CLAUDE_CODE_OAUTH_TOKEN on the server.") from None
+        raise PetitionLlmError("Claude took too long to answer" if error.timeout else f"Claude did not answer ({error.code})") from None
     text = result.result if isinstance(result.result, str) else ""
     if getattr(result, "stop_reason", None) == "refusal" or not text.strip():
-        raise OllamaBadResponse("Claude did not give an answer to that")
+        raise PetitionLlmBadResponse("Claude did not give an answer to that")
     return text.strip()

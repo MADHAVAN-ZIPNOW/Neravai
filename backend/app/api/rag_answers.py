@@ -5,6 +5,7 @@ logging is mandatory (the settings refuse to start otherwise). The audit line ho
 never the question, the answer or any document text. The petition chat endpoints are separate and untouched.
 """
 import logging
+import os
 import threading
 import time
 from functools import lru_cache
@@ -55,13 +56,43 @@ def service_for(model: Optional[str], default: RagService) -> RagService:
         return _services[model]
 
 
+def warm_kg_connection() -> None:
+    """With KG_ENABLED=1, open the Neo4j connection now (and load the driver) so the first question does not pay for it. Never raises: if the graph is
+    down, searches simply return nothing and RAG carries on."""
+    try:
+        from app.kg import settings as kg_settings
+        if kg_settings.load().enabled:
+            from app.kg.graphstore import driver as graph_driver
+            graph_driver.verify()
+    except Exception as error:  # noqa: BLE001
+        logging.getLogger("rag.service").warning("kg.warmup skipped error=%s", type(error).__name__)
+
+
+EMBEDDER = {"state": "idle", "seconds": None}   # idle | loading | ready | failed: what /api/v1/rag/ready reports
+
+
 def warm_embedder_in_background() -> None:
+    """Load the question-embedding model (multilingual-e5-base, CPU) and run one encode so the first real question is fast.
+
+    RAG_EMBEDDER_PRELOAD=blocking makes the server finish this BEFORE it accepts requests (startup takes about a minute, then no question ever meets a
+    cold model); the default stays "background" (the server starts at once; until the model is ready, dense search can time out while BM25 still answers,
+    and /api/v1/rag/ready says "loading")."""
     def load() -> None:
+        started = time.perf_counter()
+        EMBEDDER["state"] = "loading"
         try:
             from app.pipeline.embed_stage import get_model
+            from app.search.query_embedder import embed_query
             get_model()
+            embed_query("warm up")
+            EMBEDDER.update(state="ready", seconds=round(time.perf_counter() - started, 1))
+            warm_kg_connection()
         except Exception as error:  # noqa: BLE001 - a failed warm-up only means the first question loads the model itself
+            EMBEDDER.update(state="failed", seconds=round(time.perf_counter() - started, 1))
             logging.getLogger("rag.service").error("rag.warmup failed error=%s", type(error).__name__)
+    if (os.environ.get("RAG_EMBEDDER_PRELOAD") or "background").strip().lower() == "blocking":
+        load()
+        return
     threading.Thread(target=load, name="rag-embedder-warmup", daemon=True).start()
 
 
@@ -105,9 +136,16 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
         return answer
 
 
+@router.get("/ready")
+def rag_ready(_user: dict = Depends(current_user)) -> dict:
+    """Is the question-embedding model ready? Dense search needs it; BM25 does not. Codes and seconds only."""
+    return {"embedder": EMBEDDER["state"], "embedder_load_seconds": EMBEDDER["seconds"], "dense_search_ready": EMBEDDER["state"] == "ready",
+            "bm25_always_available": True}
+
+
 @router.get("/models")
 def rag_models(_user: dict = Depends(current_user), settings: RagSettings = Depends(get_settings)) -> dict:
-    """The answer models a user may pick (only when Claude answers; local Gemma is one fixed model) and the server's default."""
+    """The answer models a user may pick (Claude models only) and the server's default."""
     if not is_claude(settings):
         return {"provider": settings.llm_provider, "default": None, "models": [{"id": None, "label": model_name(settings), "note": "local model"}]}
     default = next((alias for alias, (full, _, _) in CLAUDE_MODELS.items() if full == settings.claude_model), None)

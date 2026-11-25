@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.rag.generation.claude_code_llm import MAX_TURNS, ClaudeCodeLlm
-from app.rag.generation.ollama_llm import LlmBadReply, LlmTimeout, LlmUnavailable
+from app.rag.generation.llm_types import LlmBadReply, LlmTimeout, LlmUnavailable
 from app.rag.generation.schema import answer_schema
 from tests.a6_helpers import SECRET_CLAIM, SECRET_QUESTION, SECRET_QUOTE, FakeDb, ask, build
 from tests.rag_answer_helpers import claim, settings

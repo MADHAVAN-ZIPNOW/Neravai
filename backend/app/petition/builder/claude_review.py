@@ -110,9 +110,9 @@ def enabled() -> bool:
 
 def _ask(prompt: str, system: str, schema: dict, run_query: Optional[Callable] = None, effort: Optional[str] = None) -> Optional[dict]:
     from app.core.claude_subscription import ClaudeCallError, final_result, run_sync, sdk_query, subscription_options
-    from app.petition.services.claude_petition_client import DEFAULT_MODEL
+    from app.petition.services.claude_petition_client import current_model
 
-    model = os.environ.get("PETITION_CLAUDE_MODEL") or DEFAULT_MODEL
+    model = current_model()
     options = subscription_options(model, system, effort or os.environ.get("BUILDER_CLAUDE_EFFORT") or "high",
                                    {"type": "json_schema", "schema": schema})
     code = "no_answer"

@@ -33,8 +33,8 @@ export const assistantApi = {
   listChats: () => apiRequest<ChatSummary[]>('/api/chats'),
   createChat: () => apiRequest<ChatSummary>('/api/chats', json({})),
   getChat: (chatId: number) => apiRequest<ChatDetail>(`/api/chats/${chatId}`),
-  sendMessage: (chatId: number, content: string) =>
-    apiRequest<SendMessageResponse>(`/api/chats/${chatId}/messages`, json({ content })),
+  sendMessage: (chatId: number, content: string, model?: string) =>
+    apiRequest<SendMessageResponse>(`/api/chats/${chatId}/messages`, json(model ? { content, model } : { content })),
   attachmentText: (chatId: number, file: File) => {
     const body = new FormData();
     body.append('file', file);

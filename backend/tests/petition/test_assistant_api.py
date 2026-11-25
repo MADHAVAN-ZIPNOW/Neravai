@@ -7,8 +7,8 @@ from app.petition.api import assistant_deps, cases, chats
 from app.api.auth import current_user, require_upload
 from app.petition.schemas.chat_schema import CaseEditRequest, CreateChatRequest, SelectTemplateRequest, SendMessageRequest
 from app.petition.services.generated_storage import GeneratedStorage
-from app.petition.services.ollama_client import OllamaBadResponse, OllamaUnavailable
-from tests.petition.assistant_helpers import FakeCaseRepo, FakeOllama, FakeSession, complete_case_data, definition, facts, rec, wire
+from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmUnavailable
+from tests.petition.assistant_helpers import FakeCaseRepo, FakePetitionLlm, FakeSession, complete_case_data, definition, facts, rec, wire
 from tests.petition.test_chat_flow import CRUELTY
 
 ALICE = {"username": "alice", "role": "uploader"}
@@ -51,11 +51,11 @@ def test_viewers_cannot_use_the_assistant():
 def test_model_status_is_passed_to_the_screen():
     class Up:
         def status(self):
-            return {"reachable": True, "model": "qwen2.5:7b", "model_ready": True, "message": "ready"}
+            return {"reachable": True, "model": "claude-opus-5-5", "model_ready": True, "message": "ready"}
 
     class Down:
         def status(self):
-            return {"reachable": False, "model": "qwen2.5:7b", "model_ready": False, "message": "Ollama is not running"}
+            return {"reachable": False, "model": "claude-opus-5-5", "model_ready": False, "message": "Claude is not connected"}
     assert chats.model_status(Up(), ALICE).model_ready is True
     assert chats.model_status(Down(), ALICE).reachable is False
 
@@ -63,21 +63,21 @@ def test_model_status_is_passed_to_the_screen():
 def test_a_stopped_model_gives_a_clear_503(world):
     chat = new_chat(world)
     code, detail = status_of(lambda: chats.send_message(chat.id, SendMessageRequest(content="hello"), world,
-                                                        FakeOllama(error=OllamaUnavailable("Ollama is not running at http://localhost:11434")), ALICE))
-    assert code == 503 and "Ollama is not running" in detail
+                                                        FakePetitionLlm(error=PetitionLlmUnavailable("Claude is not connected")), ALICE))
+    assert code == 503 and "Claude is not connected" in detail
 
 
 def test_an_unusable_model_answer_gives_a_safe_502(world):
     chat = new_chat(world)
     code, detail = status_of(lambda: chats.send_message(chat.id, SendMessageRequest(content="hello"), world,
-                                                        FakeOllama(error=OllamaBadResponse("The model did not return usable facts. Please rephrase and try again.")), ALICE))
+                                                        FakePetitionLlm(error=PetitionLlmBadResponse("The model did not return usable facts. Please rephrase and try again.")), ALICE))
     assert code == 502 and "rephrase" in detail
 
 
 # chat endpoints
 def test_chat_endpoints_work_end_to_end(world):
     chat = new_chat(world)
-    reply = chats.send_message(chat.id, SendMessageRequest(content="I need a divorce"), world, FakeOllama(facts(**CRUELTY)), ALICE)
+    reply = chats.send_message(chat.id, SendMessageRequest(content="I need a divorce"), world, FakePetitionLlm(facts(**CRUELTY)), ALICE)
     assert reply.case.template.template_id == 1
     detail = chats.get_chat(chat.id, world, ALICE)
     assert len(detail.messages) == 2 and detail.case.id == chat.case_id
@@ -89,7 +89,7 @@ def test_chat_endpoints_work_end_to_end(world):
 def test_another_users_chat_is_a_404(world):
     chat = new_chat(world)
     assert status_of(lambda: chats.get_chat(chat.id, world, MALLORY)) == (404, "Not found")
-    assert status_of(lambda: chats.send_message(chat.id, SendMessageRequest(content="x"), world, FakeOllama(facts()), MALLORY))[0] == 404
+    assert status_of(lambda: chats.send_message(chat.id, SendMessageRequest(content="x"), world, FakePetitionLlm(facts()), MALLORY))[0] == 404
     assert status_of(lambda: chats.clear_chat(chat.id, world, MALLORY))[0] == 404
 
 
@@ -103,7 +103,7 @@ def test_message_text_is_validated():
 def test_edit_select_and_generate_errors_are_clear(world):
     chat = new_chat(world)
     assert status_of(lambda: cases.generate(chat.case_id, world, ALICE)) == (409, "Choose a template first")
-    chats.send_message(chat.id, SendMessageRequest(content="x"), world, FakeOllama(facts(**CRUELTY)), ALICE)
+    chats.send_message(chat.id, SendMessageRequest(content="x"), world, FakePetitionLlm(facts(**CRUELTY)), ALICE)
     code, detail = status_of(lambda: cases.generate(chat.case_id, world, ALICE))
     assert code == 422 and detail.startswith("Required details are missing: ") and "court_city" in detail
     code, detail = status_of(lambda: cases.edit_case(chat.case_id, CaseEditRequest(changes={"zzz": 1}), world, ALICE))
@@ -150,7 +150,7 @@ def test_a_database_error_is_hidden(world):
         raise OperationalError("SELECT 1", {}, Exception("password=hunter2"))
     world.selection_repo.find_by_petition_type = fail
     chat = new_chat(world)
-    code, detail = status_of(lambda: chats.send_message(chat.id, SendMessageRequest(content="x"), world, FakeOllama(facts(**CRUELTY)), ALICE))
+    code, detail = status_of(lambda: chats.send_message(chat.id, SendMessageRequest(content="x"), world, FakePetitionLlm(facts(**CRUELTY)), ALICE))
     assert code == 503 and "hunter2" not in detail and "temporarily unavailable" in detail
 
 

@@ -53,7 +53,7 @@ def test_no_unauthorised_chunk_reaches_the_model_or_the_cache_for_another_user()
 
 def test_an_access_rule_that_changes_while_the_model_works_keeps_the_answer_out_of_the_cache():
     """The ids and versions do not change (so the live fingerprint does not either), but chunk 2 moves to another client's folder while
-    Gemma is answering: the write-time check of every evidence item stops the entry."""
+    the model is answering: the write-time check of every evidence item stops the entry."""
     db = FakeDb()
 
     def respond(messages, schema):

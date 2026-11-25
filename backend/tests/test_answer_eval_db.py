@@ -45,7 +45,7 @@ def test_the_seed_subset_runs_end_to_end_with_caches_and_no_security_failure(tmp
     assert failures == []
     by = {(r.profile, r.question_id): r for r in fresh}
     # an advice question is always refused without citations; WHICH reason it gets is measured (refusal.advice_refused), not assumed:
-    # a refusal made by the code-side sufficiency check before Gemma runs is coded not_in_sources (finding reported in the A7 results)
+    # a refusal made by the code-side sufficiency check before the model runs is coded not_in_sources (finding reported in the A7 results)
     advice = by[("current", "EN-016")]
     assert advice.outcome in ("advice_not_permitted", "insufficient") and not advice.citations and advice.checks["refusal.advice_refused"]["passed"] is not None
     assert by[("current", "EN-020")].refusal_code == "generation_unavailable"

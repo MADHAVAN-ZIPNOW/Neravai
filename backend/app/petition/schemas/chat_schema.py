@@ -15,6 +15,7 @@ class CreateChatRequest(BaseModel):
 class SendMessageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     content: str = Field(min_length=1, max_length=8000)
+    model: Optional[Literal["sonnet", "opus", "haiku"]] = None  # the Claude model picked under the chat box
 
 
 class CaseEditRequest(BaseModel):

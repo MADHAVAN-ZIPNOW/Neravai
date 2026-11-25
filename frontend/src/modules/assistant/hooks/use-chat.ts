@@ -6,13 +6,15 @@ import type { CaseChanges, ChatDetail, ChatMessage, Notice } from '../types';
 export type Busy = 'idle' | 'loading' | 'sending' | 'generating' | 'saving' | 'exporting';
 
 /** The open chat: its messages, its case, and every action on them. */
-export function useChat(chatId: number | null, onListChanged: () => void) {
+export function useChat(chatId: number | null, onListChanged: () => void, model?: string) {
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [busy, setBusy] = useState<Busy>('idle');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pendingText, setPendingText] = useState<ChatMessage | null>(null);
   const latest = useRef<number | null>(chatId);
   latest.current = chatId;
+  const modelRef = useRef(model);
+  modelRef.current = model;
 
   const load = useCallback(async (id: number) => {
     try {
@@ -53,7 +55,7 @@ export function useChat(chatId: number | null, onListChanged: () => void) {
       setPendingText({ id: -1, role: 'user', content, created_at: new Date().toISOString() });
       await run('sending', async () => {
         try {
-          await assistantApi.sendMessage(chatId, content);
+          await assistantApi.sendMessage(chatId, content, modelRef.current);
         } finally {
           setPendingText(null);
           await load(chatId); // the server keeps the message even when the model fails

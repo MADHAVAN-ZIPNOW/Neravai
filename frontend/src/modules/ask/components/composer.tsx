@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUiLanguage } from '../../../hooks/ui-language';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
 import { LABELS, text, type Label } from '../labels';
@@ -11,6 +11,8 @@ interface ComposerProps {
   placeholder?: Label;
   /** Draft mode: read a file's text into the message (PDF, DOCX, image...). */
   onAttach?: (file: File) => Promise<{ text: string; was_cut: boolean }>;
+  /** Shown under the message box, left of the hint (the model picker). */
+  footer?: ReactNode;
 }
 
 function ClipIcon() {
@@ -30,7 +32,7 @@ function MicIcon() {
 }
 
 /** The message box: grows with the text, Enter sends, Shift+Enter adds a line. Voice uses the browser's speech service (Chrome/Edge). */
-export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach }: ComposerProps) {
+export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer }: ComposerProps) {
   const language = useUiLanguage();
   const [input, setInput] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -126,7 +128,10 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
           </svg>
         </button>
       </div>
-      <p className="mt-1.5 text-center text-[11px] text-[#a19f9d]">{text(mic.listening ? LABELS.listening : LABELS.hint)}</p>
+      <div className="mt-1.5 flex items-center gap-3">
+        {footer}
+        <p className="flex-1 text-center text-[11px] text-[#a19f9d]">{text(mic.listening ? LABELS.listening : LABELS.hint)}</p>
+      </div>
       {mic.error && <p className="mt-1 text-xs text-[#d13438]" role="alert">{mic.error}</p>}
       {note && <p className="mt-1 text-xs text-[#605e5c]" role="status">{note}</p>}
     </form>

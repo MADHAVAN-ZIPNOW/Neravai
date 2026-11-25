@@ -80,7 +80,7 @@ def test_other_users_scopes_filters_or_configurations_never_share_an_entry():
     ask(svc, who=user(access=AccessScope(folders=("clients/zephyr",))))
     ask(svc, filters={"court": "Elsewhere"})
     assert lookups(metrics, "hit") == 0 and len(llm.calls) == 5
-    for change in ({"llm_model": "gemma3:12b"}, {"prompt_version": "v2"}, {"search_top_k": 10}, {"quality": {"diversity_enabled": False}}):
+    for change in ({"claude_model": "claude-sonnet-5-5"}, {"prompt_version": "v2"}, {"search_top_k": 10}, {"quality": {"diversity_enabled": False}}):
         config = cache_config(ops=ANSWER_ONLY, **change)
         other = CacheManager(config, RagMetrics(), keys=keys_for(config), live_state=db, checker=db, stores=manager.stores)
         assert other.stores is manager.stores

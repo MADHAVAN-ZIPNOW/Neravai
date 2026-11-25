@@ -40,3 +40,12 @@ def test_on_any_failure_the_checked_text_stays_without_markers(monkeypatch):
 def test_refusals_are_never_rewritten():
     refused = RagAnswer(status="insufficient", trace_id="t2")
     assert rewrite("q", refused, "m", "low", run_query=fake("invented")) is refused
+
+
+def test_claude_keeps_real_source_numbers_so_the_screen_can_mark_graph_statements_and_made_up_numbers_are_dropped():
+    seen = []
+    written = "The notice was sent on 12 March 2023 by registered post. [1]\n- The respondent denies receiving it. [2] [9]\n- A made-up point. [7]"
+    out = rewrite("When was the notice sent?", CHECKED, "m", "low", run_query=fake(written, seen))
+    assert out.answer == "The notice was sent on 12 March 2023 by registered post. [1]\n- The respondent denies receiving it. [2]\n- A made-up point."
+    prompt, options = seen[0]
+    assert "[n]" in options.system_prompt and "End every sentence or bullet" in options.system_prompt

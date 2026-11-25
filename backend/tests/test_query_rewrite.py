@@ -125,7 +125,7 @@ def test_a_safe_model_rewrite_is_added_and_an_unsafe_one_is_rejected_and_counted
 @pytest.mark.parametrize("reply", [ConnectionError("down"), "not json", json.dumps({"status": "ok", "queries": "x"}),
                                    json.dumps({"status": "uncertain", "queries": []}), json.dumps({"status": "refuse", "queries": ["x y z"]})])
 def test_a_failing_uncertain_or_refusing_model_falls_back_to_the_original(reply):
-    from app.rag.generation.ollama_llm import LlmUnavailable
+    from app.rag.generation.llm_types import LlmUnavailable
     llm = FakeLlm(LlmUnavailable("down") if isinstance(reply, Exception) else reply)
     ctx, _ = run("When was the encroachment notice sent?", qsettings(llm_enabled=True), llm)
     assert ctx.analysis.rewrite is None and ctx.analysis.extra_queries == () and ctx.request.question == "When was the encroachment notice sent?"

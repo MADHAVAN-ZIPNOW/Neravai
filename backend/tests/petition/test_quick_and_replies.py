@@ -4,7 +4,7 @@ import pytest
 from app.petition.services import chat_service
 from app.petition.services.assistant_replies import reply_language
 from app.petition.services.quick_facts import quick_parse
-from tests.petition.assistant_helpers import FakeOllama, FakeSession, definition, facts, rec, wire
+from tests.petition.assistant_helpers import FakePetitionLlm, FakeSession, definition, facts, rec, wire
 
 
 def quick_extract(text):
@@ -48,7 +48,7 @@ def start(monkeypatch, *records):
 # the lawyer's Tamil test
 def test_the_tamil_test_message_gets_the_expected_reply_without_calling_the_model(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    model = FakeOllama(facts())
+    model = FakePetitionLlm(facts())
     reply = chat_service.send_message(session, model, "alice", chat.id, TAMIL_MESSAGE)
     assert reply.assistant_message.content == EXPECTED_TAMIL_REPLY
     assert model.calls == []  # simple message: read by rules, instantly
@@ -56,21 +56,21 @@ def test_the_tamil_test_message_gets_the_expected_reply_without_calling_the_mode
 
 def test_the_right_hand_panel_lists_exactly_the_missing_details_in_tamil(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    view = chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, TAMIL_MESSAGE).case
+    view = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, TAMIL_MESSAGE).case
     assert [f.label_ta for f in view.fields if f.group == "chat" and f.missing] == MISSING_PANEL
     assert view.template.template_name == "tn_divorce_contested_13_1_ia_tamil" and view.can_generate is False
 
 
 def test_it_does_not_create_the_petition_immediately(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, TAMIL_MESSAGE)
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, TAMIL_MESSAGE)
     assert session.documents == {} and session.cases[chat.case_id].status == "collecting"
 
 
 def test_details_given_later_move_from_the_missing_list_to_the_known_list(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, TAMIL_MESSAGE)
-    reply = chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id,
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, TAMIL_MESSAGE)
+    reply = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id,
                                       "திருமண நாள்: 15.03.2010\nமனுதாரர் வயது: 40")
     text = reply.assistant_message.content
     assert "- திருமண நாள்: 15.03.2010" in text and "- மனுதாரர் வயது: 40" in text
@@ -82,7 +82,7 @@ def test_details_given_later_move_from_the_missing_list_to_the_known_list(monkey
 # one template: it is used without asking
 def test_the_only_divorce_template_is_used_when_the_request_is_general(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    reply = chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "I need a divorce petition.")
+    reply = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "I need a divorce petition.")
     case = session.cases[chat.case_id]
     assert (case.template_id, case.petition_type, case.language) == (1, "divorce_contested_cruelty", "tamil")
     assert reply.assistant_message.content.startswith("I can help prepare a contested divorce petition")
@@ -90,20 +90,20 @@ def test_the_only_divorce_template_is_used_when_the_request_is_general(monkeypat
 
 def test_a_request_for_another_kind_of_petition_does_not_use_it(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    reply = chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "I need a bail petition.")
+    reply = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "I need a bail petition.")
     assert session.cases[chat.case_id].template_id is None and reply.case.status != "ready"
 
 
 def test_two_divorce_templates_are_not_guessed_between(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", status="draft"),
                           rec(2, "tn_b", status="draft", petition_type="divorce_mutual_consent"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "I need a divorce petition.")
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "I need a divorce petition.")
     assert session.cases[chat.case_id].template_id is None
 
 
 def test_asking_for_english_when_only_a_tamil_template_exists_says_so(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    reply = chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "I need a divorce petition in English.")
+    reply = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "I need a divorce petition in English.")
     assert "Note: the only template available is in Tamil." in reply.assistant_message.content
 
 
@@ -149,7 +149,7 @@ def test_a_short_request_alone_is_read_by_rules():
 
 def test_free_text_still_uses_the_model(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    model = FakeOllama(facts(petitioner={"full_name": "Meena"}))
+    model = FakePetitionLlm(facts(petitioner={"full_name": "Meena"}))
     chat_service.send_message(session, model, "alice", chat.id, "My name is Meena and I need a divorce.")
     assert len(model.calls) == 1
 
@@ -232,7 +232,7 @@ def test_english_labels_work():
 
 def test_the_whole_petition_can_be_filled_by_pasting_two_blocks(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    model = FakeOllama(facts())
+    model = FakePetitionLlm(facts())
     first = chat_service.send_message(session, model, "alice", chat.id, CHAT_BLOCK)
     assert "மற்ற விவரங்களை" in first.assistant_message.content and "(19)" in first.assistant_message.content
     second = chat_service.send_message(session, model, "alice", chat.id, form_block(tomorrow()))
@@ -245,8 +245,8 @@ def test_the_whole_petition_can_be_filled_by_pasting_two_blocks(monkeypatch):
 
 def test_a_line_that_cannot_be_read_is_named_in_the_reply(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, CHAT_BLOCK)
-    reply = chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "நீதிமன்ற கட்டணம்: ஐம்பது\nநீதிமன்ற நகரம்: சென்னை")
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, CHAT_BLOCK)
+    reply = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "நீதிமன்ற கட்டணம்: ஐம்பது\nநீதிமன்ற நகரம்: சென்னை")
     assert "இந்த வரிகளைப் படிக்க முடியவில்லை" in reply.assistant_message.content and "நீதிமன்ற கட்டணம்" in reply.assistant_message.content
     saved = session.cases[chat.case_id].case_data["fields"]
     assert saved["court_city"] == "சென்னை" and "court_fee_amount" not in saved  # the good line is kept, the bad one is not
@@ -254,8 +254,8 @@ def test_a_line_that_cannot_be_read_is_named_in_the_reply(monkeypatch):
 
 def test_an_invalid_value_for_the_template_is_not_saved(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, CHAT_BLOCK)
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "குழந்தை: அருண், 10.02.2016, ஆண்")
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, CHAT_BLOCK)
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "குழந்தை: அருண், 10.02.2016, ஆண்")
     saved = session.cases[chat.case_id].case_data["fields"]
     assert saved["children"][0]["name"] == "அருண்" and saved["has_children"] is True
 
@@ -283,7 +283,7 @@ BLANK_FORM_BLOCK = """நீதிமன்ற நகரம்:
 
 def test_lines_left_blank_are_ignored_and_the_model_is_not_called(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    model = FakeOllama(facts())
+    model = FakePetitionLlm(facts())
     reply = chat_service.send_message(session, model, "alice", chat.id, BLANK_CHAT_BLOCK)
     text = reply.assistant_message.content
     assert model.calls == [] and "null" not in text.lower() and "படிக்க முடியவில்லை" not in text
@@ -295,8 +295,8 @@ def test_lines_left_blank_are_ignored_and_the_model_is_not_called(monkeypatch):
 
 def test_blank_form_lines_are_not_errors(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, BLANK_CHAT_BLOCK)
-    model = FakeOllama(facts())
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, BLANK_CHAT_BLOCK)
+    model = FakePetitionLlm(facts())
     reply = chat_service.send_message(session, model, "alice", chat.id, BLANK_FORM_BLOCK)
     assert model.calls == [] and "படிக்க முடியவில்லை" not in reply.assistant_message.content
     assert session.cases[chat.case_id].case_data.get("fields", {}) == {}  # nothing was invented from empty lines
@@ -304,8 +304,8 @@ def test_blank_form_lines_are_not_errors(monkeypatch):
 
 def test_a_blank_line_does_not_erase_a_value_given_earlier(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="draft"))
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "மனுதாரர் பெயர்: சோதனை மனுதாரர்\nவிவாகரத்து மனு தயார் செய்ய வேண்டும்.")
-    chat_service.send_message(session, FakeOllama(facts()), "alice", chat.id, "மனுதாரர் பெயர்: ")
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "மனுதாரர் பெயர்: சோதனை மனுதாரர்\nவிவாகரத்து மனு தயார் செய்ய வேண்டும்.")
+    chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "மனுதாரர் பெயர்: ")
     assert session.cases[chat.case_id].case_data["facts"]["petitioner"]["full_name"] == "சோதனை மனுதாரர்"
 
 

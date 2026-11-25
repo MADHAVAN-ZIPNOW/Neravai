@@ -10,7 +10,7 @@ from typing import Dict, Iterable, Iterator, Optional, Protocol, Set, Tuple
 
 from app.db.chunks_repo import live_tag
 from app.rag.answer_eval.schema import EvidenceRef
-from app.rag.generation.ollama_llm import LlmReply, LlmUnavailable
+from app.rag.generation.llm_types import LlmReply, LlmUnavailable
 from app.rag.models import RetrievalResult, SearchRun
 from app.search.access import AccessScope
 

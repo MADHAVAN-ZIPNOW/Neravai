@@ -24,6 +24,7 @@ class Citation(Frozen):
     section: Optional[str] = None
     quotes: List[str] = Field(default_factory=list)  # the verified excerpts that support the claims citing this source
     source_url: Optional[str] = None  # null until Phase D: the existing viewer route has no access check
+    found_by: List[str] = Field(default_factory=list)  # how it was found: dense / bm25 (document search, RAG) and/or kg (the knowledge graph); the UI draws a yellow line for kg
 
 
 class RetrievalInfo(Frozen):

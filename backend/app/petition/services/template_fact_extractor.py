@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app.petition.db.template_definition_repository import FieldDef, TemplateDefinition
 from app.petition.services import case_facts as cf
 from app.petition.services.field_values import InvalidValue, coerce_value
-from app.petition.services.ollama_client import OllamaClient
+from app.petition.services.petition_llm_client import PetitionLlmClient
 
 MAX_TEXT_CHARS = 6000  # the whole conversation of the lawyer, newest last
 MAX_FIELDS_PER_ASK = 14  # a CPU-only PC answers a long list slowly; the rest are asked on the next message
@@ -94,8 +94,8 @@ def _field_line(field: FieldDef) -> str:
     return f"- {field.key}: {field.label} ({hint.get(field.type, 'text')})"
 
 
-def extract_fields(client: OllamaClient, fields: list[FieldDef], text: str) -> dict[str, Any]:
-    """Asks the local model for the missing fields only. May raise OllamaError; the caller keeps the message anyway."""
+def extract_fields(client: PetitionLlmClient, fields: list[FieldDef], text: str) -> dict[str, Any]:
+    """Asks the local model for the missing fields only. May raise PetitionLlmError; the caller keeps the message anyway."""
     asked = fields[:MAX_FIELDS_PER_ASK_CLAUDE if getattr(client, "is_claude", False) else MAX_FIELDS_PER_ASK]
     prompt = PROMPT.replace("{fields}", "\n".join(_field_line(f) for f in asked)).replace("{text}", text[:MAX_TEXT_CHARS])
     answers = client.ask_json(prompt, FieldAnswers).fields

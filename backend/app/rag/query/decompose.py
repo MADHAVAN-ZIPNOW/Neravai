@@ -1,7 +1,7 @@
 """Query decomposition (A4 step 7, OFF by default: RAG_QI_DECOMPOSITION_ENABLED).
 
 Only a compound question is split (understanding.compound_parts: "compare A, B and C on X", or several questions in one), into at most
-RAG_QI_DECOMPOSITION_MAX sub-questions built from the question's own words; with RAG_QI_LLM_ENABLED Gemma may propose the split for a
+RAG_QI_DECOMPOSITION_MAX sub-questions built from the question's own words; with RAG_QI_LLM_ENABLED Claude may propose the split for a
 compound question the rules cannot split. Every sub-question passes safety.query_problem. A simple question is never decomposed.
 
 Each sub-question then runs through the WHOLE pipeline on its own (same caller filters, same AccessScope, live-version filtering, sufficiency,

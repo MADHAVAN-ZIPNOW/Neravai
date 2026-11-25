@@ -2,7 +2,7 @@
 misses, refusals, citation removals and grounding drops, and never any question, document, quote or answer text."""
 import json
 
-from app.rag.generation.ollama_llm import LlmTimeout
+from app.rag.generation.llm_types import LlmTimeout
 from app.rag.models import SearchRun
 from app.rag.observability.safe import clean
 from app.rag.observability.tracing import STATUSES, Tracer, span
@@ -55,7 +55,7 @@ def test_the_model_span_carries_genai_attributes_and_token_counts():
     svc, exporter = traced()
     ask(svc)
     chat = one(exporter.traces[0], "rag.llm.chat").attributes
-    assert chat["gen_ai.operation.name"] == "chat" and chat["gen_ai.request.model"] == svc.settings.llm_model
+    assert chat["gen_ai.operation.name"] == "chat" and chat["gen_ai.request.model"] == svc.settings.claude_model
     assert chat["gen_ai.usage.input_tokens"] == 111 and chat["gen_ai.usage.output_tokens"] == 22 and chat["rag.llm.cold_start"] is False
     root = exporter.traces[0].root().attributes
     assert root["rag.answer.status"] == "answered" and root["rag.prompt.version"] == "v1" and root["rag.citations"] == 1

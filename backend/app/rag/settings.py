@@ -13,7 +13,7 @@ from app.rag.ops.settings import OpsSettings
 from app.rag.quality.settings import QualitySettings
 from app.rag.query.settings import QuerySettings
 
-KNOWN_METHODS = ("dense", "bm25", "metadata_dense", "metadata_bm25", "colbert", "multivector")
+KNOWN_METHODS = ("dense", "bm25", "metadata_dense", "metadata_bm25", "colbert", "multivector", "kg")
 DEFAULT_PLAN = ("dense", "bm25", "metadata_dense", "metadata_bm25")  # ColBERT and multi-vector are off unless named here AND enabled
 DEFAULT_FALLBACK = {"dense": ["bm25", "metadata_bm25"], "metadata_dense": ["metadata_bm25"], "bm25": ["dense"], "metadata_bm25": ["metadata_dense"]}
 HARD_MAX_REFINEMENTS = 1  # A4 decision: at most one refinement round; no setting can raise this
@@ -63,22 +63,19 @@ class RagSettings(BaseModel):
     refinement_enabled: bool = False  # off until tests and evaluation show the loop is safe and useful
     max_refinements: int = Field(HARD_MAX_REFINEMENTS, ge=0, le=HARD_MAX_REFINEMENTS)
     rerank_enabled: bool = False  # stays off until it passes its enable rule
-    # generation. "ollama": local Gemma, nothing leaves this machine. "claude": the Anthropic API (question and evidence passages are SENT
-    # to Anthropic; "claude" logs in with CLAUDE_CODE_OAUTH_TOKEN (subscription), "claude_api" with ANTHROPIC_API_KEY). Every A3 check applies.
-    llm_provider: Literal["ollama", "claude", "claude_api"] = "ollama"  # claude: subscription (Agent SDK); claude_api: API key
+    # generation: Claude only (docs/llm-policy.md). The question and evidence passages are SENT to Anthropic; "claude" logs in with
+    # CLAUDE_CODE_OAUTH_TOKEN (subscription), "claude_api" with ANTHROPIC_API_KEY. Every A3 check applies.
+    llm_provider: Literal["claude", "claude_api"] = "claude"  # claude: subscription (Agent SDK); claude_api: API key
     claude_model: str = Field("claude-opus-5-5", pattern=r"^claude-[a-z0-9-]{3,60}$")
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     claude_max_tokens: int = Field(16000, ge=256, le=64000)  # includes the model's thinking; non-streaming requests stay under 16k
-    llm_model: str = "gemma3:4b-it-q4_K_M"
-    llm_base_url: str = ""  # empty: OLLAMA_BASE_URL, then http://localhost:11434
     llm_num_ctx: int = Field(4096, ge=1024, le=131_072)  # the whole prompt plus the answer must fit
     llm_max_output_tokens: int = Field(640, ge=64, le=8192)
     llm_timeout_s: int = Field(180, ge=5, le=1800)
-    llm_seed: int = 7  # with temperature 0 the same prompt gives the same answer
-    llm_max_concurrent: int = Field(1, ge=1, le=8)  # one GPU: extra requests wait their turn
+    llm_max_concurrent: int = Field(1, ge=1, le=8)  # extra requests wait their turn
     llm_queue_timeout_s: int = Field(30, ge=0, le=600)
     prompt_version: str = Field("v1", pattern=r"^[a-z0-9][a-z0-9._-]{0,19}$")
-    tokenizer_path: str = "/models/gemma3-tokenizer"  # the real Gemma tokenizer files (tokenizer.json)
+    tokenizer_path: str = "/models/hub/models--intfloat--multilingual-e5-base"  # tokenizer.json of the cached e5 model: an approximate token count for budgeting
     allow_legal_advice: bool = False  # off: the model only reports what the documents say
     answer_max_claims: int = Field(3, ge=1, le=12)  # at about 8 tokens a second a long Tamil answer takes a minute: keep answers short
     min_quote_chars: int = Field(12, ge=3, le=200)  # a supporting quote shorter than this proves nothing
@@ -223,7 +220,7 @@ PARSERS: Dict[str, Callable[[str], Any]] = {
     "refinement_enabled": _bool, "max_refinements": int, "rerank_enabled": _bool, "question_max_chars": int, "history_max_turns": int,
     "endpoint_enabled": _bool, "endpoint_audit_enabled": _bool,
     "llm_provider": str, "claude_model": str, "claude_effort": str, "claude_max_tokens": int,
-    "llm_model": str, "llm_base_url": str, "llm_num_ctx": int, "llm_max_output_tokens": int, "llm_timeout_s": int, "llm_seed": int,
+    "llm_num_ctx": int, "llm_max_output_tokens": int, "llm_timeout_s": int,
     "llm_max_concurrent": int, "llm_queue_timeout_s": int, "prompt_version": str, "tokenizer_path": str, "allow_legal_advice": _bool,
     "answer_max_claims": int, "min_quote_chars": int, "max_confidence": str,
 }

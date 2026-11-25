@@ -78,7 +78,7 @@ class VerifyStage:
 
     def _refusal_code(self, ctx: RagContext, reason: str) -> str:
         """The model's refusal reason, except that a question the code recognised as a request for legal advice is refused as such
-        (Gemma tends to call it 'not in the sources')."""
+        (a model tends to call it 'not in the sources')."""
         code = MODEL_REFUSAL_CODES[reason]
         advice = ctx.analysis is not None and ctx.analysis.requests_legal_advice and not self.settings.allow_legal_advice
         return "advice_not_permitted" if advice and code == "not_in_sources" else code

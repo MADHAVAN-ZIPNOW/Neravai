@@ -80,7 +80,7 @@ def test_incidents_that_already_carry_numbers_are_kept_as_typed():
 
 
 def test_the_renderer_never_calls_a_model():
-    assert "ollama" not in sys.modules["app.petition.services.template_renderer"].__dict__
+    assert "llm" not in sys.modules["app.petition.services.template_renderer"].__dict__
 
 
 # 14 children conditional

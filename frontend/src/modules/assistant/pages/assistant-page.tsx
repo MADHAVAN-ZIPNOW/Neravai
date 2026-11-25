@@ -7,6 +7,7 @@ import { MsLogo } from '../../../ui/ms-logo';
 import { Composer } from '../../ask/components/composer';
 import { EmptyState } from '../../ask/components/empty-state';
 import { text } from '../../ask/labels';
+import { ModelPicker } from '../components/model-picker';
 import { CaseCard } from '../components/case-card';
 import { DebugModal } from '../components/debug-modal';
 import { EditCaseDialog } from '../components/edit-case-dialog';
@@ -15,6 +16,7 @@ import { Timeline } from '../components/timeline';
 import { CHAT, MIXED_SUGGESTIONS } from '../chat-labels';
 import { useSharedChatSessions } from '../hooks/chat-sessions-context';
 import { useChat } from '../hooks/use-chat';
+import { useChatModel } from '../hooks/use-chat-model';
 import { useConversation } from '../hooks/use-conversation';
 import { useModelStatus } from '../hooks/use-model-status';
 import { assistantApi } from '../services/assistant-api';
@@ -37,13 +39,14 @@ export function AssistantPage() {
 
   const sessions = useSharedChatSessions();
   const model = useModelStatus();
-  const draft = useChat(activeId, sessions.reload);
+  const { model: chosenModel, setModel } = useChatModel();
+  const draft = useChat(activeId, sessions.reload, chosenModel);
   const createChat = useCallback(async () => {
     const created = await sessions.create();
     if (created) open(created.id);
     return created ? created.id : null;
   }, [sessions, open]);
-  const talk = useConversation(draft, activeId, createChat);
+  const talk = useConversation(draft, activeId, createChat, chosenModel);
   const view = draft.detail?.case ?? null;
   const [editing, setEditing] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -100,7 +103,8 @@ export function AssistantPage() {
 
           <div className="shrink-0 px-5 pb-4 pt-2">
             <Composer busy={talk.busy || !connected} onSend={(q) => void talk.submit(q)}
-              placeholder={CHAT.placeholder} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined} />
+              placeholder={CHAT.placeholder} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined}
+              footer={<ModelPicker value={chosenModel} onChange={setModel} disabled={talk.busy} />} />
           </div>
         </main>
       </div>

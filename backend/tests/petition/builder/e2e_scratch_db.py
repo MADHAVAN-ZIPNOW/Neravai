@@ -19,7 +19,7 @@ try:
     r = subprocess.run(["alembic", "upgrade", "head"], cwd="/app", env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-300:]
     os.environ.update(DATABASE_URL=scratch, TEMPLATE_STORAGE_ROOT="/tmp/scratch/templates", BUILDER_STORAGE_ROOT="/tmp/scratch/builds",
-                      GENERATED_STORAGE_ROOT="/tmp/scratch/generated", APP_ENV="development", OLLAMA_BASE_URL="http://127.0.0.1:1")
+                      GENERATED_STORAGE_ROOT="/tmp/scratch/generated", APP_ENV="development")
     import uvicorn
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH

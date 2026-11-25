@@ -19,9 +19,9 @@ def enabled() -> bool:
 
 
 def model() -> str:
-    from app.petition.services.claude_petition_client import DEFAULT_MODEL
+    from app.petition.services.claude_petition_client import current_model
 
-    return os.environ.get("PETITION_CLAUDE_MODEL") or DEFAULT_MODEL
+    return current_model()
 
 
 def ask_text(system: str, prompt: str, run_query: Optional[RunQuery] = None, effort: str = "low") -> Optional[str]:

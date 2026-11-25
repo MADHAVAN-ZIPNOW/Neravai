@@ -169,7 +169,7 @@ class FakeDefinitionRepo:
         return self.s.definitions.get(template_id)
 
 
-class FakeOllama:
+class FakePetitionLlm:
     """Returns the facts it is given; records what it was asked."""
 
     def __init__(self, *answers: ExtractedFacts, error: Optional[Exception] = None):

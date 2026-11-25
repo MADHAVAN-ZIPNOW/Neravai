@@ -15,7 +15,7 @@ from app.petition.builder.pipeline import build_template
 from app.petition.builder.registry import Registry
 from app.petition.builder.textutil import PLACEHOLDER
 from app.petition.schemas.template_schema import TemplateDocument
-from app.petition.services.ollama_client import OllamaUnavailable
+from app.petition.services.petition_llm_client import PetitionLlmUnavailable
 from app.petition.services.template_validation import run_checks
 from tests.petition.builder.sample_petitions import (FACTS_IN_ENGLISH, TAMIL_SECRETS, english_document, tamil_document)
 
@@ -112,7 +112,7 @@ def test_the_model_is_only_a_tie_breaker_and_its_absence_is_safe():
             return {"model_ready": False}
 
         def ask_json(self, *a, **k):
-            raise OllamaUnavailable("down")
+            raise PetitionLlmUnavailable("down")
 
     asker = ClauseAsker(Down())  # type: ignore[arg-type]
     assert asker("anything") is None and asker.unavailable

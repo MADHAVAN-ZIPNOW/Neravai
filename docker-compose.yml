@@ -84,8 +84,8 @@ services:
     environment:
       <<: *backend-env
       APP_ENV: development  # draft templates allowed; in production only approved templates can be used
-      OLLAMA_BASE_URL: http://host.docker.internal:11434  # the Ollama installed on this PC
-      OLLAMA_MODEL: qwen2.5:7b
+      PETITION_LLM_PROVIDER: ${PETITION_LLM_PROVIDER:-claude}  # Claude is the only model provider (docs/llm-policy.md)
+      RAG_LLM_PROVIDER: ${RAG_LLM_PROVIDER:-claude}
       TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
       GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
       BUILDER_STORAGE_ROOT: /var/legal_app/storage/builds  # uploaded petitions, kept only while a build is open
@@ -189,12 +189,43 @@ services:
       - dashboard
     restart: unless-stopped
 
+  # Knowledge graph store (Phase A of the KG work): Neo4j Community, DEV ONLY, never started by a plain `docker compose up`.
+  # Start it on purpose with:  docker compose --profile kg up -d neo4j   (needs NEO4J_PASSWORD, 8+ characters, in .env).
+  # Community has one user database ("neo4j"), so dev data is kept apart by its own container and volumes, and every node and
+  # relationship carries a kg_env property. PostgreSQL stays the store for documents, chunks and embeddings; nothing depends on
+  # this service, so a Neo4j outage cannot affect RAG or ingestion. Both ports are bound to this PC only.
+  neo4j:
+    profiles: ["kg"]
+    image: neo4j:5.26.34-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1g
+      NEO4J_server_memory_pagecache_size: 512m
+      NEO4J_db_tx__log_rotation_retention__policy: keep_none   # deleted client data must not linger in old transaction logs
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    volumes:
+      - neo4j_kg_dev_data:/data
+      - neo4j_kg_dev_logs:/logs
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    restart: "no"
+
 volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
   processing_data:
   legal_app_storage:
+  neo4j_kg_dev_data:
+  neo4j_kg_dev_logs:
 
 
 

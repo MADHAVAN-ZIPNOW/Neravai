@@ -5,7 +5,7 @@ import re
 import threading
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from app.rag.generation.ollama_llm import LlmReply
+from app.rag.generation.llm_types import LlmReply
 from app.rag.models import Candidate, RagRequest, RetrievalResult, SearchRun, UserScope
 from app.rag.service import RagService
 from app.rag.settings import RagSettings
@@ -19,7 +19,7 @@ SOURCE_2 = "The respondent opposed the refund and the matter was listed before t
 
 
 class WordCounter:
-    """One token per whitespace-separated word: enough to test budget logic exactly. (The real Gemma tokenizer has its own tests.)"""
+    """One token per whitespace-separated word: enough to test budget logic exactly. (The real tokenizer has its own tests.)"""
 
     def count(self, text: str) -> int:
         return len(text.split())
@@ -109,7 +109,7 @@ class FakeLlm:
         outcome = self.responder(messages, schema) if self.responder else self.reply
         if isinstance(outcome, BaseException):
             raise outcome
-        return LlmReply(text=outcome, model="fake-gemma", prompt_tokens=111, output_tokens=22, latency_ms=5.0)
+        return LlmReply(text=outcome, model="fake-claude", prompt_tokens=111, output_tokens=22, latency_ms=5.0)
 
 
 def quote_from_prompt(messages: list, source_id: str = "S1", words: int = 8) -> str:

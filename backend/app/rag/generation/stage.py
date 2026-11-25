@@ -6,7 +6,7 @@ from typing import Optional
 
 from pydantic import ValidationError
 
-from app.rag.generation.ollama_llm import LlmBadReply, LlmClient, LlmError
+from app.rag.generation.llm_types import LlmBadReply, LlmClient, LlmError
 from app.rag.generation.providers import is_claude, model_name
 from app.rag.generation.schema import answer_schema
 from app.rag.models import Generation, ModelOutput, RagContext
@@ -63,8 +63,8 @@ class GenerateStage:
         if not admitted:
             breaker.record_neutral()
             return refuse(ctx.degrade("generate:busy"), "system_busy")
-        with span("rag.llm.chat", gen_ai__operation__name="chat", gen_ai__system="anthropic" if is_claude(self.settings) else "ollama", gen_ai__request__model=model_name(self.settings),
-                  gen_ai__request__max_tokens=self.settings.llm_max_output_tokens, gen_ai__request__seed=self.settings.llm_seed,
+        with span("rag.llm.chat", gen_ai__operation__name="chat", gen_ai__system="anthropic", gen_ai__request__model=model_name(self.settings),
+                  gen_ai__request__max_tokens=self.settings.llm_max_output_tokens,
                   gen_ai__request__temperature=0) as call:
             try:
                 reply = self.llm.chat(bundle.messages, answer_schema([item.source_id for item in pack.items], self.settings))

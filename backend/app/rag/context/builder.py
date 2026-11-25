@@ -1,4 +1,4 @@
-"""Context builder: turns the ranked candidates into numbered sources that fit the model's window, counted with the real Gemma tokenizer.
+"""Context builder: turns the ranked candidates into numbered sources that fit the model's window, counted with a real tokenizer.
 
 Budget = min(RAG_EVIDENCE_TOKEN_BUDGET, window - answer reserve - fixed prompt), where the fixed prompt (rules, question, markers, chat
 template) is measured, not guessed. Sources are taken in rank order. A source that does not fit is skipped whole (a half-quoted court order
@@ -66,7 +66,7 @@ class ContextBuilder:
                             document_version_id=candidate.document_version_id, version_number=candidate.version_number,
                             document_type=candidate.document_type, page_start=candidate.page_start, page_end=candidate.page_end,
                             section_title=candidate.section_title, text=text, original_text=original, table=prepared.table,
-                            compressed=prepared.compressed)
+                            compressed=prepared.compressed, found_by=tuple(candidate.methods))
         return item.model_copy(update={"tokens": self.counter.count(render_source(item))})
 
     def _cut_to_fit(self, item: EvidenceItem, budget: int) -> Optional[EvidenceItem]:

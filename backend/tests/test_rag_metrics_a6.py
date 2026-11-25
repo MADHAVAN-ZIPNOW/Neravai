@@ -2,7 +2,7 @@
 metric ever holds question, document, quote, rewrite, entity or answer text."""
 import json
 
-from app.rag.generation.ollama_llm import LlmReply, LlmTimeout
+from app.rag.generation.llm_types import LlmReply, LlmTimeout
 from app.rag.metrics import RagMetrics
 from app.rag.observability.registry import OTHER, Registry
 from tests.a6_helpers import GOOD, SECRET_QUESTION, SECRET_QUOTE, SECRETS, FakeDb, ask, build, cache_config
@@ -48,7 +48,7 @@ def test_requests_answers_cache_hits_and_misses_are_counted():
     ask(svc)
     assert value(metrics, "rag_requests_total", endpoint="answers", language="english", cache="miss") == 1
     assert value(metrics, "rag_requests_total", endpoint="answers", language="english", cache="hit") == 1
-    assert value(metrics, "rag_responses_total", status="answered", model=svc.settings.llm_model, prompt_version="v1") == 2
+    assert value(metrics, "rag_responses_total", status="answered", model=svc.settings.claude_model, prompt_version="v1") == 2
     assert value(metrics, "rag_cache_lookups_total", cache="answer", outcome="miss") == 1
     assert value(metrics, "rag_cache_lookups_total", cache="answer", outcome="hit") == 1
     assert value(metrics, "rag_cache_writes_total", cache="answer", outcome="stored") == 1
@@ -75,7 +75,7 @@ def test_errors_timeouts_and_unavailable_answers():
     result = ask(busy_service(metrics, FakeLlm(LlmTimeout("timeout"))))
     assert result.status == "unavailable"
     assert value(metrics, "rag_timeouts_total", component="llm") == 1
-    assert value(metrics, "rag_responses_total", status="unavailable", model=result.model.model if result.model else "gemma3:4b-it-q4_K_M",
+    assert value(metrics, "rag_responses_total", status="unavailable", model=result.model.model if result.model else "claude-opus-5-5",
                  prompt_version="v1") == 1
     assert value(metrics, "rag_refusals_total", reason="generation_unavailable", category="unavailable") == 1
     svc = busy_service(metrics)
@@ -93,8 +93,8 @@ def test_latency_tokens_claims_citations_and_model_timings():
     assert value(metrics, "rag_tokens_total", kind="prompt") == 111 and value(metrics, "rag_tokens_total", kind="output") == 22
     assert value(metrics, "rag_tokens_total", kind="evidence") > 0 and value(metrics, "rag_prompt_tokens") == 1
     assert value(metrics, "rag_claims_total", outcome="kept") == 1 and value(metrics, "rag_citations_total", outcome="kept") == 1
-    assert value(metrics, "rag_llm_cold_start_ms", model="gemma3:4b-it-q4_K_M") == 1 and value(metrics, "rag_llm_queue_wait_ms") == 1
-    assert value(metrics, "rag_llm_duration_ms", model="gemma3:4b-it-q4_K_M") == 1
+    assert value(metrics, "rag_llm_cold_start_ms", model="claude-opus-5-5") == 1 and value(metrics, "rag_llm_queue_wait_ms") == 1
+    assert value(metrics, "rag_llm_duration_ms", model="claude-opus-5-5") == 1
     assert value(metrics, "rag_stage_duration_ms", stage="generate", status="ok") == 1
     assert value(metrics, "rag_retrieval_calls_total") >= 1 and value(metrics, "rag_fusion_calls_total") == 1
     stages = json.dumps(metrics.snapshot()["metrics"]["rag_stage_duration_ms"])

@@ -8,7 +8,7 @@ import anthropic
 import pytest
 
 from app.rag.generation.claude_llm import FALLBACK_BETA, ClaudeLlm, claude_schema, split_system
-from app.rag.generation.ollama_llm import LlmBadReply, LlmError, LlmTimeout, LlmUnavailable
+from app.rag.generation.llm_types import LlmBadReply, LlmError, LlmTimeout, LlmUnavailable
 from app.rag.generation.providers import make_llm, model_name
 from app.rag.generation.schema import answer_schema
 from app.rag.metrics import RagMetrics
@@ -95,17 +95,17 @@ def test_api_errors_map_to_the_existing_refusal_codes(raised, expected, code):
     assert type(caught.value) is expected
 
 
-def test_the_provider_is_chosen_by_setting_and_ollama_stays_the_default(monkeypatch):
+def test_the_provider_is_chosen_by_setting_and_claude_is_the_default(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
-    assert RagSettings().llm_provider == "ollama"
+    assert RagSettings().llm_provider == "claude"
     read = RagSettings.from_env({"RAG_LLM_PROVIDER": "claude", "RAG_CLAUDE_MODEL": "claude-sonnet-5-5", "RAG_CLAUDE_EFFORT": "high"})
     assert read.llm_provider == "claude" and read.claude_model == "claude-sonnet-5-5" and read.claude_effort == "high"
     from app.rag.generation.claude_code_llm import ClaudeCodeLlm
     assert isinstance(make_llm(read), ClaudeCodeLlm) and model_name(read) == "claude-sonnet-5-5"  # "claude" = subscription (team_pulse flow)
     assert isinstance(make_llm(read.model_copy(update={"llm_provider": "claude_api"})), ClaudeLlm)  # "claude_api" = API key
-    assert type(make_llm(RagSettings())).__name__ == "OllamaLlm" and model_name(RagSettings()) == RagSettings().llm_model
+    assert isinstance(make_llm(RagSettings()), ClaudeCodeLlm) and model_name(RagSettings()) == RagSettings().claude_model
     with pytest.raises(Exception):
-        RagSettings.from_env({"RAG_LLM_PROVIDER": "openai"})
+        RagSettings.from_env({"RAG_LLM_PROVIDER": "ollama"})  # no other provider exists
 
 
 def test_claude_answers_still_pass_every_a3_check_and_nothing_is_logged(caplog):

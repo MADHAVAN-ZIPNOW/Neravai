@@ -28,7 +28,7 @@ def test_a_supported_question_gets_an_answer_built_from_verified_claims_with_cit
     (citation,) = result.citations
     assert (citation.marker, citation.chunk_id, citation.document_id, citation.version, citation.page_start) == (1, 1, 1, 1, 1)
     assert citation.quotes == ["filed W.P. No. 1234 of 2024 on 12.03.2023"] and citation.source_url is None
-    assert result.model.model == "fake-gemma" and result.model.prompt_version == "v1" and result.model.prompt_tokens == 111
+    assert result.model.model == "fake-claude" and result.model.prompt_version == "v1" and result.model.prompt_tokens == 111
     assert result.grounding.model_dump() == {"claims_proposed": 1, "claims_kept": 1, "claims_dropped": 0, "citations_removed": 0}
     assert result.retrieval.methods_used == ["dense"] and result.retrieval.degraded is False
 
@@ -67,8 +67,8 @@ def test_a_degraded_retrieval_lowers_confidence_and_is_reported():
 
 def test_the_answer_object_has_the_documented_json_shape():
     body = json.loads(ask(answered()).model_dump_json())
-    assert set(body) == {"answer", "status", "confidence", "partial", "citations", "retrieval", "verdict", "refusal", "grounding", "model", "trace_id"}
-    assert set(body["citations"][0]) == {"marker", "chunk_id", "document_id", "version", "page_start", "page_end", "section", "quotes", "source_url"}
+    assert set(body) == {"answer", "status", "confidence", "partial", "citations", "retrieval", "verdict", "refusal", "grounding", "model", "trace_id", "opinion"}
+    assert set(body["citations"][0]) == {"marker", "chunk_id", "document_id", "version", "page_start", "page_end", "section", "quotes", "source_url", "found_by"}
 
 
 # ---- refusals ----
@@ -150,7 +150,7 @@ def test_a_tamil_question_gets_a_tamil_refusal_and_a_mixed_question_gets_both_la
 
 @pytest.mark.parametrize("failure", [ConnectionError("down"), TimeoutError("slow")])
 def test_a_model_that_cannot_be_reached_refuses_as_unavailable(failure):
-    from app.rag.generation.ollama_llm import LlmTimeout, LlmUnavailable
+    from app.rag.generation.llm_types import LlmTimeout, LlmUnavailable
     error = LlmTimeout("timeout") if isinstance(failure, TimeoutError) else LlmUnavailable("down")
     result = ask(service(TWO_SOURCES, FakeLlm(error)))
     assert result.status == "unavailable" and result.answer is None and result.retrieval.degraded
@@ -182,7 +182,7 @@ def test_a_missing_tokenizer_refuses_as_unavailable_and_never_estimates(tmp_path
 
 
 def test_the_model_breaker_opens_after_repeated_failures_and_then_the_model_is_not_called():
-    from app.rag.generation.ollama_llm import LlmUnavailable
+    from app.rag.generation.llm_types import LlmUnavailable
     llm = FakeLlm(LlmUnavailable("down"))
     svc = service(TWO_SOURCES, llm, config=settings(breaker_failures=2))
     for _ in range(2):

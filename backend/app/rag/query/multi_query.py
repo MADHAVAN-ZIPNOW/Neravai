@@ -2,7 +2,7 @@
 
 Extra retrieval queries are made only when the question is likely to benefit (a timeline, comparison, procedure or document lookup, or a
 long question), at most RAG_QI_MULTI_QUERY_MAX of them. The rules build them from the question's own words (its content words, the
-identifiers it names); with RAG_QI_LLM_ENABLED Gemma may suggest more. Every one passes safety.query_problem (no invented number,
+identifiers it names); with RAG_QI_LLM_ENABLED Claude may suggest more. Every one passes safety.query_problem (no invented number,
 entity, advice or legal conclusion) or is dropped, and every one runs with the same caller filters and AccessScope as the original, under the
 same live-version conditions (planner.py, search SQL). The original question is always query q0.
 """

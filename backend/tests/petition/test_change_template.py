@@ -4,7 +4,7 @@ import pytest
 
 from app.petition.services import case_service, chat_service
 from app.petition.services.template_question import wants_other_template
-from tests.petition.assistant_helpers import FakeOllama, FakeSession, definition, facts, rec, wire
+from tests.petition.assistant_helpers import FakePetitionLlm, FakeSession, definition, facts, rec, wire
 
 CRUELTY = dict(petition_type="contested divorce petition for cruelty", jurisdiction="Tamil Nadu", language="tamil",
                grounds=["cruelty"], petitioner={"full_name": "Meena", "age": 40}, respondent={"full_name": "Ravi"})
@@ -21,8 +21,8 @@ def start(monkeypatch, *records):
     return session, chat_service.create_chat(session, "alice", None)
 
 
-def say(session, chat, ollama, text):
-    return chat_service.send_message(session, ollama, "alice", chat.id, text)
+def say(session, chat, llm, text):
+    return chat_service.send_message(session, llm, "alice", chat.id, text)
 
 
 def test_which_messages_count_as_asking_for_another_template():
@@ -37,7 +37,7 @@ def test_which_messages_count_as_asking_for_another_template():
 def test_another_version_lists_the_other_templates_and_a_number_switches_with_the_facts_kept(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", "1.0", "approved"), rec(2, "tn_a", "1.1", "approved"),
                           rec(3, "tn_b", "1.0", "approved"))
-    model = FakeOllama(facts(**CRUELTY))
+    model = FakePetitionLlm(facts(**CRUELTY))
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
     case = session.cases[chat.case_id]
     case_service.select_template(session, "alice", chat.case_id, 2)  # the lawyer chose tn_a v1.1
@@ -59,7 +59,7 @@ def test_another_version_lists_the_other_templates_and_a_number_switches_with_th
 
 def test_with_no_other_template_the_chat_says_so(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", "1.0", "approved"))
-    model = FakeOllama(facts(**CRUELTY))
+    model = FakePetitionLlm(facts(**CRUELTY))
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
     reply = say(session, chat, model, "different format")
     assert "no other template" in reply.assistant_message.content
@@ -70,7 +70,7 @@ def test_with_no_other_template_the_chat_says_so(monkeypatch):
 
 def test_a_number_that_is_not_an_option_changes_nothing(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", "1.0", "approved"), rec(2, "tn_b", "1.0", "approved"))
-    model = FakeOllama(facts(**CRUELTY))
+    model = FakePetitionLlm(facts(**CRUELTY))
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
     case_service.select_template(session, "alice", chat.case_id, 1)
     say(session, chat, model, "change template")
@@ -81,7 +81,7 @@ def test_a_number_that_is_not_an_option_changes_nothing(monkeypatch):
 def test_many_variants_and_versions_give_one_line_per_variant(monkeypatch):
     records = [rec(i, f"tn_v{v}", f"1.{n}", "approved") for i, (v, n) in enumerate([(1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (3, 0), (4, 0), (4, 1)], 1)]
     session, chat = start(monkeypatch, *records)
-    model = FakeOllama(facts(**CRUELTY))
+    model = FakePetitionLlm(facts(**CRUELTY))
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
     reply = say(session, chat, model, "another version")
     lines = [ln for ln in reply.assistant_message.content.splitlines() if ln[:2].strip().rstrip(".").isdigit()]

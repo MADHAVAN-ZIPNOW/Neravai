@@ -1,4 +1,4 @@
-"""python -m app.rag.quality.eval --admin-url postgresql://user:pw@host:5432/postgres [--embedder hash|e5] [--model simulated|gemma]
+"""python -m app.rag.quality.eval --admin-url postgresql://user:pw@host:5432/postgres [--embedder hash|e5] [--model simulated|claude]
                                   [--configs baseline,diversity,...] [--out ../docs/reports/retrieval-quality]
 
 Creates its own throwaway database on that server, loads the invented corpus, runs every scenario per configuration and writes
@@ -13,14 +13,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="A5 retrieval-quality evaluation on the invented corpus")
     parser.add_argument("--admin-url", required=True)
     parser.add_argument("--embedder", choices=("hash", "e5"), default="hash")
-    parser.add_argument("--model", choices=("simulated", "gemma"), default="simulated")
+    parser.add_argument("--model", choices=("simulated", "claude"), default="simulated")
     parser.add_argument("--configs", default="")
     parser.add_argument("--out", default="../docs/reports/retrieval-quality")
     args = parser.parse_args()
     factory = None
-    if args.model == "gemma":
-        from app.rag.generation.ollama_llm import OllamaLlm
-        factory = OllamaLlm
+    if args.model == "claude":
+        from app.rag.generation.providers import make_llm
+        factory = make_llm
     configs = [c for c in args.configs.split(",") if c] or None
     result = runner.run(args.admin_url, args.embedder, args.model, configs, llm_factory=factory, service_hook=runner.default_hook)
     report.write(report.build(result), Path(args.out))

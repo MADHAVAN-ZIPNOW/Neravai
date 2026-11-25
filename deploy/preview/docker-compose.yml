@@ -10,8 +10,6 @@ x-backend-env: &backend-env
   HF_HUB_OFFLINE: "1"
   TRANSFORMERS_OFFLINE: "1"
   APP_ENV: development
-  OLLAMA_BASE_URL: http://host.docker.internal:11434
-  OLLAMA_MODEL: qwen2.5:7b
   TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
   GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
   BUILDER_STORAGE_ROOT: /var/legal_app/storage/builds

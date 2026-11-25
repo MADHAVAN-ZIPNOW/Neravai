@@ -122,7 +122,7 @@ def test_the_petition_chat_routes_are_not_touched():
 def test_the_model_list_needs_a_login_and_offers_claude_models_only_when_claude_answers(client, enabled):
     assert client.get("/api/v1/rag/models").status_code == 401
     local = client.get("/api/v1/rag/models", headers=basic(ADMIN)).json()
-    assert local["provider"] == "ollama" and local["default"] is None and len(local["models"]) == 1
+    assert local["provider"] == "claude"
     app.dependency_overrides[rag_answers.get_settings] = lambda: settings(endpoint_enabled=True, llm_provider="claude")
     claude = client.get("/api/v1/rag/models", headers=basic(ADMIN)).json()
     assert claude["default"] == "opus" and [m["id"] for m in claude["models"]] == ["opus", "sonnet", "haiku"]
@@ -136,7 +136,5 @@ def test_a_picked_model_gets_its_own_service_and_an_unknown_one_is_rejected(clie
     assert rag_answers.service_for(None, default) is default and rag_answers.service_for("opus", default) is default
     haiku = rag_answers.service_for("haiku", default)
     assert haiku is not default and haiku.settings.claude_model == "claude-haiku-5-5" and rag_answers.service_for("haiku", default) is haiku
-    monkeypatch.setattr(rag_answers, "get_settings", lambda: settings(endpoint_enabled=True))
-    assert rag_answers.service_for("haiku", default) is default  # local Gemma: there is nothing to pick
     assert post(client, {"question": QUESTION, "options": {"model": "gpt-9"}}).status_code == 422
     assert post(client, {"question": QUESTION, "options": {"model": "opus"}}).status_code == 200

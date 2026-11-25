@@ -2,7 +2,7 @@
 
   validate  [--dataset PATH | --lawyer PATH]             check a dataset; counts by language, category and expected status
   run       --admin-url URL [--dataset PATH] [--profiles current,cache_on,...] [--question ID ...] [--category C]
-            [--model simulated|gemma] [--embedder hash|e5] [--baseline REPORT.json] [--no-probe] [--out STEM]
+            [--model simulated|claude] [--embedder hash|e5] [--baseline REPORT.json] [--no-probe] [--out STEM]
             throwaway database on that server (never the live one); writes STEM.json and STEM.md
   compare   BASELINE.json CURRENT.json [--out STEM]      regression list; exit code 1 when anything regressed
   compare-profiles REPORT.json BASE_PROFILE PROFILE      one run, two configurations
@@ -105,7 +105,7 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--profiles", default="current")
     r.add_argument("--question", action="append")
     r.add_argument("--category")
-    r.add_argument("--model", choices=("simulated", "gemma", "claude"), default="simulated")
+    r.add_argument("--model", choices=("simulated", "claude"), default="simulated")
     r.add_argument("--embedder", choices=("hash", "e5"), default="hash")
     r.add_argument("--baseline")
     r.add_argument("--no-probe", action="store_true")

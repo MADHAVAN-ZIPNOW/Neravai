@@ -1,14 +1,14 @@
-"""A deterministic, extractive stand-in for Gemma, used by the evaluation so that runs are fast and repeatable.
+"""A deterministic, extractive stand-in for the model, used by the evaluation so that runs are fast and repeatable.
 
 It reads the sources in the real prompt, picks the source whose text best covers the question, and quotes its best sentence or table row
 verbatim. It never blends sources and never invents, so with it the citation, quote and refusal metrics measure the PIPELINE (which evidence
-reached the prompt, and whether the A3 checks accept it), not the model. Model behaviour (blending, conflict disclosure) needs real Gemma.
+reached the prompt, and whether the A3 checks accept it), not the model. Model behaviour (blending, conflict disclosure) needs the real model (Claude).
 """
 import json
 import re
 from typing import List, Tuple
 
-from app.rag.generation.ollama_llm import LlmReply
+from app.rag.generation.llm_types import LlmReply
 from app.rag.query.terms import content_terms, coverage
 from app.rag.verification.text import number_runs
 

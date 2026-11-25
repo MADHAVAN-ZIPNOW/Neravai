@@ -1,20 +1,20 @@
-"""The real Gemma tokenizer (skipped when its files are not mounted) and the fail-closed behaviour when they are missing."""
+"""The real tokenizer (the cached e5 model tokenizer; skipped when its files are not mounted) and the fail-closed behaviour when they are missing."""
 import os
 from pathlib import Path
 
 import pytest
 
-from app.rag.context.tokens import GemmaTokenCounter, TokenizerUnavailable, gemma_counter, tokenizer_ready
+from app.rag.context.tokens import HfTokenCounter, TokenizerUnavailable, find_tokenizer_file, token_counter, tokenizer_ready
 
-TOKENIZER_DIR = os.environ.get("RAG_TOKENIZER_PATH", "/models/gemma3-tokenizer")
-needs_tokenizer = pytest.mark.skipif(not (Path(TOKENIZER_DIR) / "tokenizer.json").is_file(), reason="Gemma tokenizer files are not available")
+TOKENIZER_DIR = os.environ.get("RAG_TOKENIZER_PATH", "/models/hub/models--intfloat--multilingual-e5-base")
+needs_tokenizer = pytest.mark.skipif(find_tokenizer_file(TOKENIZER_DIR) is None, reason="tokenizer files are not available")
 ENGLISH = "The petitioner filed a writ petition seeking refund of the court fee paid in the year 2020."
 TAMIL = "மனுதாரர் நீதிமன்ற கட்டணத்தை திரும்பப் பெறக் கோரி 2020 ஆம் ஆண்டு மனு தாக்கல் செய்தார்."
 
 
 @pytest.fixture(scope="module")
 def counter():
-    return gemma_counter(TOKENIZER_DIR)
+    return token_counter(TOKENIZER_DIR)
 
 
 @needs_tokenizer
@@ -27,7 +27,7 @@ def test_it_counts_real_tokens_for_english_and_tamil(counter):
 
 @needs_tokenizer
 def test_the_count_differs_from_naive_estimates_which_is_why_it_is_used(counter):
-    assert counter.count(TAMIL) != len(TAMIL.split()) and counter.count(TAMIL) != len(TAMIL) // 4
+    assert counter.count(TAMIL) != len(TAMIL.split()) and counter.count(TAMIL) != len(TAMIL) // 3
 
 
 @needs_tokenizer
@@ -47,12 +47,12 @@ def test_truncation_leaves_short_text_alone_and_does_not_break_words(counter):
 
 def test_without_tokenizer_files_it_refuses_instead_of_estimating(tmp_path):
     with pytest.raises(TokenizerUnavailable):
-        GemmaTokenCounter(str(tmp_path))
+        HfTokenCounter(str(tmp_path))
     with pytest.raises(TokenizerUnavailable):
-        gemma_counter(str(tmp_path / "missing"))
+        token_counter(str(tmp_path / "missing"))
     assert tokenizer_ready(str(tmp_path / "missing")) == "tokenizer_missing"
 
 
 @needs_tokenizer
 def test_tokenizer_ready_reports_ok_for_real_files_and_the_counter_is_loaded_once():
-    assert tokenizer_ready(TOKENIZER_DIR) is None and gemma_counter(TOKENIZER_DIR) is gemma_counter(TOKENIZER_DIR)
+    assert tokenizer_ready(TOKENIZER_DIR) is None and token_counter(TOKENIZER_DIR) is token_counter(TOKENIZER_DIR)

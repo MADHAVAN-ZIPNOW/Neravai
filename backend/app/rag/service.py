@@ -1,7 +1,7 @@
 """RagService: builds the pipeline and turns one question into a RagAnswer.
 
 understand -> rewrite -> plan -> retrieve [query cache] -> fusion -> diversity -> sufficiency -> refine -> rerank -> evidence_diversity
--> expansion -> context (token budget) -> generate (Gemma via Ollama) -> verify (citations, grounding)
+-> expansion -> context (token budget) -> generate (Claude) -> verify (citations, grounding)
 Whatever happens, the caller gets a RagAnswer: an answer built only from verified claims, or a refusal. Errors become "unavailable"
 refusals with a code; there is no path that returns unverified text.
 A6: an answer cache (off by default) is consulted first and only returns an answer that passes revalidation; every request is one trace
@@ -16,8 +16,8 @@ from app.rag.cache.manager import CacheManager
 from app.rag.cache.query_cache import CachedRetrievalStage
 from app.rag.context.builder import ContextBuilder
 from app.rag.context.stage import ContextStage, UnavailableStage
-from app.rag.context.tokens import TokenCounter, TokenizerUnavailable, gemma_counter
-from app.rag.generation.ollama_llm import LlmClient
+from app.rag.context.tokens import TokenCounter, TokenizerUnavailable, token_counter
+from app.rag.generation.llm_types import LlmClient
 from app.rag.generation.providers import make_llm, model_name
 from app.rag.generation.stage import GenerateStage
 from app.rag.metrics import METRICS, RagMetrics
@@ -98,14 +98,14 @@ class RagService:
         return StageRunner(stages, s)
 
     def _query_model(self, counter: Optional[TokenCounter]) -> Optional[QueryModel]:
-        """Gemma for query suggestions, only when RAG_QI_LLM_ENABLED and the real tokenizer (for its budget) is available."""
+        """Claude for query suggestions, only when RAG_QI_LLM_ENABLED and the tokenizer (for its budget) is available."""
         if not self.settings.query.llm_enabled or counter is None:
             return None
         return QueryModel(self.settings, self.qi_llm or make_llm(qi_llm_settings(self.settings)), counter)
 
     def _counter_or_none(self) -> Optional[TokenCounter]:
         try:
-            return gemma_counter(self.settings.tokenizer_path)
+            return token_counter(self.settings.tokenizer_path)
         except TokenizerUnavailable:
             logger.error("rag.service tokenizer_missing: answers will be refused as unavailable")
             return None

@@ -47,7 +47,7 @@ CONFIGS: Dict[str, dict] = {
 
 
 class WhitespaceCounter:
-    """Used only when the Gemma tokenizer is not mounted; token figures are then approximate and the report says so."""
+    """Used only when no tokenizer file is mounted; token figures are then approximate and the report says so."""
 
     def count(self, text: str) -> int:
         return len(text.split())
@@ -66,8 +66,8 @@ def build_settings(changes: dict) -> RagSettings:
 
 def counter_for(config: RagSettings):
     try:
-        from app.rag.context.tokens import gemma_counter
-        return gemma_counter(config.tokenizer_path), "gemma"
+        from app.rag.context.tokens import token_counter
+        return token_counter(config.tokenizer_path), "e5 tokenizer"
     except Exception:  # noqa: BLE001 - the tokenizer is optional for the evaluation
         return WhitespaceCounter(), "whitespace (approximate)"
 

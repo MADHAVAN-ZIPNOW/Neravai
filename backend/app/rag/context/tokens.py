@@ -1,4 +1,5 @@
-"""Token counting with the real Gemma tokenizer (the tokenizer.json that ships with the model), never a character or word guess.
+"""Token counting with a real tokenizer file (tokenizer.json), never a character or word guess. The tokenizer is the one of the cached
+multilingual-e5 model, so the count is an approximation for Claude: the evidence budget leaves room for the difference.
 
 If the tokenizer files are missing the counter refuses to load (TokenizerUnavailable). There is no estimate to fall back on: a wrong count
 would overflow the context window and silently cut the evidence, so the answer path fails closed instead.
@@ -9,11 +10,11 @@ from typing import Dict, Optional, Protocol
 
 from tokenizers import Tokenizer
 
-CHAT_TEMPLATE_OVERHEAD = 24  # turn markers and BOS that Ollama's Gemma template adds around the messages
+CHAT_TEMPLATE_OVERHEAD = 24  # turn markers and special tokens added around the messages
 
 
 class TokenizerUnavailable(RuntimeError):
-    """The Gemma tokenizer files are not where RAG_TOKENIZER_PATH says."""
+    """The tokenizer files are not where RAG_TOKENIZER_PATH says."""
 
 
 class TokenCounter(Protocol):
@@ -22,11 +23,20 @@ class TokenCounter(Protocol):
     def truncate(self, text: str, max_tokens: int) -> str: ...
 
 
-class GemmaTokenCounter:
+def find_tokenizer_file(tokenizer_dir: str) -> Optional[Path]:
+    """tokenizer.json in the folder, or in the newest snapshot of a Hugging Face cache folder (models--org--name/snapshots/<hash>/)."""
+    base = Path(tokenizer_dir)
+    if (base / "tokenizer.json").is_file():
+        return base / "tokenizer.json"
+    snapshots = sorted((base / "snapshots").glob("*/tokenizer.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+    return snapshots[0] if snapshots else None
+
+
+class HfTokenCounter:
     def __init__(self, tokenizer_dir: str) -> None:
-        path = Path(tokenizer_dir) / "tokenizer.json"
-        if not path.is_file():
-            raise TokenizerUnavailable("the Gemma tokenizer.json was not found at the configured path")
+        path = find_tokenizer_file(tokenizer_dir)
+        if path is None:
+            raise TokenizerUnavailable("the tokenizer.json was not found at the configured path")
         self._tokenizer = Tokenizer.from_file(str(path))
 
     def count(self, text: str) -> int:
@@ -47,22 +57,22 @@ class GemmaTokenCounter:
         return (cut[:space] if space > len(cut) // 2 else cut).rstrip()
 
 
-_counters: Dict[str, GemmaTokenCounter] = {}
+_counters: Dict[str, HfTokenCounter] = {}
 _lock = threading.Lock()
 
 
-def gemma_counter(tokenizer_dir: str) -> GemmaTokenCounter:
+def token_counter(tokenizer_dir: str) -> HfTokenCounter:
     """One loaded tokenizer per path for the life of the process (loading it takes about a second)."""
     with _lock:
         if tokenizer_dir not in _counters:
-            _counters[tokenizer_dir] = GemmaTokenCounter(tokenizer_dir)
+            _counters[tokenizer_dir] = HfTokenCounter(tokenizer_dir)
         return _counters[tokenizer_dir]
 
 
 def tokenizer_ready(tokenizer_dir: str) -> Optional[str]:
     """None when the tokenizer loads, else a short code (used by the start-up check and the metrics)."""
     try:
-        gemma_counter(tokenizer_dir)
+        token_counter(tokenizer_dir)
     except TokenizerUnavailable:
         return "tokenizer_missing"
     except Exception as error:  # noqa: BLE001

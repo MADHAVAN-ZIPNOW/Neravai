@@ -22,7 +22,7 @@ from app.petition.core.ai_settings import usable_template_statuses
 from app.petition.services.template_question import (NONE_TO_CHOOSE, NUMBER_ANSWER, PENDING_KEY, apply_answer,
                                                       other_templates_question, wants_other_template)
 from app.petition.services.case_template_selector import SelectionOutcome, run_selection
-from app.petition.services.ollama_client import OllamaClient, OllamaError
+from app.petition.services.petition_llm_client import PetitionLlmClient, PetitionLlmError
 from app.petition.services.template_fact_extractor import (askable_fields, MAX_TEXT_CHARS, extract_fields, parse_labelled_lines,
                                                             uses_generic_flow)
 
@@ -87,7 +87,7 @@ def clear_chat(session: Session, user: str, chat_id: int) -> None:
         repo.clear_messages(_own_chat(repo, user, chat_id, lock=True).id)
 
 
-def send_message(session: Session, ollama: OllamaClient, user: str, chat_id: int, content: str) -> SendMessageResponse:
+def send_message(session: Session, llm: PetitionLlmClient, user: str, chat_id: int, content: str) -> SendMessageResponse:
     with session.begin():  # step 1: the user's message is kept even if the model is down
         repo = CaseRepository(session)
         chat = _own_chat(repo, user, chat_id)
@@ -103,7 +103,7 @@ def send_message(session: Session, ollama: OllamaClient, user: str, chat_id: int
     extracted = quick.facts if quick is not None else (ExtractedFacts() if skip_divorce_reader else None)
     source = "answer" if awaiting_answer else "template" if generic_template else "rules" if extracted is not None else "model"
     if extracted is None:
-        extracted = ollama.extract_case_facts(content, known_facts)  # slow; may raise OllamaError: nothing else is saved
+        extracted = llm.extract_case_facts(content, known_facts)  # slow; may raise PetitionLlmError: nothing else is saved
     with session.begin():  # step 2: facts, template choice and reply, together
         repo = CaseRepository(session)
         chat = _own_chat(repo, user, chat_id, lock=True)
@@ -137,11 +137,11 @@ def send_message(session: Session, ollama: OllamaClient, user: str, chat_id: int
                  len(view.missing))
         response = SendMessageResponse(assistant_message=_message(reply), case=view)
     if source != "answer":
-        response = _fill_template_fields(session, ollama, user, chat_id, case_id, content, outcome, response)
+        response = _fill_template_fields(session, llm, user, chat_id, case_id, content, outcome, response)
     return naturalize(session, user, chat_id, content, response)  # Claude words the reply when it is on
 
 
-def _fill_template_fields(session: Session, ollama: OllamaClient, user: str, chat_id: int, case_id: int, content: str,
+def _fill_template_fields(session: Session, llm: PetitionLlmClient, user: str, chat_id: int, case_id: int, content: str,
                           outcome: SelectionOutcome | None, response: SendMessageResponse) -> SendMessageResponse:
     """For any template: reads the typed facts into the template's own missing fields (labelled lines by rules, the rest by
     the model), then rewrites the reply with what is still missing."""
@@ -165,8 +165,8 @@ def _fill_template_fields(session: Session, ollama: OllamaClient, user: str, cha
     rest = [f for f in fields if f.key not in found]
     if rest and (len(found) < len([ln for ln in content.splitlines() if ln.strip()]) or first_read):  # a fully labelled new message needs no model
         try:
-            found.update(extract_fields(ollama, rest, said))
-        except OllamaError as exc:  # the message and the first reply are already saved; say nothing more
+            found.update(extract_fields(llm, rest, said))
+        except PetitionLlmError as exc:  # the message and the first reply are already saved; say nothing more
             log.warning("template field extraction failed: %s", type(exc).__name__)
     if not found and not first_read:
         return response

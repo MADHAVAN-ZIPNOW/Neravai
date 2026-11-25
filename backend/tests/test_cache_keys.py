@@ -50,8 +50,7 @@ def test_every_input_that_can_change_a_result_changes_the_key(name, change):
 
 
 @pytest.mark.parametrize("name, settings_change", [
-    ("model name", {"llm_model": "gemma3:12b"}),
-    ("model seed", {"llm_seed": 8}),
+    ("model name", {"claude_model": "claude-sonnet-5-5"}),
     ("model window", {"llm_num_ctx": 8192}),
     ("answer length", {"llm_max_output_tokens": 512}),
     ("prompt version", {"prompt_version": "v2"}),

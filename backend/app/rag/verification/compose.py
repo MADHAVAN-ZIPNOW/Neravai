@@ -45,7 +45,8 @@ def build_citations(claims: Sequence[GroundedClaim], markers: Mapping[str, int],
             if citation.quote not in quotes[citation.source_id]:
                 quotes[citation.source_id].append(citation.quote)
     return [Citation(marker=number, chunk_id=items[sid].chunk_id, document_id=items[sid].document_id, version=items[sid].version_number,
-                     page_start=items[sid].page_start, page_end=items[sid].page_end, section=items[sid].section_title, quotes=quotes[sid])
+                     page_start=items[sid].page_start, page_end=items[sid].page_end, section=items[sid].section_title, quotes=quotes[sid],
+                     found_by=list(items[sid].found_by))
             for sid, number in sorted(markers.items(), key=lambda pair: pair[1])]
 
 

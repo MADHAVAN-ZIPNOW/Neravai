@@ -4,14 +4,15 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.petition.api.assistant_deps import assistant_errors, get_ollama
+from app.petition.api.assistant_deps import assistant_errors, get_petition_llm
 from app.api.auth import require_upload
 from app.petition.api.template_deps import get_session
 from app.petition.schemas.chat_schema import (ChatDetail, ChatSummary, ClearResult, CreateChatRequest, ModelStatus,
                                      SendMessageRequest, SendMessageResponse)
 from app.petition.services import chat_service
 from app.petition.services.attachment_text import AttachmentError, read_attachment_text
-from app.petition.services.ollama_client import OllamaClient
+from app.petition.services.claude_petition_client import use_model
+from app.petition.services.petition_llm_client import PetitionLlmClient
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 
@@ -19,9 +20,9 @@ router = APIRouter(prefix="/api", tags=["assistant"])
 
 
 @router.get("/ai/status", response_model=ModelStatus)
-def model_status(ollama: OllamaClient = Depends(get_ollama), user: dict = Depends(require_upload)) -> ModelStatus:
+def model_status(llm: PetitionLlmClient = Depends(get_petition_llm), user: dict = Depends(require_upload)) -> ModelStatus:
     """Is the local model running and installed? Used by the screen's loading / ready indicator."""
-    return ModelStatus(**ollama.status())
+    return ModelStatus(**llm.status())
 
 
 @router.post("/chats", response_model=ChatSummary, status_code=201)
@@ -45,10 +46,11 @@ def get_chat(chat_id: int, session: Session = Depends(get_session), user: dict =
 
 @router.post("/chats/{chat_id}/messages", response_model=SendMessageResponse)
 def send_message(chat_id: int, request: SendMessageRequest, session: Session = Depends(get_session),
-                 ollama: OllamaClient = Depends(get_ollama), user: dict = Depends(require_upload)) -> SendMessageResponse:
+                 llm: PetitionLlmClient = Depends(get_petition_llm), user: dict = Depends(require_upload)) -> SendMessageResponse:
     """Saves the message, extracts facts with the local model, picks a template, saves and returns the reply."""
+    use_model(request.model, llm)
     with assistant_errors():
-        return chat_service.send_message(session, ollama, user["username"], chat_id, request.content)
+        return chat_service.send_message(session, llm, user["username"], chat_id, request.content)
 
 
 @router.delete("/chats/{chat_id}/messages", response_model=ClearResult)

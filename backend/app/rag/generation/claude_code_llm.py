@@ -2,7 +2,7 @@
 
 The login, the blanked API keys, the no-tools sandbox and the sync runner are shared with the petition chat (app/core/claude_subscription.py).
 THIS SENDS THE QUESTION AND THE EVIDENCE PASSAGES (client document text) TO ANTHROPIC; the owner chose this (2026-11-21). The reply is
-structured JSON (the same answer schema Gemma gets) and goes through every A3 check. Nothing sent or received is logged; errors carry a code.
+structured JSON (the same answer schema as the API client) and goes through every A3 check. Nothing sent or received is logged; errors carry a code.
 """
 import json
 import time
@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from app.core.claude_subscription import MAX_TURNS, ClaudeCallError, RunQuery, final_result, run_sync, sdk_query, subscription_options
 from app.rag.generation.claude_llm import claude_schema, split_system
-from app.rag.generation.ollama_llm import LlmBadReply, LlmReply, LlmTimeout, LlmUnavailable
+from app.rag.generation.llm_types import LlmBadReply, LlmReply, LlmTimeout, LlmUnavailable
 from app.rag.settings import RagSettings
 
 __all__ = ["ClaudeCodeLlm", "MAX_TURNS"]

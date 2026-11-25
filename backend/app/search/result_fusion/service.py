@@ -24,7 +24,7 @@ from app.search.result_fusion.models import FusionGroup, RawResult
 from app.search.result_fusion.near_dedupe import suppress_near_duplicates
 from app.search.result_fusion.normalize import normalize
 from app.search.result_fusion.repository import FusionRepository
-from app.search.result_fusion.rrf import apply_rrf
+from app.search.result_fusion.rrf import apply_rrf, protect_top_ranked
 from app.search.result_fusion.settings import DEFAULT_TOP_K, FusionSettings
 from app.search.result_fusion.visibility import enforce_visibility
 
@@ -85,7 +85,10 @@ class ResultFusionService:
         normalized = normalize(raws, self.repository, filters)  # 1
         groups = group_by_chunk(normalized.results, normalized.chunks)  # 2A
         groups, duplicate_groups = exact_content_dedupe(groups, k, self.settings.exact_dedup_scope)  # 2B
-        ranked = apply_rrf(groups, k)[:self.settings.max_candidates]  # 3
+        ranked = apply_rrf(groups, k, self.settings.method_weights or None)
+        if self.settings.method_weights and self.settings.protect_top > 0:
+            ranked = protect_top_ranked(ranked, k, self.settings.protect_top, self.settings.method_weights)
+        ranked = ranked[:self.settings.max_candidates]  # 3
 
         suppressed: List[dict] = []
         if self.settings.near_dup_enabled and near_duplicates is not False:  # 2C

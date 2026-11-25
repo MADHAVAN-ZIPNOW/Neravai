@@ -19,6 +19,15 @@ QUERY_ID = "q0"
 FILTER_FIELDS = ("court", "case_number", "document_type", "language", "folder", "date", "date_from", "date_to", "version")
 
 
+def kg_on() -> bool:
+    """KG_ENABLED=1 (default off). Unreadable KG settings mean off."""
+    from app.kg import settings as kg_settings
+    try:
+        return kg_settings.load().enabled
+    except kg_settings.KgSettingsError:
+        return False
+
+
 class PlanError(ValueError):
     """The plan cannot be run safely (a programming or configuration error, not a user error)."""
 
@@ -78,6 +87,8 @@ class SimplePlanner:
         extracted = self.extractor.extract(ctx.request.question)
         metadata = merge_filters(hard, extracted) if has_metadata_filters(extracted) else None
         methods = tuple(m for m in self.settings.search_plan if self.available(m, metadata))
+        if methods and kg_on() and "kg" not in methods:
+            methods += ("kg",)           # a secondary list: added only when KG_ENABLED=1, never replacing a configured method
         if not methods:
             raise PlanError("no search method is available for this request")
         plan = RetrievalPlan(queries=(PlannedQuery(query_id=QUERY_ID, text=ctx.request.question),), methods=methods,

@@ -15,7 +15,7 @@ class QuerySettings(BaseModel):
     understanding_enabled: bool = True
     extraction_enabled: bool = True  # explicit, certain filters from the question, for the metadata-filtered searches only
     rewrite_enabled: bool = True  # deterministic clean-up (filler, abbreviations, spelling, mixed-script spacing), added as an extra query
-    llm_enabled: bool = False  # let Gemma suggest rewrites, extra queries and sub-questions (every suggestion is checked in code)
+    llm_enabled: bool = False  # let Claude suggest rewrites, extra queries and sub-questions (every suggestion is checked in code)
     translate_enabled: bool = False  # Tamil <-> English rewrite by the model; off until evaluation shows it helps retrieval
     sufficiency_enabled: bool = True
     min_relevant_chunks: int = Field(1, ge=1, le=20)  # UNTUNED

@@ -1,6 +1,7 @@
 """Fusion settings. Read from the environment on every request, so a change needs no code edit (and tests can set them)."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Mapping
 
 DEFAULT_TOP_K = 20
 MAX_TOP_K = 100
@@ -27,6 +28,8 @@ class FusionSettings:
     exact_dedup_scope: str = "any"  # "any" or "same_document": whether identical text in different documents is merged
     max_candidates: int = 500  # fused chunks examined at most (only the top of the list can reach top_k)
     max_input_results: int = 10_000
+    method_weights: Mapping[str, float] = field(default_factory=dict)  # per search method; empty = all count equally (the default)
+    protect_top: int = 0  # with weights: results whose best non-weighted rank is within this stay in front, in their own order (0 = off)
 
     @classmethod
     def from_env(cls) -> "FusionSettings":

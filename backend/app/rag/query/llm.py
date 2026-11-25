@@ -1,4 +1,4 @@
-"""Gemma as a SUGGESTION engine for query intelligence (off by default: RAG_QI_LLM_ENABLED).
+"""Claude as a SUGGESTION engine for query intelligence (off by default: RAG_QI_LLM_ENABLED).
 
 Only the question is sent (never document text), with the versioned prompt app/rag/prompts/query_intelligence/<version>/, strict markers
 and a JSON schema. Every suggestion is then checked in code (safety.query_problem) by the caller. Any failure, refusal, uncertainty or
@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.rag.context.tokens import CHAT_TEMPLATE_OVERHEAD, TokenCounter
-from app.rag.generation.ollama_llm import LlmClient, LlmError
+from app.rag.generation.llm_types import LlmClient, LlmError
 from app.rag.models import RagContext
 from app.rag.prompting.assemble import boundary_for
 from app.rag.prompting.registry import PromptTemplate, load_prompt

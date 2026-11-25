@@ -182,10 +182,10 @@ def test_the_token_count_of_a_bundle_is_the_counter_over_both_messages_plus_the_
 
 @needs_tokenizer
 def test_the_real_system_prompt_is_measured_and_stays_within_its_budget():
-    from app.rag.context.tokens import gemma_counter
-    counter = gemma_counter(TOKENIZER_DIR)
+    from app.rag.context.tokens import token_counter
+    counter = token_counter(TOKENIZER_DIR)
     system_tokens = counter.count(assembler()._system("0123456789ab", "english"))
-    assert system_tokens < 1000  # the rules may take under a quarter of the 4,096-token window
+    assert system_tokens < 1200  # the rules may take under a third of the 4,096-token window (counted with the e5 tokenizer)
 
 
 def test_example_json_in_the_template_is_valid_and_matches_the_schema_fields():

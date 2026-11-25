@@ -1,4 +1,4 @@
-"""The JSON schema Ollama enforces while the model writes (structured output), built per request.
+"""The JSON schema the model's answer must follow (structured output), built per request.
 
 The source ids are an `enum` of the ids that are really in the prompt, so the model cannot even write a citation to a source it was not
 given. Every citation carries its own quote, so a quote can never be stitched together from two sources. The schema is a hard guard on the

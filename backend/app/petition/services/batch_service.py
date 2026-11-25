@@ -21,7 +21,7 @@ from app.petition.db.build_repository import BuildRepository
 from app.petition.services import build_service
 from app.petition.services.build_service import BuildError, clean_filename
 from app.petition.services.claude_petition_client import petition_llm
-from app.petition.services.ollama_client import OllamaClient
+from app.petition.services.petition_llm_client import PetitionLlmClient
 
 log = logging.getLogger("app.template_builder")
 FILES_PER_REQUEST = 5  # one 150 MB file is read at a time, so a request never holds more than one in memory
@@ -133,7 +133,7 @@ def _maybe_refine(factory, batch_id: int) -> None:
         build_service._executor.submit(refine_batch, batch_id)
 
 
-def refine_batch(batch_id: int, factory=None, ollama: Optional[Callable[[], OllamaClient]] = petition_llm) -> None:
+def refine_batch(batch_id: int, factory=None, llm: Optional[Callable[[], PetitionLlmClient]] = petition_llm) -> None:
     """Compares the petitions of one batch kind by kind and rebuilds each with the wording that at least half of them share."""
     factory = factory or build_service_factory()
     try:
@@ -150,7 +150,7 @@ def refine_batch(batch_id: int, factory=None, ollama: Optional[Callable[[], Olla
             common = common_hashes([fingerprints for _id, fingerprints in items])
             if common:
                 for build_id, _fingerprints in items:
-                    _rebuild(factory, build_id, common, len(items), ollama)
+                    _rebuild(factory, build_id, common, len(items), llm)
             report.append({"petition_type": kind, "language": language, "builds": len(items), "common_sentences": len(common)})
         _finish(factory, batch_id, "done" if report else "not_needed", report)
     except Exception as exc:  # noqa: BLE001 - never leave a batch stuck in 'running'
@@ -176,7 +176,7 @@ def _finish(factory, batch_id: int, status: str, report: list[dict]) -> None:
         BuildRepository(session).finish_refinement(batch_id, status, report)
 
 
-def _rebuild(factory, build_id: int, common: set[str], group_size: int, ollama) -> bool:
+def _rebuild(factory, build_id: int, common: set[str], group_size: int, llm) -> bool:
     """Builds the template again with the shared wording known. Skipped if the file's text is gone or the lawyer already
     saved or discarded the build in the meantime."""
     extracted = extract_cache.load(build_id)
@@ -184,7 +184,7 @@ def _rebuild(factory, build_id: int, common: set[str], group_size: int, ollama) 
         return False
     with factory() as session:
         names = BuildRepository(session).existing_names()
-    asker = build_service._asker(ollama() if ollama else None, lambda *_args: None)
+    asker = build_service._asker(llm() if llm else None, lambda *_args: None)
 
     def candidates(petition_type: str, language: str):
         with factory() as session:

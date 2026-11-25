@@ -38,6 +38,20 @@ class Lookup:
         return {"revalidation_failed": "miss"}.get(self.outcome, self.outcome)
 
 
+def kg_cache_part():
+    """With the KG ON the answer depends on the graph settings too, so they are part of the key; OFF adds nothing (None), leaving every key unchanged.
+    (Graph CONTENT changes are not in the key: an entry can be stale until it expires, bounded by the cache TTL.)"""
+    from app.kg import settings as kg_settings
+    try:
+        config = kg_settings.load()
+    except kg_settings.KgSettingsError:
+        return None
+    if not config.enabled:
+        return None
+    return {"kg": {name: getattr(config, name) for name in ("kg_env", "search_mode", "deep_enabled", "max_depth", "max_chunks", "max_kg_only_chunks",
+                                                          "min_confidence", "fusion_weight", "protect_top")}}
+
+
 class AnswerCache:
     def __init__(self, manager: CacheManager) -> None:
         self.manager = manager
@@ -55,7 +69,7 @@ class AnswerCache:
         with span("rag.cache.lookup", rag__cache__name=NAME) as traced:
             try:
                 state = self.manager.current_state()
-                key = self.manager.keys.key_for(NAME, request, scope, detect_query_language(request.question), state)
+                key = self.manager.keys.key_for(NAME, request, scope, detect_query_language(request.question), state, kg_cache_part())
                 entry = self.store.get(key.key)
             except LiveStateUnavailable:
                 traced.mark("failure", "live_state_unavailable")

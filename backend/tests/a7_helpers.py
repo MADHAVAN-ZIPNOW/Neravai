@@ -11,7 +11,7 @@ from app.rag.answer_eval.runner import EvalRunner
 from app.rag.answer_eval.schema import EvidenceRef
 from app.rag.answer_eval.world import RETIRED_FOLDER, ChunkFacts, FaultyLlm, FaultyOrchestrator, Faults
 from app.rag.cache.manager import CacheManager
-from app.rag.generation.ollama_llm import LlmReply
+from app.rag.generation.llm_types import LlmReply
 from app.rag.metrics import RagMetrics
 from app.rag.service import RagService
 from tests.a6_helpers import FakeDb, Row, keys_for
