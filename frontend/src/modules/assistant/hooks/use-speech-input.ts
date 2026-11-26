@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { desktopBridge } from '../../../lib/desktop-bridge';
 
 /**
  * Voice input with the browser's own speech recognition (Chrome and Edge).
@@ -40,6 +41,8 @@ const ERRORS: Record<string, string> = {
 };
 
 function recognitionClass(): RecognitionConstructor | null {
+  // The desktop app (Electron) has no speech service behind this API: report "not supported" instead of a misleading network error.
+  if (desktopBridge()) return null;
   const speechWindow = window as SpeechWindow;
   return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition ?? null;
 }

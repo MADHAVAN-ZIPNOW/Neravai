@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUiLanguage } from '../../../hooks/ui-language';
+import { desktopBridge, readDesktopFile } from '../../../lib/desktop-bridge';
+import { asksForLocalFile } from '../../../lib/desktop-intent';
+import { DesktopFiles } from '../../assistant/components/desktop-files';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
 import { VOICE } from '../../assistant/voice-labels';
 import { LABELS, text, type Label } from '../labels';
@@ -43,6 +46,18 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const mic = useSpeechInput();
+  const desktop = desktopBridge();
+  const [browsing, setBrowsing] = useState(false);
+  const [searchFor, setSearchFor] = useState<string | undefined>();
+
+  async function attachFromPc(path: string) {
+    if (!desktop) return;
+    try {
+      await attach(await readDesktopFile(desktop, path));
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : text(LABELS.failed));
+    }
+  }
 
   async function attach(picked: File) {
     if (!onAttach) return;
@@ -70,6 +85,12 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
     event?.preventDefault();
     if (busy || !input.trim()) return;
     mic.stop();
+    if (desktop && onAttach && asksForLocalFile(input)) {  // Claude cannot see this PC: search the added folders instead
+      setSearchFor(input.trim());
+      setBrowsing(true);
+      setInput('');
+      return;
+    }
     onSend(input);
     setInput('');
   }
@@ -90,6 +111,12 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c8c6c4] text-[#605e5c] hover:bg-[#f3f2f1] disabled:opacity-40">
               <ClipIcon />
             </button>
+            {desktop && (
+              <button type="button" disabled={busy || reading} onClick={() => { setSearchFor(undefined); setBrowsing(true); }} aria-label="Files on this computer"
+                title="Files on this computer" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c8c6c4] text-[#605e5c] hover:bg-[#f3f2f1] disabled:opacity-40">
+                <span aria-hidden>📁</span>
+              </button>
+            )}
           </>
         )}
         <label htmlFor="ask-input" className="sr-only">{text(placeholder)}</label>
@@ -120,7 +147,7 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
             <MicIcon />
           </button>
         )}
-        {onVoiceMode && !input.trim() ? (
+        {onVoiceMode && !input.trim() && !(desktop && !mic.supported) ? (
           <button type="button" disabled={busy} onClick={onVoiceMode} aria-label={text(VOICE.open)} title={text(VOICE.open)}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
@@ -146,6 +173,7 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
       </div>
       {mic.error && <p className="mt-1 text-xs text-[#d13438]" role="alert">{mic.error}</p>}
       {note && <p className="mt-1 text-xs text-[#605e5c]" role="status">{note}</p>}
+      {browsing && desktop && <DesktopFiles bridge={desktop} initialQuery={searchFor} onPick={(path) => void attachFromPc(path)} onClose={() => setBrowsing(false)} />}
     </form>
   );
 }
