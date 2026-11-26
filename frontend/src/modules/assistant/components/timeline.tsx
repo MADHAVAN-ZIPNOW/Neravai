@@ -30,11 +30,12 @@ function Assistant({ children }: { children: ReactNode }) {
 }
 
 /** A free Claude reply in Claude's own format, marked as not coming from the user's documents. */
-function ChatReply({ content }: { content: string }) {
+function ChatReply({ content, source }: { content: string; source: AskTurn['source'] }) {
+  const label = source === 'web' ? CHAT.sourceWeb : source === 'model' ? CHAT.sourceModel : CHAT.generalAnswer;
   return (
     <div>
       <RichText text={content} />
-      <p className="mt-1.5 text-xs text-[#8a8886]">{text(CHAT.generalAnswer)}</p>
+      <p className="mt-1.5 text-xs text-[#8a8886]" data-source={source ?? 'model'}>{text(label)}</p>
     </div>
   );
 }
@@ -75,7 +76,7 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
           <div key={`a${item.turn.id}`} className="space-y-6">
             <UserBubble content={item.turn.question} />
             {item.turn.reply !== null ? (
-              <Assistant><ChatReply content={item.turn.reply} /></Assistant>
+              <Assistant><ChatReply content={item.turn.reply} source={item.turn.source} /></Assistant>
             ) : item.turn.answer || item.turn.error ? (
               <Assistant><AnswerCard answer={item.turn.answer} error={item.turn.error} /></Assistant>
             ) : <Working label={text(CHAT.thinking)} />}

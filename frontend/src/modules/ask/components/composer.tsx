@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUiLanguage } from '../../../hooks/ui-language';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
+import { VOICE } from '../../assistant/voice-labels';
 import { LABELS, text, type Label } from '../labels';
 
 const MAX_LENGTH = 2000;
@@ -13,6 +14,8 @@ interface ComposerProps {
   onAttach?: (file: File) => Promise<{ text: string; was_cut: boolean }>;
   /** Shown under the message box, left of the hint (the model picker). */
   footer?: ReactNode;
+  /** When set, an empty message box shows a voice-mode button (like ChatGPT) in place of Send. */
+  onVoiceMode?: () => void;
 }
 
 function ClipIcon() {
@@ -32,7 +35,7 @@ function MicIcon() {
 }
 
 /** The message box: grows with the text, Enter sends, Shift+Enter adds a line. Voice uses the browser's speech service (Chrome/Edge). */
-export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer }: ComposerProps) {
+export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer, onVoiceMode }: ComposerProps) {
   const language = useUiLanguage();
   const [input, setInput] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -117,16 +120,25 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
             <MicIcon />
           </button>
         )}
-        <button
-          type="submit"
-          disabled={busy || !input.trim()}
-          aria-label={text(LABELS.send)}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M12 19V5M5 12l7-7 7 7" />
-          </svg>
-        </button>
+        {onVoiceMode && !input.trim() ? (
+          <button type="button" disabled={busy} onClick={onVoiceMode} aria-label={text(VOICE.open)} title={text(VOICE.open)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={busy || !input.trim()}
+            aria-label={text(LABELS.send)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+          </button>
+        )}
       </div>
       <div className="mt-1.5 flex items-center gap-3">
         {footer}

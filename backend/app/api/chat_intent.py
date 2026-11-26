@@ -11,7 +11,7 @@ from app.api.auth import current_user
 from app.petition.services.claude_petition_client import use_model
 from app.petition.services.petition_llm_client import PetitionLlmError
 from app.services.chat_intent import claude_router, classify
-from app.services.general_chat import reply
+from app.services.general_chat import reply_with_source
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -20,6 +20,7 @@ class IntentRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=20000)
     drafting: bool = Field(False, description="a petition is in progress in this chat")
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
+    fast: bool = Field(False, description="voice mode: clear messages are decided by the rules, with no Claude call")
 
 
 class IntentResponse(BaseModel):
@@ -37,15 +38,21 @@ class ReplyRequest(BaseModel):
     history: List[Turn] = Field(default_factory=list, max_length=40)
     petition: Optional[str] = Field(None, max_length=300, description="the petition in progress, e.g. 'divorce, Family Court Chennai'")
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
+    fast: bool = Field(False, description="voice mode: a short spoken-style reply with low effort and fewer web steps")
 
 
 class ReplyResponse(BaseModel):
     reply: str
+    source: Literal["web", "model"] = Field("model", description="web: Claude searched the web for this reply; model: Claude's own knowledge")
 
 
 @router.post("/intent", response_model=IntentResponse)
 def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> IntentResponse:
     use_model(request.model)
+    if request.fast:  # decide clear messages by the rules first, so the Claude router is not even set up for them
+        intent, source = classify(request.message, request.drafting, None, fast=True)
+        if source == "rules":
+            return IntentResponse(intent=intent, source=source)
     intent, source = classify(request.message, request.drafting, claude_router())
     return IntentResponse(intent=intent, source=source)
 
@@ -54,7 +61,7 @@ def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> 
 def chat_reply(request: ReplyRequest, _user: dict = Depends(current_user)) -> ReplyResponse:
     use_model(request.model)
     try:
-        answer = reply(request.message, [t.model_dump() for t in request.history], request.petition)
+        answer, source = reply_with_source(request.message, [t.model_dump() for t in request.history], request.petition, fast=request.fast)
     except PetitionLlmError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
         raise HTTPException(503, str(error)) from None
-    return ReplyResponse(reply=answer)
+    return ReplyResponse(reply=answer, source=source)

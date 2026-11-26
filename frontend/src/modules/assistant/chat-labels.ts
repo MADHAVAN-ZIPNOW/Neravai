@@ -32,6 +32,8 @@ export const CHAT = {
   changeTemplate: { en: 'Change template', ta: 'வார்ப்புருவை மாற்று' },
   advanced: { en: 'Advanced', ta: 'மேம்பட்டது' },
   clearChat: { en: 'Clear chat', ta: 'உரையாடலை அழி' },
+  sourceWeb: { en: 'Claude · from the web, not from your documents', ta: 'Claude · இணையத்திலிருந்து, உங்கள் ஆவணங்களிலிருந்து அல்ல' },
+  sourceModel: { en: "Claude · own knowledge, not from your documents or the web", ta: 'Claude · சொந்த அறிவு, உங்கள் ஆவணங்கள் அல்லது இணையத்திலிருந்து அல்ல' },
   generalAnswer: { en: 'Claude · not from your documents', ta: 'Claude · உங்கள் ஆவணங்களிலிருந்து அல்ல' },
   opinion: { en: "Includes Claude's opinion: the facts are from your documents, the view is not. Verify before advising your client.",
     ta: 'Claude-இன் கருத்து உள்ளது: விவரங்கள் உங்கள் ஆவணங்களிலிருந்து, கருத்து அல்ல. வாடிக்கையாளருக்கு ஆலோசனை கூறும் முன் சரிபார்க்கவும்.' },

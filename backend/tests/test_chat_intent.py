@@ -23,6 +23,9 @@ from app.services.chat_intent import by_rules, classify
     ("The petitioner is Meenakshi, aged 31, residing at 5 Gandhi Street, Vellore.", True, "draft"),
     ("They married on 10.06.2016 at Trichy and separated in 2020.", True, "draft"),
     ("மனுதாரர் பெயர் மீனாட்சி, வயது 31.", True, "draft"),
+    ("What is the difference between bail and anticipatory bail?", False, "chat"),
+    ("According to the documents, who is the landlord?", False, "ask"),
+    ("What did the respondent say in the reply notice?", False, "ask"),
 ])
 def test_clear_messages_are_decided_by_the_rules(message, drafting, expected):
     assert classify(message, drafting) == (expected, "rules")
@@ -67,3 +70,20 @@ def test_the_endpoint_needs_a_login_and_returns_the_intent():
     assert client.post("/api/chat/intent", json={"message": "x"}).status_code == 401
     response = client.post("/api/chat/intent", json={"message": "I need a divorce petition.", "drafting": False}, headers=headers)
     assert response.status_code == 200 and response.json() == {"intent": "draft", "source": "rules"}
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("What is a writ of mandamus?", "chat"),  # general law: Claude's own knowledge (or the web), never the case documents
+    ("What is the rent payable by the tenant in the agreement?", "ask"),  # the user's own files: always the documents
+    ("When was the notice sent to the respondent?", "ask"),
+])
+def test_own_files_go_to_the_documents_and_general_law_goes_to_claude(message, expected):
+    assert classify(message, False) == (expected, "rules")
+
+
+def test_fast_mode_skips_the_model_for_clear_messages_but_not_for_unclear_ones():
+    def never(prompt):
+        raise AssertionError("the model must not be called")
+    assert classify("What is anticipatory bail?", False, ask_model=never, fast=True) == ("chat", "rules")
+    assert classify("hii", False, ask_model=never, fast=True) == ("chat", "rules")
+    assert classify("Who signed it?", False, ask_model=lambda prompt: "CHAT", fast=True) == ("chat", "model")

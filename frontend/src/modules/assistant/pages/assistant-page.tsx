@@ -12,6 +12,8 @@ import { CaseCard } from '../components/case-card';
 import { DebugModal } from '../components/debug-modal';
 import { EditCaseDialog } from '../components/edit-case-dialog';
 import { HistoryRail } from '../components/history-rail';
+import { VoiceMode } from '../components/voice-mode';
+import { buildVoiceTurns } from '../lib/voice-turns';
 import { Timeline } from '../components/timeline';
 import { CHAT, MIXED_SUGGESTIONS } from '../chat-labels';
 import { useSharedChatSessions } from '../hooks/chat-sessions-context';
@@ -51,6 +53,7 @@ export function AssistantPage() {
   const [editing, setEditing] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [voiceSince, setVoiceSince] = useState<string | null>(null);
   const draftBusy = draft.busy !== 'idle';
   const connected = model.state === 'ready';
 
@@ -60,6 +63,7 @@ export function AssistantPage() {
 
   const hasConversation = draft.messages.length > 0 || talk.askTurns.length > 0;
   const showCase = view !== null && (talk.drafting || view.template !== null || view.status === 'template_choice_needed');
+  const voiceTurns = voiceSince ? buildVoiceTurns(talk.askTurns, draft.messages, voiceSince) : [];
   const working = talk.routing ? text(CHAT.thinking) : draft.busy === 'sending' ? text(CHAT.working) : draft.busy === 'generating' ? 'Building the petition…' : null;
 
   return (
@@ -67,7 +71,7 @@ export function AssistantPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-[#e1dfdd] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
         <HistoryRail chats={sessions.chats} activeId={activeId} busy={talk.busy} onSelect={(id) => open(id)} onNew={() => { talk.clearAsk(); void createChat(); }} />
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-[#edebe9] px-5 py-2.5">
             <MsLogo size={18} />
             <h1 className="text-[15px] font-semibold text-[#201f1e]">{text(CHAT.title)}</h1>
@@ -102,10 +106,11 @@ export function AssistantPage() {
           </div>
 
           <div className="shrink-0 px-5 pb-4 pt-2">
-            <Composer busy={talk.busy || !connected} onSend={(q) => void talk.submit(q)}
+            <Composer busy={talk.busy || !connected} onSend={(q) => void talk.submit(q)} onVoiceMode={() => setVoiceSince(new Date().toISOString())}
               placeholder={CHAT.placeholder} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined}
               footer={<ModelPicker value={chosenModel} onChange={setModel} disabled={talk.busy} />} />
           </div>
+          {voiceSince && <VoiceMode busy={talk.busy} turns={voiceTurns} onSend={(q) => void talk.submit(q, true)} onClose={() => setVoiceSince(null)} />}
         </main>
       </div>
 
