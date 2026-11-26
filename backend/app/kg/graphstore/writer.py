@@ -3,14 +3,15 @@
 One managed transaction per batch (the driver retries transient failures such as deadlocks, for up to NEO4J_TX_RETRY_SECONDS):
   1. remember which entities these chunks were linked to, then delete the chunks' old evidence edges (so a re-run REPLACES, never duplicates);
   2. MERGE the document and chunk nodes, the entities (variants are unioned, confidence only rises) and the edges, all by deterministic id;
-  3. refresh provenance_count and delete entities left without any edge;
+  3. refresh provenance_count and delete entities left without any edge; if the touched part of the graph now differs from what it was before
+     step 1 (a fingerprint, graphstore/revision.py), the graph revision moves by one, in this same transaction (counts["graph_changed"] = 1);
   4. read back, still inside the transaction: the chunks and edges of the batch must all be there, every edge must carry its access metadata
      and no entity may carry any. A mismatch raises, the transaction rolls back and nothing is left half written.
 Labels and relationship types come from the schema whitelist (Cypher cannot parameterize them); every value is a parameter."""
 from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Sequence, Tuple
 
-from app.kg.graphstore import schema
+from app.kg.graphstore import revision, schema
 from app.kg.payload import ChunkPayload, Edge
 
 MAX_BATCH_CHUNKS = 5
@@ -118,6 +119,8 @@ def write_batch(session: Any, payloads: Sequence[ChunkPayload], entity_rows: Seq
     def work(tx: Any) -> Dict[str, int]:
         counts: Counter = Counter()
         prior = {row["id"] for row in tx.run(PRIOR_ENTITIES, chunk_ids=chunk_ids, kg_env=kg_env)}
+        node_ids = sorted({*chunk_node_ids, *documents, *prior, *entity_ids})   # everything this batch can create, change or delete
+        before = revision.touched_state(tx, node_ids, chunk_ids, kg_env)
         counts["edges_replaced"] = getattr(_counters(tx.run(DELETE_STALE_EDGES, chunk_ids=chunk_ids, kg_env=kg_env)), "relationships_deleted", 0)
         tx.run(MERGE_DOCUMENTS, rows=_node_rows(documents.values())).consume()
         counts["chunk_nodes_created"] = getattr(_counters(tx.run(MERGE_CHUNKS, rows=_node_rows(p.chunk_properties for p in payloads))), "nodes_created", 0)
@@ -128,6 +131,9 @@ def write_batch(session: Any, payloads: Sequence[ChunkPayload], entity_rows: Seq
         touched = sorted(prior | set(entity_ids))
         tx.run(REFRESH_PROVENANCE, ids=touched).consume()
         counts["orphan_entities_deleted"] = getattr(_counters(tx.run(DELETE_ORPHANS, ids=touched, kg_env=kg_env)), "nodes_deleted", 0)
+        if revision.touched_state(tx, node_ids, chunk_ids, kg_env) != before:   # the graph really changed: move the revision, in THIS transaction,
+            revision.bump(tx, kg_env, payloads[0].chunk_properties["updated_at"])   # so a batch that fails verification below never moves it
+            counts["graph_changed"] = 1
         found = tx.run(VERIFY_COUNTS, chunk_node_ids=chunk_node_ids, chunk_ids=chunk_ids, kg_env=kg_env).single()
         if not found or found["chunks"] != len(payloads) or found["edges"] != expected_edges:
             raise IngestError("VERIFY_COUNTS_MISMATCH")

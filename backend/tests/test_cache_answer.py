@@ -55,7 +55,7 @@ def test_a_hit_returns_the_same_verified_answer_after_revalidation_without_calli
     svc, db, manager, metrics, llm = answer_service()
     first, second = ask(svc), ask(svc)
     assert first.status == "answered" and len(llm.calls) == 1 and lookups(metrics, "miss") == 1 and lookups(metrics, "hit") == 1
-    assert second.model_dump(exclude={"trace_id"}) == first.model_dump(exclude={"trace_id"}) and second.trace_id != first.trace_id
+    assert second.model_dump(exclude={"trace_id", "from_cache"}) == first.model_dump(exclude={"trace_id", "from_cache"}) and second.trace_id != first.trace_id
     pairs, filters = db.checks[-1]  # the read was revalidated against the database, with this user's scope
     assert {p[0] for p in pairs} == {c.chunk_id for c in first.citations} and filters.access == user().access
 

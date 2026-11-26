@@ -28,7 +28,9 @@ def client():
 
 @pytest.fixture
 def enabled(monkeypatch):
-    """The endpoint switched on, with a fake model and fake retrieval behind it."""
+    """The endpoint switched on, with a fake model and fake retrieval behind it. Claude's final wording step is an external call: it is stubbed to hand the
+    verified answer back unchanged, so these tests check the endpoint and the pipeline, not a network call."""
+    monkeypatch.setattr(rag_answers, "rewrite", lambda question, answer, model, effort, run_query=None: answer)
     config = settings(endpoint_enabled=True)
     svc = service(TWO_SOURCES, FakeLlm(model_json([GOOD_CLAIM])), config=config, metrics=METRICS)
     app.dependency_overrides[rag_answers.get_settings] = lambda: config

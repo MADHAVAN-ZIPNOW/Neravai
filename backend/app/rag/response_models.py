@@ -69,5 +69,6 @@ class RagAnswer(Frozen):
     grounding: Optional[GroundingInfo] = None
     model: Optional[ModelInfo] = None
     trace_id: str
+    from_cache: bool = False  # True only on an answer returned from the answer cache (the screen marks it); a fresh answer is always False
 
 

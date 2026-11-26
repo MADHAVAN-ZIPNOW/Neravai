@@ -24,6 +24,7 @@ from app.kg.report import ChunkOutcome, IngestReport, bucket
 from app.kg.resolve import Resolver
 from app.kg.validate import validate
 from app.search.access import UNRESTRICTED, AccessScope
+from app.services import cache_hooks
 
 SLUG = re.compile(r"[^A-Za-z0-9_.-]+")
 
@@ -158,6 +159,8 @@ class Ingestor:
                         break
                     report.batches.append({"batch": number, "status": "committed", **counts})
                     totals.update(counts)
+                    if counts.get("graph_changed"):   # committed AND really changed: drop the cached answers that depend on these documents (never raises)
+                        cache_hooks.graph_changed(sorted({p.document_id for p in batch}))
         except graph_driver.GraphUnavailable as error:
             report.errors.append(error.code)
             report.batches.append({"batch": len(report.batches) + 1, "status": "failed", "code": error.code})

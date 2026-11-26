@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from app.rag.cache.keys import API_CONTRACT_VERSION, CacheKey
+from app.rag.cache.kg_state import kg_cache_part  # the graph's part of the key (settings and revision); None with the graph off
 from app.rag.cache.manager import CacheManager, LiveStateUnavailable
 from app.rag.cache.revalidate import answer_is_verified, revalidate_answer
 from app.rag.cache.sealing import SealError, open_sealed, seal
@@ -36,20 +37,6 @@ class Lookup:
     def request_outcome(self) -> str:
         """The value of the `cache` metric label for the whole request."""
         return {"revalidation_failed": "miss"}.get(self.outcome, self.outcome)
-
-
-def kg_cache_part():
-    """With the KG ON the answer depends on the graph settings too, so they are part of the key; OFF adds nothing (None), leaving every key unchanged.
-    (Graph CONTENT changes are not in the key: an entry can be stale until it expires, bounded by the cache TTL.)"""
-    from app.kg import settings as kg_settings
-    try:
-        config = kg_settings.load()
-    except kg_settings.KgSettingsError:
-        return None
-    if not config.enabled:
-        return None
-    return {"kg": {name: getattr(config, name) for name in ("kg_env", "search_mode", "deep_enabled", "max_depth", "max_chunks", "max_kg_only_chunks",
-                                                          "min_confidence", "fusion_weight", "protect_top")}}
 
 
 class AnswerCache:

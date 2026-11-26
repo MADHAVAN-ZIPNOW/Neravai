@@ -11,6 +11,7 @@ from app.pipeline.errors import PermanentError
 from app.pipeline.rollback import rollback_new_version
 from app.pipeline.structure_rules import heading_kind
 from app.pipeline.text_quality import assess
+from app.services import cache_hooks
 
 Result = Tuple[str, bool, dict, bool]  # name, passed, details, mandatory
 
@@ -111,6 +112,7 @@ def acceptance(ctx: JobContext) -> None:
     except ActivationFailed as error:
         results += error.args[0]
         fail_acceptance(ctx, tag, results, [n for n, p, _d, _m in error.args[0] if not p])
+    cache_hooks.version_activated(ctx.document_id, ctx.version_id)  # the swap is committed: cached answers from the previous version go (never raises)
     with db() as conn:
         save_test_results(conn, ctx.job_id, ctx.version_id, [(n, p, d) for n, p, d, _m in results])
     for name, passed, _details, mandatory in results:
