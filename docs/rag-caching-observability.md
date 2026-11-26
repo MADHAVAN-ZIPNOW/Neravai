@@ -11,7 +11,9 @@ Code: `backend/app/rag/cache/`, `backend/app/rag/observability/`, `backend/app/r
 | `RAG_CACHE_ENABLED` | false | master switch; a cache runs only when this AND its own flag are true |
 | `RAG_QUERY_CACHE_ENABLED` | false | retrieval results (chunk ids and scores only) |
 | `RAG_ANSWER_CACHE_ENABLED` | false | verified answers, sealed, revalidated on every read |
-| `RAG_CACHE_TTL_SECONDS` | 300 | 1 to 3600 |
+| `RAG_CACHE_BACKEND` | memory | `memory` (this process only) or `redis` (shared by all API processes, kept across restarts). `redis` is used only with a valid `RAG_CACHE_KEY_SECRET` and a reachable Redis; otherwise the in-memory cache is used and the reason (`secret_missing`, `secret_invalid`, `redis_unavailable`) is logged as `rag.cache redis_cache_not_started`. Redis keys all start with `ragcache:`; nothing else in Redis is read or deleted. Choosing a backend does not switch any cache on |
+| `RAG_CACHE_KEY_SECRET` | (random per process) | hex or base64 of at least 32 random bytes; required for the Redis backend (see `.env.example`) |
+| `RAG_CACHE_TTL_SECONDS` | 300 | 1 to 3600; for Redis this is the native key expiry |
 | `RAG_CACHE_MAX_ENTRIES` | 1000 | per cache, least recently used evicted first (1 to 20000) |
 | `RAG_CACHE_REVALIDATE_ON_READ` | true | **cannot be set to false** (start-up refuses it) |
 | `RAG_TRACING_ENABLED` | true | traces hold codes and counts only |
@@ -83,6 +85,16 @@ can never turn into an answer error.
 | size | `RAG_CACHE_MAX_ENTRIES`, least recently used first |
 | explicit | `POST /api/v1/rag/cache/invalidate` (admin): `{"cache": "all"|"query"|"answer", "document_ids": [...], "version_ids": [...]}` |
 | failed revalidation | that entry is deleted |
+| a document is deleted (`DELETE /api/documents/{id}`; deletion is permanent, there is no soft delete) | `services/job_actions.delete_document` calls `cache_hooks.document_deleted` after the commit: every answer and retrieval entry that depends on the document goes (trigger `documents`) |
+| a version is activated: an update, a re-run, a page review, an archived or older version coming back live | `pipeline/acceptance_stage.acceptance` calls `cache_hooks.version_activated` after the swap is committed: entries that depend on the document or on its previous versions go (trigger `documents`) |
+| "start fresh" (every table is emptied and ids restart) | `services/fresh_start.start_fresh` calls `cache_hooks.everything_changed("start_fresh")`: every entry goes |
+| knowledge-graph data changes (`KG_ENABLED=1`) | the **graph revision** is part of every graph-dependent key (answer cache, and the query cache when the plan searches the graph), so entries built under the old revision cannot be reached again, in any worker, on either backend. The revision is a counter on a `SchemaMeta` node in Neo4j (`kg/graphstore/revision.py`) that `writer.write_batch` moves **inside the batch's own transaction, and only when a fingerprint of the touched graph (nodes, edges, properties; not timestamps or the extractor version) differs before and after the write**. A re-run that writes the same data changes nothing; a batch that fails verification rolls back with its bump. After a committed, really-changed batch `Ingestor._write` calls `cache_hooks.graph_changed(document_ids)` (trigger `graph_changed`): entries that depend on those documents are dropped at once, those for other documents age out by TTL. If the revision cannot be read (Neo4j down) the caches are not used for that request. Each process reads the revision at most once per `KG_REVISION_CACHE_SECONDS` (default 1, 0 = every lookup); the process that changed the graph forgets it immediately |
+| the access rules change | the policy is in every key and every read is re-checked with the current scope; a process that sees the policy change also empties both caches (`permissions_changed`) |
+
+The lifecycle calls (`rag/cache/lifecycle.py`) reach every `CacheManager` of the process and, with `RAG_CACHE_BACKEND=redis`, the shared Redis store even from a
+pipeline worker that has no manager, so every API worker sees the change at once. With the memory backend a worker cannot reach the API's memory: the API drops
+those entries on its next request (it sees the live-version fingerprint change) and revalidation refuses anything stale before that. Nothing is invalidated while
+both caches are off, a Redis or cache error is logged as a code and never fails the document operation, and only `ragcache:` keys are touched.
 
 Every invalidation is safe at any moment: the worst case is one recomputation.
 

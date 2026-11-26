@@ -86,6 +86,7 @@ services:
       APP_ENV: development  # draft templates allowed; in production only approved templates can be used
       PETITION_LLM_PROVIDER: ${PETITION_LLM_PROVIDER:-claude}  # Claude is the only model provider (docs/llm-policy.md)
       RAG_LLM_PROVIDER: ${RAG_LLM_PROVIDER:-claude}
+      RAG_CACHE_KEY_SECRET: ${RAG_CACHE_KEY_SECRET:-}  # stable cache-key secret (see .env.example); empty = random per process (in-memory cache only)
       TEMPLATE_STORAGE_ROOT: /var/legal_app/storage/templates
       GENERATED_STORAGE_ROOT: /var/legal_app/storage/generated
       BUILDER_STORAGE_ROOT: /var/legal_app/storage/builds  # uploaded petitions, kept only while a build is open

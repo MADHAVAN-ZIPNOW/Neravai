@@ -103,7 +103,7 @@ def test_the_response_matches_the_agreed_contract_with_an_empty_answer_in_phase_
     body = answer.model_dump(mode="json")
     assert {"answer", "status", "confidence", "citations", "retrieval"} <= set(body)  # the keys of the agreed contract
     assert body["answer"] is None and body["status"] == "evidence_ready" and body["confidence"] is None
-    assert set(body["citations"][0]) == {"marker", "chunk_id", "document_id", "version", "page_start", "page_end", "section", "quotes", "source_url"}  # A3 added marker and quotes
+    assert set(body["citations"][0]) == {"marker", "chunk_id", "document_id", "version", "page_start", "page_end", "section", "quotes", "source_url", "found_by"}  # A3 added marker and quotes; the knowledge-graph work added found_by
     assert body["citations"][0]["source_url"] is None  # no link until Phase D: the existing viewer route has no access check
     assert body["retrieval"] == {"methods_used": ["dense", "bm25"], "degraded": False, "failed_components": [], "as_of_applied": False}
 

@@ -6,6 +6,7 @@ never the question, the answer or any document text. The petition chat endpoints
 """
 import logging
 import os
+import re
 import threading
 import time
 from functools import lru_cache
@@ -19,12 +20,13 @@ from app.rag.metrics import METRICS
 from app.rag.models import RagAnswer, RagRequest, UserScope, new_trace_id
 from app.rag.observability.tracing import span
 from app.rag.service import RagService
-from app.rag.verification.answer_writer import rewrite
+from app.rag.verification.answer_writer import enabled as claude_wording_on, rewrite
 from app.rag.settings import RagSettings
 from app.search.access import scope_for_user
 
 audit = logging.getLogger("rag.audit")
 ROUTE = "/api/v1/rag/answers"
+CITATION_MARKER = re.compile(r"\[\d+\]")
 
 
 @lru_cache(maxsize=1)
@@ -104,6 +106,17 @@ def endpoint_enabled(settings: RagSettings = Depends(get_settings)) -> None:
 router = APIRouter(prefix="/api/v1/rag", tags=["rag"], dependencies=[Depends(endpoint_enabled)])
 
 
+def claude_wording(question: str, settings: RagSettings):
+    """The service's last step on a verified answer: Claude writes the final wording (answer_writer.rewrite). It runs inside the service, before the answer is
+    cached, so a repeated question gets the finished answer from the cache without another model call. The wording is cacheable when Claude actually wrote it
+    (Claude's text keeps the [n] source markers; the code-built fallback has none, and a FALLBACK is never stored: Claude may be back a moment later) or when
+    the wording step is switched off on purpose (RAG_CLAUDE_WRITES_ANSWER=false: the code-built text is then the final answer, and a stable one)."""
+    def finalize(answer: RagAnswer):
+        written = rewrite(question, answer, settings.claude_model, settings.claude_effort)
+        return written, bool(CITATION_MARKER.search(written.answer or "")) or not claude_wording_on()
+    return finalize
+
+
 def filter_names(request: RagRequest) -> list:
     return sorted(name for name, value in request.filters.model_dump().items() if value not in (None, [], ""))
 
@@ -124,10 +137,7 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
             scope = UserScope(username=user["username"], role=user["role"], access=scope_for_user(user))
             auth.set(enduser__id=user["username"], enduser__role=user["role"])
         started = time.perf_counter()
-        answer = service.answer(request, scope)
-        if is_claude(service.settings):
-            with span("rag.answer_writer"):
-                answer = rewrite(request.question, answer, service.settings.claude_model, service.settings.claude_effort)
+        answer = service.answer(request, scope, finalize=claude_wording(request.question, service.settings) if is_claude(service.settings) else None)
         with span("rag.api.response"):
             audit.info("rag.audit trace=%s user=%s role=%s filters=%s status=%s confidence=%s citations=%d degraded=%s conversation=%s latency_ms=%d",
                        answer.trace_id, user["username"], user["role"], filter_names(request), answer.status, answer.confidence,

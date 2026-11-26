@@ -1,6 +1,6 @@
 """A6 caching and observability settings, read from the exact RAG_* names below and validated at start-up with the other RAG settings.
 
-RAG_CACHE_ENABLED, RAG_QUERY_CACHE_ENABLED, RAG_ANSWER_CACHE_ENABLED, RAG_CACHE_TTL_SECONDS, RAG_CACHE_MAX_ENTRIES,
+RAG_CACHE_ENABLED, RAG_QUERY_CACHE_ENABLED, RAG_ANSWER_CACHE_ENABLED, RAG_CACHE_BACKEND, RAG_CACHE_TTL_SECONDS, RAG_CACHE_MAX_ENTRIES,
 RAG_CACHE_REVALIDATE_ON_READ, RAG_TRACING_ENABLED, RAG_METRICS_ENABLED, RAG_TRACE_SENSITIVE_DATA, RAG_METRIC_SENSITIVE_DATA,
 RAG_TRACE_BUFFER_SIZE.
 
@@ -20,6 +20,7 @@ class OpsSettings(BaseModel):
     cache_enabled: bool = False  # master switch for both caches
     query_cache_enabled: bool = False  # retrieval results (chunk ids and scores only)
     answer_cache_enabled: bool = False  # verified answers, sealed, revalidated on every read
+    cache_backend: str = "memory"  # memory (in this process) | redis (shared; needs RAG_CACHE_KEY_SECRET and a reachable Redis, else memory is used)
     cache_ttl_seconds: int = Field(300, ge=1, le=3600)  # conservative: at most one hour
     cache_max_entries: int = Field(1000, ge=1, le=20_000)  # per cache; the least recently used entry goes first
     cache_revalidate_on_read: bool = True
@@ -34,6 +35,14 @@ class OpsSettings(BaseModel):
     def never_sensitive(cls, value: bool) -> bool:
         if value:
             raise ValueError("cannot be enabled: traces and metrics never hold question, document or answer text")
+        return value
+
+    @field_validator("cache_backend")
+    @classmethod
+    def known_backend(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in ("memory", "redis"):
+            raise ValueError("use memory or redis")
         return value
 
     @field_validator("cache_revalidate_on_read")

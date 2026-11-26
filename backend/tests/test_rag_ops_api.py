@@ -21,8 +21,10 @@ def client():
 
 
 @pytest.fixture
-def live():
-    """The endpoint on, both caches on, a capturing trace exporter, the shared METRICS (as in production)."""
+def live(monkeypatch):
+    """The endpoint on, both caches on, a capturing trace exporter, the shared METRICS (as in production). Claude's final wording step is an external call: it is
+    stubbed to hand the verified answer back unchanged (the real one is covered in test_cache_final_wording.py)."""
+    monkeypatch.setattr(rag_answers, "rewrite", lambda question, answer, model, effort, run_query=None: answer)
     config = cache_config(endpoint_enabled=True)
     exporter = CaptureExporter()
     svc = build(FakeDb(), config=config, metrics=METRICS, exporter=exporter)

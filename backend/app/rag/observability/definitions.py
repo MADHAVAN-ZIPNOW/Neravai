@@ -18,7 +18,7 @@ LOOKUP_OUTCOMES = ("hit", "miss", "bypass", "error", "revalidation_failed")
 WRITE_OUTCOMES = ("stored", "skipped", "error")
 REVALIDATION_REASONS = ("contract", "unreadable", "status", "not_live_or_not_authorized", "chunk_changed", "quote", "source_link",
                         "confidence", "database_error", "live_state")
-INVALIDATION_TRIGGERS = ("explicit", "live_state_changed", "revalidation_failed", "documents", "versions")
+INVALIDATION_TRIGGERS = ("explicit", "live_state_changed", "revalidation_failed", "documents", "versions", "permissions_changed", "start_fresh", "graph_changed")
 STAGE_STATUSES = ("ok", "skipped", "degraded", "failed", "not_run")
 DEFAULT_STAGES = ("understand", "rewrite", "plan", "retrieve", "fusion", "diversity", "sufficiency", "refine", "rerank", "evidence_diversity",
                   "expansion", "context", "generate", "verify")
