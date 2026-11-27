@@ -30,6 +30,16 @@ function isInside(root, target) {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
+/** Catches files whose content does not match their extension (e.g. a renamed .exe or a corrupt .pdf). */
+function signatureMismatch(ext, data) {
+  const starts = (...bytes) => bytes.every((b, i) => data[i] === b);
+  if (ext === '.pdf' && !starts(0x25, 0x50, 0x44, 0x46)) return 'This file is not a valid PDF.';
+  if ((ext === '.docx' || ext === '.odt') && !starts(0x50, 0x4b)) return 'This file is not a valid Word/ODT document.';
+  if (ext === '.png' && !starts(0x89, 0x50, 0x4e, 0x47)) return 'This file is not a valid PNG image.';
+  if ((ext === '.jpg' || ext === '.jpeg') && !starts(0xff, 0xd8)) return 'This file is not a valid JPEG image.';
+  return null;
+}
+
 function createFileAccess({ maxFileBytes = 25 * 1024 * 1024, maxDepth = 8, maxScanned = 20000, initialRoots = [] } = {}) {
   let roots = [];
 
@@ -151,7 +161,15 @@ function createFileAccess({ maxFileBytes = 25 * 1024 * 1024, maxDepth = 8, maxSc
     const stat = fs.statSync(real);
     if (!stat.isFile()) throw new Error('That is not a file.');
     if (stat.size > maxFileBytes) throw new Error(`The file is larger than ${Math.round(maxFileBytes / 1048576)} MB.`);
-    return { name: path.basename(real), mime: MIME[ext] || 'application/octet-stream', data: fs.readFileSync(real) };
+    if (stat.size === 0) throw new Error('The file is empty.');
+    let data;
+    try { data = fs.readFileSync(real); } catch (e) {
+      throw new Error(e && (e.code === 'EBUSY' || e.code === 'EPERM' || e.code === 'EACCES')
+        ? 'The file is open in another program or you do not have permission to read it.' : 'The file could not be read.');
+    }
+    const bad = signatureMismatch(ext, data);
+    if (bad) throw new Error(bad);
+    return { name: path.basename(real), mime: MIME[ext] || 'application/octet-stream', data };
   }
 
   return { addRoot, removeRoot, roots: () => roots.slice(), list, search, candidates, read };
