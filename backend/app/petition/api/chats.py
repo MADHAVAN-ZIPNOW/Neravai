@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.petition.api.assistant_deps import assistant_errors, get_petition_llm
 from app.api.auth import require_upload
+from app.db.usage_repo import record_event
 from app.petition.api.template_deps import get_session
 from app.petition.schemas.chat_schema import (ChatDetail, ChatSummary, ClearResult, CreateChatRequest, ModelStatus,
                                      SendMessageRequest, SendMessageResponse)
@@ -50,7 +51,9 @@ def send_message(chat_id: int, request: SendMessageRequest, session: Session = D
     """Saves the message, extracts facts with the local model, picks a template, saves and returns the reply."""
     use_model(request.model, llm)
     with assistant_errors():
-        return chat_service.send_message(session, llm, user["username"], chat_id, request.content)
+        response = chat_service.send_message(session, llm, user["username"], chat_id, request.content)
+    record_event(user["username"], "question_asked")
+    return response
 
 
 @router.delete("/chats/{chat_id}/messages", response_model=ClearResult)
