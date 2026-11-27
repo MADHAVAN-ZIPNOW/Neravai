@@ -25,13 +25,15 @@ export function UsageDashboardPage() {
   const hasData = !!data && data.features.length > 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 pt-3">
+    // The app shell never scrolls, so this page scrolls inside itself when the window is short.
+    <div className="h-full overflow-y-auto pb-2">
+    <div className="mx-auto max-w-6xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-xl font-semibold text-[#242424]">
             Welcome back{credentials?.username ? `, ${credentials.username}` : ''}! 👋
           </h1>
-          <p className="text-slate-600">Here's your Lawyer AI usage summary</p>
+          <p className="text-sm text-[#616161]">Here's your Lawyer AI usage summary</p>
         </div>
         <FilterBar value={query} onChange={setQuery} />
       </div>
@@ -49,23 +51,24 @@ export function UsageDashboardPage() {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card title="📊 Usage Overview" className="rounded-2xl lg:col-span-2">
+            <Card title="📊 Usage Overview" className="lg:col-span-2">
               <UsageChart points={data.timeseries} />
             </Card>
-            <Card title="🎯 Top Features Used" className="rounded-2xl">
+            <Card title="🎯 Top Features Used">
               <FeaturesDonut features={data.features} />
             </Card>
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card title="💡 Your Activity Insights" className="rounded-2xl">
+            <Card title="💡 Your Activity Insights">
               <InsightsPanel kpis={data.kpis} />
             </Card>
-            <Card title="🕒 Recent Activity" className="rounded-2xl">
+            <Card title="🕒 Recent Activity">
               <RecentActivity items={data.recent} />
             </Card>
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

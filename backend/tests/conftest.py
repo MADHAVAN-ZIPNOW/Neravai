@@ -42,5 +42,9 @@ def clean_environment(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_usage_tracking(monkeypatch):
     """Endpoint tests never open a database connection just to count usage."""
-    for module in ("app.petition.api.chats", "app.petition.api.cases"):
-        monkeypatch.setattr(f"{module}.record_event", lambda *args, **kwargs: None, raising=False)
+    import sys
+
+    for name in ("app.api.rag_answers", "app.api.chat_intent", "app.petition.api.cases"):
+        module = sys.modules.get(name)  # only modules a test has already imported; importing them here would load heavy libraries
+        if module is not None and hasattr(module, "record_event"):
+            monkeypatch.setattr(module, "record_event", lambda *args, **kwargs: None)

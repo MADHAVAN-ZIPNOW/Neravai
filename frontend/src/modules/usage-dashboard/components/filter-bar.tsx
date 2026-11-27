@@ -1,6 +1,6 @@
 import { FEATURE_OPTIONS, MAX_CUSTOM_DAYS, RANGE_OPTIONS, type DashboardQuery, type FeatureFilter, type RangeKey } from '../types';
 
-const FIELD = 'min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm shadow-sm';
+const FIELD = 'min-h-9 rounded border border-[#c8c6c4] bg-white px-3 text-sm text-[#242424] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0f6cbd]';
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -26,7 +26,7 @@ export function FilterBar({ value, onChange }: FilterBarProps) {
   const problem = custom ? customRangeProblem(value.from, value.to) : null;
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <label className="flex flex-col text-xs font-medium text-slate-600">
+      <label className="flex flex-col text-xs font-medium text-[#616161]">
         Date range
         <select
           value={value.range}
@@ -46,17 +46,17 @@ export function FilterBar({ value, onChange }: FilterBarProps) {
       </label>
       {custom && (
         <>
-          <label className="flex flex-col text-xs font-medium text-slate-600">
+          <label className="flex flex-col text-xs font-medium text-[#616161]">
             From
             <input type="date" value={value.from ?? ''} max={todayIso()} onChange={(e) => onChange({ ...value, from: e.target.value })} className={FIELD} />
           </label>
-          <label className="flex flex-col text-xs font-medium text-slate-600">
+          <label className="flex flex-col text-xs font-medium text-[#616161]">
             To
             <input type="date" value={value.to ?? ''} max={todayIso()} onChange={(e) => onChange({ ...value, to: e.target.value })} className={FIELD} />
           </label>
         </>
       )}
-      <label className="flex flex-col text-xs font-medium text-slate-600">
+      <label className="flex flex-col text-xs font-medium text-[#616161]">
         Feature
         <select value={value.feature} onChange={(event) => onChange({ ...value, feature: event.target.value as FeatureFilter })} className={FIELD}>
           {FEATURE_OPTIONS.map((option) => (
@@ -67,7 +67,7 @@ export function FilterBar({ value, onChange }: FilterBarProps) {
         </select>
       </label>
       {problem && (
-        <p role="alert" className="basis-full text-sm text-red-700">
+        <p role="alert" className="basis-full text-sm text-[#b10e1c]">
           {problem}
         </p>
       )}

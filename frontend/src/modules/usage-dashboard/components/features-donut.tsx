@@ -1,6 +1,6 @@
 import type { FeatureShare } from '../types';
 
-const COLORS = ['#7c3aed', '#2563eb', '#10b981', '#f97316', '#ec4899'];
+const COLORS = ['#0f6cbd', '#7b4fb8', '#107c10', '#ca5010', '#038387'];
 
 export function FeaturesDonut({ features }: { features: FeatureShare[] }) {
   const radius = 62;
@@ -30,10 +30,10 @@ export function FeaturesDonut({ features }: { features: FeatureShare[] }) {
         })}
         {top && (
           <g transform="rotate(90 80 80)">
-            <text x="80" y="82" textAnchor="middle" fontSize="26" fontWeight="700" fill="#0f172a">
+            <text x="80" y="82" textAnchor="middle" fontSize="26" fontWeight="700" fill="#242424">
               {top.percent}%
             </text>
-            <text x="80" y="100" textAnchor="middle" fontSize="11" fill="#475569">
+            <text x="80" y="100" textAnchor="middle" fontSize="11" fill="#616161">
               {top.label}
             </text>
           </g>

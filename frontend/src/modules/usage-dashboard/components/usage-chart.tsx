@@ -5,8 +5,8 @@ const W = 640;
 const H = 260;
 const PAD = { top: 12, right: 16, bottom: 28, left: 36 };
 const SERIES = [
-  { key: 'questions', label: 'Questions', color: '#7c3aed' },
-  { key: 'documents', label: 'Documents', color: '#2563eb' },
+  { key: 'questions', label: 'Questions', color: '#0f6cbd' },
+  { key: 'documents', label: 'Documents', color: '#7b4fb8' },
 ] as const;
 
 function niceMax(value: number): number {
@@ -59,14 +59,14 @@ export function UsageChart({ points }: { points: TimeseriesPoint[] }) {
       >
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#e2e8f0" />
-            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#64748b">
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#edebe9" />
+            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#616161">
               {t}
             </text>
           </g>
         ))}
         {labelIdx.map((i) => (
-          <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#64748b">
+          <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#616161">
             {shortDate(points[i].date)}
           </text>
         ))}
@@ -78,7 +78,7 @@ export function UsageChart({ points }: { points: TimeseriesPoint[] }) {
         ))}
         {hover !== null && active && (
           <g>
-            <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} stroke="#7c3aed" strokeDasharray="4 3" />
+            <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} stroke="#8a8886" strokeDasharray="4 3" />
             {SERIES.map((s) => (
               <circle key={s.key} cx={x(hover)} cy={y(active[s.key])} r="4.5" fill={s.color} stroke="#fff" strokeWidth="2" />
             ))}

@@ -19,8 +19,8 @@ export function InsightsPanel({ kpis }: { kpis: Kpi[] }) {
   return (
     <ul className="space-y-3">
       {insights.map((insight) => (
-        <li key={insight.text} className="flex items-center gap-3 text-sm text-slate-800">
-          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg">
+        <li key={insight.text} className="flex items-center gap-3 text-sm text-[#242424]">
+          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#deecf9] text-lg">
             {insight.icon}
           </span>
           {insight.text}
