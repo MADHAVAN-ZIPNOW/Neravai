@@ -195,6 +195,30 @@ services:
   # Community has one user database ("neo4j"), so dev data is kept apart by its own container and volumes, and every node and
   # relationship carries a kg_env property. PostgreSQL stays the store for documents, chunks and embeddings; nothing depends on
   # this service, so a Neo4j outage cannot affect RAG or ingestion. Both ports are bound to this PC only.
+  # Web database browser (CloudBeaver, the web version of DBeaver): open http://localhost:8978, then add a PostgreSQL connection with host postgres,
+  # port 5432, database and user lawyerai (password = POSTGRES_PASSWORD in .env). For looking at tables only; reachable from this PC only.
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:latest
+    ports:
+      - "127.0.0.1:8978:8978"
+    volumes:
+      - cloudbeaver_data:/opt/cloudbeaver/workspace
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  # Web viewer for Redis (the cache): open http://localhost:5540, then add a database with host redis, port 6379 (no password). For looking only;
+  # reachable from this PC only. Cached answers are encrypted on purpose, so their values are not readable here.
+  redisinsight:
+    image: redis/redisinsight:latest
+    ports:
+      - "127.0.0.1:5540:5540"
+    volumes:
+      - redisinsight_data:/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
   neo4j:
     profiles: ["kg"]
     image: neo4j:5.26.34-community
@@ -227,6 +251,8 @@ volumes:
   legal_app_storage:
   neo4j_kg_dev_data:
   neo4j_kg_dev_logs:
+  cloudbeaver_data:
+  redisinsight_data:
 
 
 
