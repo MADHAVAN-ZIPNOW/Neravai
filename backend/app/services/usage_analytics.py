@@ -19,7 +19,7 @@ KPI_EVENT = {
 }
 FEATURE_LABELS = {"qa": "Q&A Assistant", "petition": "Petition Drafting", "search": "Document Search", "voice": "Voice Mode"}
 
-# One aggregated row per (event type, day): (event_type, feature, day, count, seconds)
+# One aggregated row per (event type, day): (event_type, feature, day, count, seconds). Seconds are stored for later and not shown.
 DayRow = tuple[str, str, date, int, int]
 
 
@@ -37,42 +37,27 @@ def _downsample(values: list[int], points: int = SPARK_POINTS) -> list[int]:
     return [sum(values[round(i * size):round((i + 1) * size)]) for i in range(points)]
 
 
-def format_hours(seconds: int) -> str:
-    hours = seconds / 3600
-    return f"{hours:.1f} hrs" if 0 < hours < 10 else f"{round(hours)} hrs"
-
-
 def build_dashboard(rows: Iterable[DayRow], recent: list[dict], today: date, days: int) -> dict:
     """rows cover the current period and the one before it (2 x days)."""
     start = today - timedelta(days=days - 1)
     prev_start = start - timedelta(days=days)
     day_list = [start + timedelta(days=i) for i in range(days)]
     count = {t: {d: 0 for d in day_list} for t in KPI_EVENT.values()}
-    seconds = {"voice_session": 0}
     prev_count = {t: 0 for t in KPI_EVENT.values()}
-    prev_seconds = 0
     feature_count: dict[str, int] = {}
     for event_type, feature, day, n, secs in rows:
         if day >= start:
             if event_type in count and day in count[event_type]:
                 count[event_type][day] += n
                 feature_count[feature] = feature_count.get(feature, 0) + n
-            if event_type == "voice_session":
-                seconds["voice_session"] += secs
         elif day >= prev_start and event_type in prev_count:
             prev_count[event_type] += n
-            if event_type == "voice_session":
-                prev_seconds += secs
 
     kpis = []
     for key, event_type in KPI_EVENT.items():
         daily = [count[event_type][d] for d in day_list]
-        if key == "voice":
-            current, previous, value = seconds["voice_session"], prev_seconds, format_hours(seconds["voice_session"])
-        else:
-            current, previous = sum(daily), prev_count[event_type]
-            value = str(current)
-        kpis.append({"key": key, "label": KPI_LABELS[key], "value": value,
+        current, previous = sum(daily), prev_count[event_type]
+        kpis.append({"key": key, "label": KPI_LABELS[key], "value": str(current),
                      "changePct": change_pct(current, previous), "series": _downsample(daily)})
 
     total = sum(feature_count.values())

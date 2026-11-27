@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.auth import current_user
+from app.db.usage_repo import record_event
 from app.petition.services.claude_petition_client import use_model
 from app.petition.services.petition_llm_client import PetitionLlmError
 from app.services.chat_intent import claude_router, classify
@@ -47,8 +48,10 @@ class ReplyResponse(BaseModel):
 
 
 @router.post("/intent", response_model=IntentResponse)
-def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> IntentResponse:
+def chat_intent(request: IntentRequest, user: dict = Depends(current_user)) -> IntentResponse:
     use_model(request.model)
+    if request.fast:  # only the voice mode sends fast=true: one voice message
+        record_event(user["username"], "voice_session")
     if request.fast:  # decide clear messages by the rules first, so the Claude router is not even set up for them
         intent, source = classify(request.message, request.drafting, None, fast=True)
         if source == "rules":
@@ -58,10 +61,11 @@ def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> 
 
 
 @router.post("/reply", response_model=ReplyResponse)
-def chat_reply(request: ReplyRequest, _user: dict = Depends(current_user)) -> ReplyResponse:
+def chat_reply(request: ReplyRequest, user: dict = Depends(current_user)) -> ReplyResponse:
     use_model(request.model)
     try:
         answer, source = reply_with_source(request.message, [t.model_dump() for t in request.history], request.petition, fast=request.fast)
     except PetitionLlmError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
         raise HTTPException(503, str(error)) from None
+    record_event(user["username"], "question_asked")
     return ReplyResponse(reply=answer, source=source)

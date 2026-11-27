@@ -34,10 +34,10 @@ def test_kpis_use_current_period_and_compare_with_previous():
     assert len(data["timeseries"]) == 7 and data["timeseries"][-1] == {"date": "2026-11-27", "questions": 6, "documents": 0}
 
 
-def test_voice_is_shown_in_hours():
-    rows = [("voice_session", "voice", day(1), 2, 7200)]
+def test_voice_counts_interactions():
+    rows = [("voice_session", "voice", day(1), 2, 0), ("voice_session", "voice", day(2), 3, 0)]
     voice = ua.build_dashboard(rows, [], TODAY, 7)["kpis"][2]
-    assert voice["value"] == "2.0 hrs" and ua.format_hours(12 * 3600) == "12 hrs"
+    assert (voice["key"], voice["value"]) == ("voice", "5")
 
 
 def test_feature_shares_and_empty_state():
@@ -45,7 +45,7 @@ def test_feature_shares_and_empty_state():
     shares = ua.build_dashboard(rows, [], TODAY, 30)["features"]
     assert [(s["key"], s["percent"]) for s in shares] == [("qa", 75), ("petition", 25)]
     empty = ua.build_dashboard([], [], TODAY, 30)
-    assert empty["features"] == [] and all(k["value"] in ("0", "0 hrs") for k in empty["kpis"])
+    assert empty["features"] == [] and all(k["value"] == "0" for k in empty["kpis"])
 
 
 def test_sparkline_has_at_most_twelve_points():
@@ -112,16 +112,10 @@ def test_same_day_rows_for_different_types_do_not_mix():
     assert (point["questions"], point["documents"]) == (2, 7)
 
 
-def test_voice_with_no_duration_shows_zero_hours_and_short_calls_show_a_decimal():
-    assert ua.format_hours(0) == "0 hrs"
-    assert ua.format_hours(1800) == "0.5 hrs"
-    assert ua.format_hours(36000) == "10 hrs"
-
-
-def test_voice_change_compares_seconds_not_session_counts():
-    rows = [("voice_session", "voice", day(1), 1, 3600), ("voice_session", "voice", day(9), 5, 1800)]
+def test_voice_change_compares_with_the_previous_period():
+    rows = [("voice_session", "voice", day(1), 6, 0), ("voice_session", "voice", day(9), 3, 0)]
     voice = ua.build_dashboard(rows, [], TODAY, 7)["kpis"][2]
-    assert voice["value"] == "1.0 hrs" and voice["changePct"] == 100
+    assert voice["value"] == "6" and voice["changePct"] == 100
 
 
 def test_unknown_feature_still_gets_a_label_and_percentages_add_up_closely():

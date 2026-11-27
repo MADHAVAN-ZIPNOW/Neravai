@@ -3,7 +3,7 @@ voice assistant. Counts and timing only. The label is a fixed phrase, never the 
 from alembic import op
 
 revision = "0013_usage_events"
-down_revision = "0009"
+down_revision = "0012_bm25_repair"
 
 EVENT_TYPES = "'question_asked', 'petition_generated', 'document_used', 'voice_session'"
 FEATURES = "'qa', 'petition', 'search', 'voice'"

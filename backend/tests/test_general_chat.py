@@ -78,7 +78,7 @@ def test_the_reply_endpoint_says_where_the_answer_came_from(monkeypatch):
     from app.api.auth import current_user
     from app.api.main import app
     from tests.asgi_client import Client
-    app.dependency_overrides[current_user] = lambda: {"name": "tester", "role": "admin"}
+    app.dependency_overrides[current_user] = lambda: {"name": "tester", "username": "tester", "role": "admin"}
     try:
         client = Client(app)
         monkeypatch.setattr(chat_intent, "reply_with_source", lambda *a, **k: ("From the web", "web"))
