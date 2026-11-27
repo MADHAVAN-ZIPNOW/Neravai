@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.petition.api.assistant_deps import assistant_errors
 from app.api.auth import require_upload
+from app.db.usage_repo import record_event
 from app.petition.api.template_deps import get_session
 from app.petition.db.case_repository import CaseRepository
 from app.petition.schemas.chat_schema import (CaseEditRequest, CaseView, GeneratedDocumentList, GenerateResponse,
@@ -37,7 +38,9 @@ def select_template(case_id: int, request: SelectTemplateRequest, session: Sessi
 @router.post("/cases/{case_id}/generate", response_model=GenerateResponse)
 def generate(case_id: int, session: Session = Depends(get_session), user: dict = Depends(require_upload)) -> GenerateResponse:
     with assistant_errors():
-        return case_service.generate_document(session, user["username"], case_id)
+        response = case_service.generate_document(session, user["username"], case_id)
+    record_event(user["username"], "petition_generated")
+    return response
 
 
 @router.get("/generated-documents", response_model=GeneratedDocumentList)
@@ -70,4 +73,5 @@ def download_document(document_id: int, session: Session = Depends(get_session),
     except PdfError as exc:
         raise HTTPException(status_code=503, detail="Could not prepare the PDF. Please try again.") from exc
     media_type = "application/pdf" if format == "pdf" else DOCX_TYPE
+    record_event(user["username"], "document_used")
     return FileResponse(path, media_type=media_type, headers=NO_STORE, filename=f"petition_{document.id}.{format}")

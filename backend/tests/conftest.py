@@ -37,3 +37,10 @@ def clean_environment(monkeypatch):
     """Tests never depend on the settings of the machine they run on (for example the dev container's)."""
     for name in ("APP_ENV", "GENERATED_STORAGE_ROOT", "TEMPLATE_STORAGE_ROOT"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_usage_tracking(monkeypatch):
+    """Endpoint tests never open a database connection just to count usage."""
+    for module in ("app.petition.api.chats", "app.petition.api.cases"):
+        monkeypatch.setattr(f"{module}.record_event", lambda *args, **kwargs: None, raising=False)
