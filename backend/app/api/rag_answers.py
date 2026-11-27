@@ -23,6 +23,7 @@ from app.rag.service import RagService
 from app.rag.verification.answer_writer import enabled as claude_wording_on, rewrite
 from app.rag.settings import RagSettings
 from app.search.access import scope_for_user
+from app.services import answer_history
 
 audit = logging.getLogger("rag.audit")
 ROUTE = "/api/v1/rag/answers"
@@ -124,8 +125,9 @@ def filter_names(request: RagRequest) -> list:
 @router.post("/answers", response_model=RagAnswer)
 def create_answer(request: RagRequest, user: dict = Depends(current_user), service: RagService = Depends(get_service),
                   settings: RagSettings = Depends(get_settings)) -> RagAnswer:
-    """Retrieve, build the context, generate with the local model, then verify every citation. `history` and `conversation_id` are
-    accepted and not used yet; `options.as_of` is not supported yet and is refused rather than ignored."""
+    """Retrieve, build the context, generate with the local model, then verify every citation. `history` is accepted and not used yet; with
+    `conversation_id` (the id of one of the caller's own conversations, see /api/v1/history) the answer is also saved in that conversation;
+    `options.as_of` is not supported yet and is refused rather than ignored."""
     if request.options.as_of is not None:
         raise HTTPException(422, "options.as_of is not supported yet")
     if len(request.question) > settings.question_max_chars:
@@ -138,6 +140,9 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
             auth.set(enduser__id=user["username"], enduser__role=user["role"])
         started = time.perf_counter()
         answer = service.answer(request, scope, finalize=claude_wording(request.question, service.settings) if is_claude(service.settings) else None)
+        if answer.status != "unavailable":  # Answer History: a fresh answer and a cache hit are saved alike; never raises, never logs the text
+            answer_history.record_turn(user["username"], request.conversation_id, "ask", request.question,
+                                       answer.answer or (answer.refusal.reason if answer.refusal else None), answer)
         with span("rag.api.response"):
             audit.info("rag.audit trace=%s user=%s role=%s filters=%s status=%s confidence=%s citations=%d degraded=%s conversation=%s latency_ms=%d",
                        answer.trace_id, user["username"], user["role"], filter_names(request), answer.status, answer.confidence,

@@ -1,18 +1,11 @@
-import { useState } from 'react';
-import { PagedList } from '../../../ui/paged-list';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { text } from '../../ask/labels';
 import { CHAT } from '../chat-labels';
-import type { ChatSummary } from '../types';
+import { H } from '../history-labels';
+import { HistoryPanel, type HistoryPanelProps } from './history-panel';
+import { CloseIcon, PlusIcon, RailIcon, SearchIcon } from './history-icons';
 
-const ROW_HEIGHT = 48;
 const STORE = 'chat-rail-open';
-
-function when(iso: string): string {
-  const date = new Date(iso);
-  const today = new Date().toDateString() === date.toDateString();
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return today ? `${text(CHAT.today)} · ${time}` : `${date.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${time}`;
-}
 
 function startOpen(): boolean {
   try {
@@ -22,22 +15,11 @@ function startOpen(): boolean {
   }
 }
 
-function PlusIcon() {
-  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
-}
-
-function RailIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-      <rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16" />
-    </svg>
-  );
-}
-
-/** Chat history as a slim, collapsible rail (Copilot style): new chat on top, then the chats, newest first. */
-export function HistoryRail({ chats, activeId, busy, onSelect, onNew }: {
-  chats: ChatSummary[]; activeId: number | null; busy: boolean; onSelect: (id: number) => void; onNew: () => void;
-}) {
+/**
+ * The chat history rail beside the conversation (large screens; small screens use HistoryDrawer): New chat, Search, Pinned and Recent
+ * conversations, collapsible to an icon strip. The open/closed state is a screen preference only, never history.
+ */
+export function HistoryRail({ busy, onNew, ...panel }: HistoryPanelProps & { busy: boolean; onNew: () => void }) {
   const [open, setOpen] = useState(startOpen);
   const toggle = () => {
     setOpen((value) => {
@@ -49,12 +31,12 @@ export function HistoryRail({ chats, activeId, busy, onSelect, onNew }: {
       return !value;
     });
   };
+  const iconButton = 'flex h-9 w-9 items-center justify-center rounded-md text-[#605e5c] hover:bg-[#edebe9]';
 
   return (
     <aside className={`hidden min-h-0 shrink-0 flex-col border-r border-[#edebe9] bg-[#faf9f8] transition-[width] lg:flex ${open ? 'w-64' : 'w-14'}`}>
       <div className={`flex shrink-0 items-center gap-1 p-2 ${open ? 'justify-between' : 'flex-col'}`}>
-        <button type="button" onClick={toggle} aria-label={text(open ? CHAT.collapse : CHAT.expand)} title={text(open ? CHAT.collapse : CHAT.expand)}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-[#605e5c] hover:bg-[#edebe9]">
+        <button type="button" onClick={toggle} aria-label={text(open ? CHAT.collapse : CHAT.expand)} title={text(open ? CHAT.collapse : CHAT.expand)} className={iconButton}>
           <RailIcon />
         </button>
         <button type="button" onClick={onNew} disabled={busy} title={text(CHAT.newChat)}
@@ -62,31 +44,47 @@ export function HistoryRail({ chats, activeId, busy, onSelect, onNew }: {
           <PlusIcon />
           {open && text(CHAT.newChat).replace('+ ', '')}
         </button>
+        {!open && (
+          <button type="button" onClick={() => panel.onSearch()} aria-label={text(H.search)} title={text(H.search)} className={iconButton}><SearchIcon /></button>
+        )}
       </div>
-      {open && (
-        <div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
-          <p className="mb-1 shrink-0 px-2 text-[11px] font-semibold uppercase tracking-wide text-[#a19f9d]">{text(CHAT.chats)}</p>
-          <div className="min-h-0 flex-1">
-            <PagedList
-              items={chats}
-              itemHeight={ROW_HEIGHT}
-              rowKey={(chat) => chat.id}
-              compact
-              empty={<p className="px-2 text-xs text-[#605e5c]">{text(CHAT.noChats)}</p>}
-              renderItem={(chat) => {
-                const active = chat.id === activeId;
-                return (
-                  <button type="button" onClick={() => onSelect(chat.id)} aria-current={active ? 'true' : undefined}
-                    className={`relative flex h-full w-full flex-col justify-center overflow-hidden rounded-md px-3 text-left transition ${active ? 'bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-[#e1dfdd]' : 'hover:bg-[#edebe9]'}`}>
-                    <span className={`truncate text-[13px] capitalize ${active ? 'font-semibold text-[#201f1e]' : 'text-[#323130]'}`}>{chat.title.replace(/_/g, ' ')}</span>
-                    <span className="truncate text-[11px] text-[#a19f9d]">{when(chat.updated_at)}</span>
-                  </button>
-                );
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {open && <HistoryPanel {...panel} />}
     </aside>
+  );
+}
+
+/** The chat history on small screens: a panel that slides over the chat from the left (the rail is hidden below the lg breakpoint). */
+export function HistoryDrawer({ onClose, onNew, busy, children }: { onClose: () => void; onNew: () => void; busy: boolean; children: ReactNode }) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeButton.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden" onClick={onClose}>
+      <aside role="dialog" aria-modal="true" aria-label={text(H.chats)} onClick={(event) => event.stopPropagation()}
+        className="flex h-full w-[min(20rem,86vw)] flex-col border-r border-[#e1dfdd] bg-[#faf9f8] shadow-xl">
+        <div className="flex shrink-0 items-center justify-between gap-2 p-2">
+          <button type="button" onClick={onNew} disabled={busy}
+            className="flex h-10 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-[#0078d4] hover:bg-[#eff6fc] disabled:opacity-50">
+            <PlusIcon />
+            {text(CHAT.newChat).replace('+ ', '')}
+          </button>
+          <button ref={closeButton} type="button" onClick={onClose} aria-label={text(H.close)} title={text(H.close)}
+            className="flex h-10 w-10 items-center justify-center rounded-md text-[#605e5c] hover:bg-[#edebe9]">
+            <CloseIcon />
+          </button>
+        </div>
+        {children}
+      </aside>
+    </div>
   );
 }

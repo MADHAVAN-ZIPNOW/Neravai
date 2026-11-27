@@ -51,7 +51,7 @@ function Working({ label }: { label: string }) {
 }
 
 /** Petition messages (stored) and document answers (this tab) in one timeline, oldest first, newest scrolled into view. */
-export function Timeline({ messages, askTurns, working }: { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null }) {
+export function Timeline({ messages, askTurns, working, follow = true }: { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; follow?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...messages.map((message): Item => ({ kind: 'message', at: message.created_at, message })),
@@ -59,7 +59,7 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    if (follow) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); // a read-only shared page starts at the top instead
   }, [items.length, working, askTurns.map((t) => (t.answer || t.reply || t.error ? 1 : 0)).join('')]);
 
   return (

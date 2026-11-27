@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../hooks/use-auth';
 import { useUiLanguage } from '../../../hooks/ui-language';
+import { errorMessage } from '../../../lib/api-client';
 import { ConfirmDialog } from '../../../ui/confirm-dialog';
 import { MsLogo } from '../../../ui/ms-logo';
 import { Composer } from '../../ask/components/composer';
@@ -9,15 +10,22 @@ import { EmptyState } from '../../ask/components/empty-state';
 import { text } from '../../ask/labels';
 import { ModelPicker } from '../components/model-picker';
 import { CaseCard } from '../components/case-card';
+import { ConversationActionDialogs, type DialogRequest } from '../components/conversation-dialogs';
 import { DebugModal } from '../components/debug-modal';
 import { EditCaseDialog } from '../components/edit-case-dialog';
-import { HistoryRail } from '../components/history-rail';
+import { MenuIcon } from '../components/history-icons';
+import { HistoryPanel } from '../components/history-panel';
+import { HistoryDrawer, HistoryRail } from '../components/history-rail';
+import { SearchDialog } from '../components/search-dialog';
 import { Timeline } from '../components/timeline';
 import { CHAT, MIXED_SUGGESTIONS } from '../chat-labels';
+import { H } from '../history-labels';
+import type { ConversationSummary, KindFilter } from '../history-types';
 import { useSharedChatSessions } from '../hooks/chat-sessions-context';
 import { useChat } from '../hooks/use-chat';
 import { useChatModel } from '../hooks/use-chat-model';
 import { useConversation } from '../hooks/use-conversation';
+import { useHistory } from '../hooks/use-history';
 import { useModelStatus } from '../hooks/use-model-status';
 import { assistantApi } from '../services/assistant-api';
 import type { Notice } from '../types';
@@ -38,9 +46,16 @@ export function AssistantPage() {
   const open = useCallback((id: number | null) => navigate(id ? `/assistant?chat=${id}` : '/assistant', { replace: true }), [navigate]);
 
   const sessions = useSharedChatSessions();
+  const history = useHistory();
   const model = useModelStatus();
   const { model: chosenModel, setModel } = useChatModel();
-  const draft = useChat(activeId, sessions.reload, chosenModel);
+  const { reload: reloadSessions } = sessions;
+  const { reload: reloadHistory } = history;
+  const refreshLists = useCallback(() => {
+    void reloadSessions();
+    void reloadHistory();
+  }, [reloadSessions, reloadHistory]);
+  const draft = useChat(activeId, refreshLists, chosenModel);
   const createChat = useCallback(async () => {
     const created = await sessions.create();
     if (created) open(created.id);
@@ -51,6 +66,10 @@ export function AssistantPage() {
   const [editing, setEditing] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searching, setSearching] = useState<{ filter: KindFilter } | null>(null);
+  const [dialog, setDialog] = useState<DialogRequest | null>(null);
+  const [historyNotice, setHistoryNotice] = useState<Notice | null>(null);
   const draftBusy = draft.busy !== 'idle';
   const connected = model.state === 'ready';
 
@@ -58,20 +77,47 @@ export function AssistantPage() {
     if (activeId === null && sessions.chats.length > 0) open(sessions.chats[0].id);
   }, [activeId, sessions.chats, open]);
 
+  // a saved question or answer changes the list (a new conversation, a new latest activity): load it again once a turn has finished
+  const finishedTurns = talk.askTurns.filter((turn) => turn.answer !== null || turn.reply !== null || turn.error !== null).length;
+  useEffect(() => {
+    if (finishedTurns > 0) void reloadHistory();
+  }, [finishedTurns, reloadHistory]);
+
   const hasConversation = draft.messages.length > 0 || talk.askTurns.length > 0;
   const showCase = view !== null && (talk.drafting || view.template !== null || view.status === 'template_choice_needed');
   const working = talk.routing ? text(CHAT.thinking) : draft.busy === 'sending' ? text(CHAT.working) : draft.busy === 'generating' ? 'Building the petition…' : null;
 
+  const startNew = () => {
+    talk.clearAsk();
+    void createChat();
+  };
+  /** Every conversation is a chat of the user: it opens through the ?chat= flow, which also loads its saved questions and answers. */
+  const select = (item: ConversationSummary) => open(Number(item.id));
+  const onAction = (item: ConversationSummary, action: 'rename' | 'share' | 'pin' | 'delete') => {
+    if (action !== 'pin') {
+      setDialog({ kind: action, item });
+      return;
+    }
+    history.setPinned(item.id, !item.pinned).catch((caught) => setHistoryNotice({ kind: 'error', text: errorMessage(caught) }));
+  };
+  const activeKey = activeId !== null ? String(activeId) : null;
+  const panel = { items: history.items, activeKey, loading: history.loading, error: history.error, onRetry: () => void history.reload(),
+    onSelect: select, onSearch: (filter: KindFilter = 'all') => setSearching({ filter }), onAction };
+
   return (
     <div className="flex h-full min-h-0 flex-col pt-4" style={FLUENT_FONT}>
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-[#e1dfdd] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
-        <HistoryRail chats={sessions.chats} activeId={activeId} busy={talk.busy} onSelect={(id) => open(id)} onNew={() => { talk.clearAsk(); void createChat(); }} />
+        <HistoryRail {...panel} busy={talk.busy} onNew={startNew} />
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-[#edebe9] px-5 py-2.5">
+            <button type="button" onClick={() => setDrawerOpen(true)} aria-label={text(H.openChats)} title={text(H.openChats)}
+              className="-ml-2 flex h-9 w-9 items-center justify-center rounded-md text-[#605e5c] hover:bg-[#edebe9] lg:hidden">
+              <MenuIcon />
+            </button>
             <MsLogo size={18} />
-            <h1 className="text-[15px] font-semibold text-[#201f1e]">{text(CHAT.title)}</h1>
-            <span className={`ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${connected ? 'bg-[#dff6dd] text-[#0e700e]' : 'bg-[#fde7e9] text-[#a4262c]'}`}>
+            <h1 className="min-w-0 truncate text-[15px] font-semibold text-[#201f1e]">{text(CHAT.title)}</h1>
+            <span className={`ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${connected ? 'bg-[#dff6dd] text-[#0e700e]' : 'bg-[#fde7e9] text-[#a4262c]'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-[#107c10]' : 'bg-[#a4262c]'}`} aria-hidden />
               Claude · {text(connected ? CHAT.connected : CHAT.notConnected)}
             </span>
@@ -92,6 +138,13 @@ export function AssistantPage() {
             </div>
           )}
 
+          {historyNotice && (
+            <div role="status" className={`mx-auto mt-3 flex w-full max-w-3xl shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-1.5 text-sm ${NOTICE_TONES[historyNotice.kind]}`}>
+              <span className="line-clamp-2 break-words">{historyNotice.text}</span>
+              <button type="button" onClick={() => setHistoryNotice(null)} className="shrink-0 text-xs font-semibold underline">{text(CHAT.dismiss)}</button>
+            </div>
+          )}
+
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {hasConversation || working ? (
               <Timeline messages={draft.messages} askTurns={talk.askTurns} working={working} />
@@ -108,6 +161,28 @@ export function AssistantPage() {
           </div>
         </main>
       </div>
+
+      {drawerOpen && (
+        <HistoryDrawer busy={talk.busy} onClose={() => setDrawerOpen(false)} onNew={() => { setDrawerOpen(false); startNew(); }}>
+          <HistoryPanel {...panel}
+            onSelect={(item) => { setDrawerOpen(false); select(item); }}
+            onSearch={(filter) => { setDrawerOpen(false); panel.onSearch(filter); }}
+            onAction={(item, action) => { if (action !== 'pin') setDrawerOpen(false); onAction(item, action); }} />
+        </HistoryDrawer>
+      )}
+      {searching && <SearchDialog initialFilter={searching.filter} onOpen={select} onClose={() => setSearching(null)} />}
+      {dialog && (
+        <ConversationActionDialogs request={dialog} onClose={() => setDialog(null)}
+          onRename={async (id, title) => history.rename(id, title)}
+          onDelete={async (id) => {
+            await history.remove(id);
+            await reloadSessions(); // the chat list must forget it before we leave it, or the first-chat auto-open could reopen it
+            if (id === String(activeId)) {
+              talk.clearAsk();
+              navigate('/assistant', { replace: true });
+            }
+          }} />
+      )}
 
       {editing && view && (
         <EditCaseDialog view={view} saving={draft.busy === 'saving'} error={draft.notice?.kind === 'error' ? draft.notice.text : null}
