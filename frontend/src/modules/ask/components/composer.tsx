@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUiLanguage } from '../../../hooks/ui-language';
 import { desktopBridge, readDesktopFile } from '../../../lib/desktop-bridge';
-import { asksForLocalFile } from '../../../lib/desktop-intent';
 import { DesktopFiles } from '../../assistant/components/desktop-files';
+import { ProjectFolder } from '../../assistant/components/project-folder';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
 import { VOICE } from '../../assistant/voice-labels';
 import { LABELS, text, type Label } from '../labels';
@@ -85,12 +85,6 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
     event?.preventDefault();
     if (busy || !input.trim()) return;
     mic.stop();
-    if (desktop && onAttach && asksForLocalFile(input)) {  // Claude cannot see this PC: search the added folders instead
-      setSearchFor(input.trim());
-      setBrowsing(true);
-      setInput('');
-      return;
-    }
     onSend(input);
     setInput('');
   }
@@ -168,6 +162,7 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
         )}
       </div>
       <div className="mt-1.5 flex items-center gap-3">
+        {desktop && <ProjectFolder bridge={desktop} disabled={busy} />}
         {footer}
         <p className="flex-1 text-center text-[11px] text-[#a19f9d]">{text(mic.listening ? LABELS.listening : LABELS.hint)}</p>
       </div>

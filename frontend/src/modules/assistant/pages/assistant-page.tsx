@@ -12,6 +12,9 @@ import { CaseCard } from '../components/case-card';
 import { DebugModal } from '../components/debug-modal';
 import { EditCaseDialog } from '../components/edit-case-dialog';
 import { HistoryRail } from '../components/history-rail';
+import { desktopBridge } from '../../../lib/desktop-bridge';
+import { FindResultDialog } from '../components/find-result-dialog';
+import { PermissionDialog } from '../components/permission-dialog';
 import { VoiceMode } from '../components/voice-mode';
 import { buildVoiceTurns } from '../lib/voice-turns';
 import { Timeline } from '../components/timeline';
@@ -114,6 +117,8 @@ export function AssistantPage() {
         </main>
       </div>
 
+      {talk.finding && desktopBridge() && <FindResultDialog bridge={desktopBridge()!} query={talk.finding.query} files={talk.finding.files} onChoose={talk.choose} />}
+      {talk.permission && <PermissionDialog request={talk.permission} onDecide={talk.decidePermission} />}
       {editing && view && (
         <EditCaseDialog view={view} saving={draft.busy === 'saving'} error={draft.notice?.kind === 'error' ? draft.notice.text : null}
           onSave={draft.edit} onClose={() => setEditing(false)} />

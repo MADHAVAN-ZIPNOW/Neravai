@@ -15,6 +15,20 @@ export interface DesktopFile {
   modified: string;
 }
 
+/** A file the search of this computer returned. */
+export interface FoundFile {
+  path: string;
+  name: string;
+  folder: string;
+  size: number;
+  modified: string;
+}
+
+export type FoundPreview =
+  | { kind: 'pdf' | 'image'; mime: string; data: Uint8Array }
+  | { kind: 'text'; text: string }
+  | { kind: 'none'; reason: string };
+
 export interface DesktopBridge {
   isDesktop: true;
   folders: () => Promise<string[]>;
@@ -24,6 +38,15 @@ export interface DesktopBridge {
   searchFiles: (query: string) => Promise<DesktopFile[]>;
   fileCandidates: (query: string) => Promise<DesktopFile[]>;
   readFile: (path: string) => Promise<{ name: string; mime: string; data: Uint8Array }>;
+  /** One of the AI's file tools (list_files, read_file, write_file, edit_file) inside the chosen project folder. */
+  projectTool: (root: string, tool: string, args: Record<string, unknown>, onlyFile?: string) => Promise<{ ok: boolean; text: string }>;
+  /** Searches the whole computer for a file by name (the page asks the user first). */
+  findFiles: (query: string) => Promise<{ files: FoundFile[]; searched: number; stopped: boolean }>;
+  previewFound: (file: string) => Promise<FoundPreview>;
+  /** The user says this is THE file: only now may the AI work on it. Returns its real path. */
+  confirmFound: (file: string) => Promise<string>;
+  revealFound: (file: string) => Promise<void>;
+  openFound: (file: string) => Promise<string>;
 }
 
 export function desktopBridge(): DesktopBridge | null {

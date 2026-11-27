@@ -3,6 +3,9 @@ const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electro
 const fs = require('node:fs');
 const path = require('node:path');
 const { createFileAccess } = require('./file-access');
+const { createProjectTools } = require('./project-tools');
+const { findFiles } = require('./find-files');
+const { docxText } = require('./search');
 
 /** Where the Lawyer AI web app lives: LAWYER_AI_URL, else userData/config.json, else the packaged app-config.json. */
 function resolveAppUrl() {
@@ -19,6 +22,10 @@ function resolveAppUrl() {
 let appUrl;
 let appOrigin;
 let access;
+let projectTools;
+const found = new Map();      // files a search of this computer returned (only these can be previewed or confirmed)
+const confirmed = new Map();  // files the user said are THE file: the only files outside the added folders the AI may work on
+const keyOf = (p) => path.resolve(String(p)).toLowerCase();
 let win;
 const rootsFile = () => path.join(app.getPath('userData'), 'folders.json');
 
@@ -54,6 +61,44 @@ function registerIpc() {
   handle('desktop:search', (_e, query) => access.search(String(query)));
   handle('desktop:candidates', (_e, query) => access.candidates(String(query)));
   handle('desktop:read', (_e, file) => access.read(String(file)));
+  // The AI's file tools: only inside a folder the user added, or on the single file the user confirmed after a search.
+  handle('desktop:project-tool', (_e, root, tool, args, onlyFile) => {
+    const folder = String(root);
+    if (onlyFile) {
+      const real = confirmed.get(keyOf(onlyFile));
+      if (!real || keyOf(path.dirname(real)) !== keyOf(folder)) return { ok: false, text: 'That file was not confirmed by the user.' };
+      return projectTools.run(path.dirname(real), String(tool), args, real);
+    }
+    if (!access.roots().includes(folder)) return { ok: false, text: 'That folder is not one you added.' };
+    return projectTools.run(folder, String(tool), args);
+  });
+
+  // Finding a file anywhere on this computer. The page asks the user first; names only, and only what a search returned can be shown.
+  handle('desktop:find-files', async (_e, query) => {
+    const result = await findFiles({ query: String(query) });
+    for (const file of result.files) found.set(keyOf(file.path), file.path);
+    return result;
+  });
+  handle('desktop:found-preview', (_e, file) => {
+    const real = found.get(keyOf(file));
+    if (!real) throw new Error('That file was not found by the search.');
+    const stat = fs.statSync(real);
+    if (stat.size > 25 * 1024 * 1024) return { kind: 'none', reason: 'The file is too large to preview.' };
+    const ext = path.extname(real).toLowerCase();
+    if (ext === '.pdf') return { kind: 'pdf', mime: 'application/pdf', data: fs.readFileSync(real) };
+    if (['.png', '.jpg', '.jpeg'].includes(ext)) return { kind: 'image', mime: ext === '.png' ? 'image/png' : 'image/jpeg', data: fs.readFileSync(real) };
+    if (['.txt', '.md'].includes(ext)) return { kind: 'text', text: fs.readFileSync(real, 'utf8').slice(0, 20000) };
+    if (ext === '.docx') return { kind: 'text', text: docxText(fs.readFileSync(real)).slice(0, 20000) };
+    return { kind: 'none', reason: 'No preview for this type. Use Open to look at it.' };
+  });
+  handle('desktop:confirm-found', (_e, file) => {
+    const real = found.get(keyOf(file));
+    if (!real) throw new Error('That file was not found by the search.');
+    confirmed.set(keyOf(real), real);
+    return real;
+  });
+  handle('desktop:reveal-found', (_e, file) => { const real = found.get(keyOf(file)); if (real) shell.showItemInFolder(real); });
+  handle('desktop:open-found', async (_e, file) => { const real = found.get(keyOf(file)); return real ? shell.openPath(real) : 'Not found.'; });
 }
 
 function createWindow() {
@@ -80,6 +125,7 @@ app.whenReady().then(() => {
   appUrl = resolveAppUrl();
   appOrigin = new URL(appUrl).origin;
   access = createFileAccess({ initialRoots: loadRoots() });
+  projectTools = createProjectTools({ backupDir: path.join(app.getPath('userData'), 'backups') });
   registerIpc();
 
   // Microphone (voice mode) only for the Lawyer AI page; everything else is refused.

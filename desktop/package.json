@@ -1,13 +1,13 @@
 {
   "name": "lawyer-ai-desktop",
   "productName": "Lawyer AI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lawyer AI desktop app (Windows): the Lawyer AI web app plus safe access to folders on this PC.",
   "main": "src/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/file-access.test.js",
+    "test": "node --test test/file-access.test.js test/project-tools.test.js test/search.test.js test/find.test.js",
     "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
