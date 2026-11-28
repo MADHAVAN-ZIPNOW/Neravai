@@ -1,5 +1,5 @@
 import type { AskTurn } from '../hooks/use-conversation';
-import type { ChatMessage } from '../types';
+import type { ChatMessage, ExportTurn } from '../types';
 import { buildVoiceTurns } from './voice-turns';
 
 /** The whole conversation as plain text, oldest first: the same turns the written chat shows. Empty when there is nothing to share. */
@@ -42,4 +42,11 @@ export function downloadText(filename: string, body: string): void {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** The conversation in the shape the export service takes: speaker, text, time and where the answer came from. */
+export function buildExportTurns(askTurns: AskTurn[], messages: ChatMessage[]): ExportTurn[] {
+  return buildVoiceTurns(askTurns, messages, '')
+    .filter((t) => !t.pending && !t.failed && t.text.trim() !== '')
+    .map((t): ExportTurn => ({ role: t.role === 'user' ? 'user' : 'assistant', text: t.text, at: t.at, source: t.source }));
 }

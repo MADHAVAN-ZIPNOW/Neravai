@@ -12,8 +12,9 @@ import { CaseCard } from '../components/case-card';
 import { DebugModal } from '../components/debug-modal';
 import { EditCaseDialog } from '../components/edit-case-dialog';
 import { HistoryRail } from '../components/history-rail';
+import { ExportDialog } from '../components/export-dialog';
 import { ShareMenu } from '../components/share-menu';
-import { buildTranscript } from '../lib/export-chat';
+import { buildExportTurns, buildTranscript } from '../lib/export-chat';
 import { VoiceMode } from '../components/voice-mode';
 import { buildVoiceTurns } from '../lib/voice-turns';
 import { Timeline } from '../components/timeline';
@@ -56,6 +57,7 @@ export function AssistantPage() {
   const [advanced, setAdvanced] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [voiceSince, setVoiceSince] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
   useEffect(() => {
     if (!shareNote) return;
@@ -88,7 +90,7 @@ export function AssistantPage() {
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-[#107c10]' : 'bg-[#a4262c]'}`} aria-hidden />
               Claude · {text(connected ? CHAT.connected : CHAT.notConnected)}
             </span>
-            <ShareMenu title={text(CHAT.title)} transcript={transcript} disabled={transcript === ''} onDone={setShareNote} />
+            <ShareMenu title={text(CHAT.title)} transcript={transcript} disabled={transcript === ''} onDone={setShareNote} onExport={() => setExporting(true)} />
           </header>
           {shareNote && (
             <div role="status" className="absolute right-5 top-14 z-20 rounded-lg border border-[#9fd89f] bg-[#dff6dd] px-3 py-1.5 text-sm text-[#0e700e] shadow">{shareNote}</div>
@@ -127,6 +129,7 @@ export function AssistantPage() {
         </main>
       </div>
 
+      {exporting && <ExportDialog title={text(CHAT.title)} turns={buildExportTurns(talk.askTurns, draft.messages)} onClose={() => setExporting(false)} onDone={setShareNote} />}
       {editing && view && (
         <EditCaseDialog view={view} saving={draft.busy === 'saving'} error={draft.notice?.kind === 'error' ? draft.notice.text : null}
           onSave={draft.edit} onClose={() => setEditing(false)} />

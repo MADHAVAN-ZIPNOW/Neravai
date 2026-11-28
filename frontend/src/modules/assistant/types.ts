@@ -148,3 +148,27 @@ export interface GeneratedPetitionList {
   items: GeneratedPetition[];
   total: number;
 }
+
+export type ExportFormat = 'pdf' | 'docx' | 'csv';
+
+export interface ExportTurn {
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
+  source: 'docs' | 'web' | 'model' | null;
+}
+
+export interface ExportFilters {
+  roles: Array<'user' | 'assistant'>;
+  since?: string;
+  until?: string;
+  contains?: string;
+  include_metadata: boolean;
+}
+
+export interface ExportChatRequest {
+  format: ExportFormat;
+  title: string;
+  turns: ExportTurn[];
+  filters: ExportFilters;
+}

@@ -6,6 +6,7 @@ interface Props {
   transcript: string;
   disabled: boolean;
   onDone: (message: string) => void;
+  onExport: () => void;
 }
 
 const APPS: { id: ShareTarget; label: string; color: string; glyph: string }[] = [
@@ -24,7 +25,7 @@ function ShareGlyph() {
 }
 
 /** Share icon for the chat header: opens a list of apps; the chosen app receives the whole conversation as text. */
-export function ShareMenu({ title, transcript, disabled, onDone }: Props) {
+export function ShareMenu({ title, transcript, disabled, onDone, onExport }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -69,7 +70,7 @@ export function ShareMenu({ title, transcript, disabled, onDone }: Props) {
         <ShareGlyph />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-lg border border-[#e1dfdd] bg-white py-1 shadow-[0_6px_18px_rgba(0,0,0,0.14)]">
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-lg border border-[#e1dfdd] bg-white py-1 shadow-[0_6px_18px_rgba(0,0,0,0.14)]">
           <p className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#8a8886]">Share chat via</p>
           {APPS.map((app) => (
             <button key={app.id} type="button" role="menuitem" className={item} onClick={() => void shareTo(app.id)}>
@@ -78,6 +79,9 @@ export function ShareMenu({ title, transcript, disabled, onDone }: Props) {
             </button>
           ))}
           <div className="my-1 border-t border-[#edebe9]" />
+          <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onExport(); }}>
+            <span className="w-6 text-center" aria-hidden>⇩</span>Export as PDF, Word or CSV…
+          </button>
           <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void copy().then((ok) => onDone(ok ? 'Chat copied.' : 'Could not copy the chat.')); }}>
             <span className="w-6 text-center" aria-hidden>⧉</span>Copy text
           </button>
