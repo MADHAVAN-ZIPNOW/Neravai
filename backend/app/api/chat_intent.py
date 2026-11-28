@@ -22,6 +22,7 @@ class IntentRequest(BaseModel):
     drafting: bool = Field(False, description="a petition is in progress in this chat")
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
     fast: bool = Field(False, description="voice mode: clear messages are decided by the rules, with no Claude call")
+    has_documents: bool = Field(False, description="the chat has an uploaded document that is ready to be asked about")
 
 
 class IntentResponse(BaseModel):
@@ -53,10 +54,10 @@ def chat_intent(request: IntentRequest, user: dict = Depends(current_user)) -> I
     if request.fast:  # only the voice mode sends fast=true: one voice message
         record_event(user["username"], "voice_session")
     if request.fast:  # decide clear messages by the rules first, so the Claude router is not even set up for them
-        intent, source = classify(request.message, request.drafting, None, fast=True)
+        intent, source = classify(request.message, request.drafting, None, fast=True, has_documents=request.has_documents)
         if source == "rules":
             return IntentResponse(intent=intent, source=source)
-    intent, source = classify(request.message, request.drafting, claude_router())
+    intent, source = classify(request.message, request.drafting, claude_router(), has_documents=request.has_documents)
     return IntentResponse(intent=intent, source=source)
 
 

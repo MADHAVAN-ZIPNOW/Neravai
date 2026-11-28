@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUiLanguage } from '../../../hooks/ui-language';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
+import { DOCS } from '../../assistant/document-labels';
 import { VOICE } from '../../assistant/voice-labels';
 import { LABELS, text, type Label } from '../labels';
 
@@ -12,6 +13,10 @@ interface ComposerProps {
   placeholder?: Label;
   /** Draft mode: read a file's text into the message (PDF, DOCX, image...). */
   onAttach?: (file: File) => Promise<{ text: string; was_cut: boolean }>;
+  /** Upload a document to ask questions about (progress and status are shown by the document strip). */
+  onUploadDocument?: (file: File) => void;
+  /** File extensions the upload button offers, from the server's rules. */
+  documentAccept?: string;
   /** Shown under the message box, left of the hint (the model picker). */
   footer?: ReactNode;
   /** When set, an empty message box shows a voice-mode button (like ChatGPT) in place of Send. */
@@ -26,6 +31,14 @@ function ClipIcon() {
   );
 }
 
+function DocIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5" />
+    </svg>
+  );
+}
+
 function MicIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -35,13 +48,14 @@ function MicIcon() {
 }
 
 /** The message box: grows with the text, Enter sends, Shift+Enter adds a line. Voice uses the browser's speech service (Chrome/Edge). */
-export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer, onVoiceMode }: ComposerProps) {
+export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer, onVoiceMode, onUploadDocument, documentAccept }: ComposerProps) {
   const language = useUiLanguage();
   const [input, setInput] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const documentFile = useRef<HTMLInputElement>(null);
   const mic = useSpeechInput();
 
   async function attach(picked: File) {
@@ -89,6 +103,20 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
               title={text(LABELS.attach)}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c8c6c4] text-[#605e5c] hover:bg-[#f3f2f1] disabled:opacity-40">
               <ClipIcon />
+            </button>
+          </>
+        )}
+        {onUploadDocument && (
+          <>
+            <input ref={documentFile} type="file" className="hidden" accept={documentAccept}
+              onChange={(event) => {
+                const picked = event.target.files?.[0];
+                event.target.value = '';
+                if (picked) onUploadDocument(picked);
+              }} />
+            <button type="button" disabled={busy} onClick={() => documentFile.current?.click()} aria-label={text(DOCS.upload)} title={text(DOCS.upload)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c8c6c4] text-[#605e5c] hover:bg-[#f3f2f1] disabled:opacity-40">
+              <DocIcon />
             </button>
           </>
         )}

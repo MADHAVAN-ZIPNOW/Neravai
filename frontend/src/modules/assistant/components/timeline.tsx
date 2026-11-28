@@ -52,7 +52,7 @@ function Working({ label }: { label: string }) {
 }
 
 /** Petition messages (stored) and document answers (this tab) in one timeline, oldest first, newest scrolled into view. */
-export function Timeline({ messages, askTurns, working }: { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null }) {
+export function Timeline({ messages, askTurns, working, documentNames }: { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; documentNames?: Record<number, string> }) {
   const end = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...messages.map((message): Item => ({ kind: 'message', at: message.created_at, message })),
@@ -78,7 +78,7 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
             {item.turn.reply !== null ? (
               <Assistant><ChatReply content={item.turn.reply} source={item.turn.source} /></Assistant>
             ) : item.turn.answer || item.turn.error ? (
-              <Assistant><AnswerCard answer={item.turn.answer} error={item.turn.error} /></Assistant>
+              <Assistant><AnswerCard answer={item.turn.answer} error={item.turn.error} documentNames={documentNames} /></Assistant>
             ) : <Working label={text(CHAT.thinking)} />}
           </div>
         ),

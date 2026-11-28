@@ -17,7 +17,9 @@ import { ShareMenu } from '../components/share-menu';
 import { buildExportTurns, buildTranscript } from '../lib/export-chat';
 import { VoiceMode } from '../components/voice-mode';
 import { buildVoiceTurns } from '../lib/voice-turns';
+import { DocumentStrip } from '../components/document-strip';
 import { Timeline } from '../components/timeline';
+import { useChatDocuments } from '../hooks/use-chat-documents';
 import { CHAT, MIXED_SUGGESTIONS } from '../chat-labels';
 import { useSharedChatSessions } from '../hooks/chat-sessions-context';
 import { useChat } from '../hooks/use-chat';
@@ -51,7 +53,8 @@ export function AssistantPage() {
     if (created) open(created.id);
     return created ? created.id : null;
   }, [sessions, open]);
-  const talk = useConversation(draft, activeId, createChat, chosenModel);
+  const docs = useChatDocuments(activeId);
+  const talk = useConversation(draft, activeId, createChat, chosenModel, docs.scoped ? activeId : null);
   const view = draft.detail?.case ?? null;
   const [editing, setEditing] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -113,7 +116,7 @@ export function AssistantPage() {
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {hasConversation || working ? (
-              <Timeline messages={draft.messages} askTurns={talk.askTurns} working={working} />
+              <Timeline messages={draft.messages} askTurns={talk.askTurns} working={working} documentNames={docs.names} />
             ) : (
               <EmptyState name={credentials?.username ?? ''} disabled={talk.busy || !connected} onAsk={(q) => void talk.submit(q)}
                 intro={CHAT.intro} suggestions={MIXED_SUGGESTIONS} />
@@ -121,8 +124,10 @@ export function AssistantPage() {
           </div>
 
           <div className="shrink-0 px-5 pb-4 pt-2">
+            <DocumentStrip docs={docs} />
             <Composer busy={talk.busy || !connected} onSend={(q) => void talk.submit(q)} onVoiceMode={() => setVoiceSince(new Date().toISOString())}
-              placeholder={CHAT.placeholder} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined}
+              placeholder={CHAT.placeholder} onUploadDocument={activeId ? (file) => void docs.upload(file) : undefined}
+              documentAccept={docs.rules?.extensions.join(',')} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined}
               footer={<ModelPicker value={chosenModel} onChange={setModel} disabled={talk.busy} />} />
           </div>
           {voiceSince && <VoiceMode busy={talk.busy} turns={voiceTurns} onSend={(q) => void talk.submit(q, true)} onClose={() => setVoiceSince(null)} />}

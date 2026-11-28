@@ -39,15 +39,17 @@ function recentHistory(messages: { role: string; content: string; created_at: st
   return [...stored, ...local].sort((a, b) => a.at.localeCompare(b.at)).flatMap((s) => s.turns).filter((t) => t.content.trim()).slice(-HISTORY_TURNS);
 }
 
-function routeMessage(message: string, drafting: boolean, model: string, fast: boolean): Promise<{ intent: Intent }> {
-  return apiRequest<{ intent: Intent }>('/api/chat/intent', { method: 'POST', body: JSON.stringify({ message, drafting, model, fast }) });
+function routeMessage(message: string, drafting: boolean, model: string, fast: boolean, hasDocuments: boolean): Promise<{ intent: Intent }> {
+  return apiRequest<{ intent: Intent }>('/api/chat/intent', { method: 'POST', body: JSON.stringify({ message, drafting, model, fast, has_documents: hasDocuments }) });
 }
 
 /**
  * One conversation, no modes: every message is routed (POST /api/chat/intent) to petition drafting or to a document answer, and both
  * kinds of reply appear in the same timeline. A message sent before any chat exists first creates one.
  */
-export function useConversation(chat: ReturnType<typeof useChat>, activeId: number | null, createChat: () => Promise<number | null>, model: string) {
+export function useConversation(chat: ReturnType<typeof useChat>, activeId: number | null, createChat: () => Promise<number | null>, model: string,
+  /** Set while this chat has a ready uploaded document and the answer is limited to it: questions are routed and answered from it. */
+  documentChatId: number | null = null) {
   const [askTurns, setAskTurns] = useState<Record<string, AskTurn[]>>({});
   const [routing, setRouting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     }
   }, [pending, activeId, chat]);
 
-  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null, chosen: string, fast: boolean) => {
+  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null, chosen: string, fast: boolean, scopeChatId: number | null) => {
     const id = `${Date.now()}`;
     const turn: AskTurn = { id, kind, question, at: new Date().toISOString(), answer: null, reply: null, source: null, error: null };
     setAskTurns((all) => ({ ...all, [chatKey]: [...(all[chatKey] ?? []), turn] }));
@@ -72,7 +74,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
         const result = await replyToChat(question, history, petition, chosen, fast);
         done = { ...turn, reply: result.reply, source: result.source ?? 'model' };
       } else {
-        done = { ...turn, answer: await askDocuments(question, chosen) };
+        done = { ...turn, answer: await askDocuments(question, chosen, scopeChatId) };
       }
     } catch (error) {
       const message = error instanceof ApiError && error.status === 404 ? 'not_enabled' : error instanceof Error ? error.message : 'failed';
@@ -88,14 +90,14 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     setRouting(true);
     let intent: Intent = drafting ? 'draft' : 'ask';
     try {
-      intent = (await routeMessage(text, drafting, model, fast)).intent;
+      intent = (await routeMessage(text, drafting, model, fast, documentChatId !== null)).intent;
     } catch {
       /* routing failed: keep the obvious default for this chat */
     } finally {
       setRouting(false);
     }
     if (intent === 'ask' || intent === 'chat') {
-      void ask(text, key, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, fast);
+      void ask(text, key, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, fast, documentChatId);
       return;
     }
     if (activeId !== null) {
@@ -104,7 +106,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     }
     const created = await createChat();
     if (created !== null) setPending(text);
-  }, [routing, chat, drafting, ask, key, activeId, createChat, askTurns, view, model]);
+  }, [routing, chat, drafting, ask, key, activeId, createChat, askTurns, view, model, documentChatId]);
 
   const turns = askTurns[key] ?? [];
   const asking = turns.some((t) => t.answer === null && t.reply === null && t.error === null);

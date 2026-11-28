@@ -53,7 +53,7 @@ function AnswerLines({ answer, graphMarkers }: { answer: string; graphMarkers: S
 
 /** A document answer inside the conversation: the checked text, numbered source chips, and each source's exact quote on demand.
  *  Sources the knowledge graph found or confirmed carry a yellow line and a KG tag, so RAG-only and graph-supported evidence can be told apart. */
-export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error: string | null }) {
+export function AnswerCard({ answer, error, documentNames = {} }: { answer: RagAnswer | null; error: string | null; documentNames?: Record<number, string> }) {
   const [open, setOpen] = useState<number | null>(null);
   if (error) {
     return (
@@ -111,7 +111,7 @@ export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error:
                       : active ? 'border-[#0078d4] bg-[#eff6fc] text-[#004578]' : 'border-[#e1dfdd] text-[#323130] hover:bg-[#f3f2f1]'}`}
                 >
                   <span className={`rounded px-1 text-[10px] font-bold ${graph ? 'bg-[#f2c500] text-[#323130]' : 'bg-[#e1dfdd] text-[#605e5c]'}`}>{originLabel(origin)}</span>
-                  {text(ASK.document)} {c.document_id} · p.{c.page_start}{c.section ? ` · ${c.section}` : ''}
+                  {documentNames[c.document_id] ? `📄 ${documentNames[c.document_id]}` : `${text(ASK.document)} ${c.document_id}`} · p.{c.page_start}{c.section ? ` · ${c.section}` : ''}
                 </button>
               );
             })}

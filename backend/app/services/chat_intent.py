@@ -35,18 +35,26 @@ QUESTION = re.compile(
     r"\?\s*$|எப்போது|என்ன|யார்|எவ்வளவு|எங்கே|எந்த|ஏன்|எத்தனை|உள்ளதா|இருக்கிறதா", re.I)
 ANSWERING = re.compile(r"\b(name is|aged|age is|resid\w*|address is|married on|born on|court fee is|counsel is|advocate is)\b|"
                        r"பெயர்|வயது|முகவரி|திருமணம்", re.I)
+DOC_REFERENCE = re.compile(
+    r"\b(this|the|that|attached|uploaded|my) (document|doc|file|pdf|upload|attachment|paper|letter|order|judgment|agreement|deed)\b|"
+    r"\b(summari[sz]e|summary of|key (points|dates|terms)|according to (it|this))\b|இந்த (ஆவணம்|கோப்பு)|ஆவணத்தில்|கோப்பில்", re.I)
 CLASSIFY_SYSTEM = ("You route messages in a legal assistant for advocates. Reply with exactly one word. DRAFT: the user wants to draft, "
                    "prepare or continue a petition (including giving case facts or details for it). ASK: the user asks about the facts of, or wants a view on, "
                    "their own case or client files, to be answered from the uploaded case documents. CHAT: anything else, such as "
                    "greetings, thanks, small talk, opinions, or general and legal-knowledge questions not about their own files.")
 
 
-def by_rules(message: str, drafting: bool) -> Tuple[Optional[Intent], Intent]:
-    """(decided intent or None when unclear, the rules' leaning)."""
+def by_rules(message: str, drafting: bool, has_documents: bool = False) -> Tuple[Optional[Intent], Intent]:
+    """(decided intent or None when unclear, the rules' leaning). has_documents: the chat has an uploaded document that is ready, so a
+    message about "this document", or any question that is not plainly general knowledge, goes to the document answer."""
     if SMALL_TALK.search(message):
         return "chat", "chat"
     if DRAFT_REQUEST.search(message):
         return "draft", "draft"
+    if has_documents and DOC_REFERENCE.search(message):
+        return "ask", "ask"
+    if has_documents and not drafting and QUESTION.search(message) and not GENERAL_KNOWLEDGE.search(message):
+        return "ask", "ask"
     question = bool(QUESTION.search(message))
     specific = bool(CASE_SPECIFIC.search(message))
     general = bool(GENERAL_KNOWLEDGE.search(message))
@@ -61,25 +69,27 @@ def by_rules(message: str, drafting: bool) -> Tuple[Optional[Intent], Intent]:
     return None, "draft" if len(message.split()) > 25 else "chat"  # a long statement reads like case facts
 
 
-def classify(message: str, drafting: bool, ask_model: Optional[Callable[[str], str]] = None, fast: bool = False) -> Tuple[Intent, str]:
+def classify(message: str, drafting: bool, ask_model: Optional[Callable[[str], str]] = None, fast: bool = False,
+             has_documents: bool = False) -> Tuple[Intent, str]:
     """(intent, source) where source is "model", "rules" or "default". Claude decides every message when it is available; the
     fixed rules are only the fallback when it is not (or gives no usable word).
     fast (voice): a message the rules decide clearly skips the Claude call, which saves a full round trip before the answer starts."""
     if fast:
-        quick, _ = by_rules(message, drafting)
+        quick, _ = by_rules(message, drafting, has_documents)
         if quick is not None:
             log.info("chat_intent intent=%s source=rules drafting=%s fast=1", quick, drafting)
             return quick, "rules"
     if ask_model is not None:
         try:
-            word = ask_model(f"Petition in progress: {'yes' if drafting else 'no'}.\nMessage:\n{message}").strip().upper()
+            documents = "Uploaded document ready in this chat: yes.\n" if has_documents else ""
+            word = ask_model(f"Petition in progress: {'yes' if drafting else 'no'}.\n{documents}Message:\n{message}").strip().upper()
             for intent in ("DRAFT", "ASK", "CHAT"):
                 if word.startswith(intent):
                     log.info("chat_intent intent=%s source=model drafting=%s", intent.lower(), drafting)
                     return intent.lower(), "model"
         except Exception as error:  # noqa: BLE001 - routing never fails a message: fall back to the rules' leaning
             log.warning("chat_intent model_failed error=%s", type(error).__name__)
-    decided, leaning = by_rules(message, drafting)
+    decided, leaning = by_rules(message, drafting, has_documents)
     if decided is not None:
         log.info("chat_intent intent=%s source=rules drafting=%s", decided, drafting)
         return decided, "rules"

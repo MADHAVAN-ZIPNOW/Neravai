@@ -5,7 +5,15 @@ import pytest
 from pydantic import ValidationError
 
 from app.api.search_fusion import to_variations
-from app.search.access import DENY_ALL, UNRESTRICTED, AccessScope, access_sql, scope_for_user
+from dataclasses import replace
+
+from app.search.access import DENY_ALL, UNRESTRICTED, AccessScope, access_sql, scope_for_user as signed_in_scope
+
+
+def scope_for_user(user):
+    """The policy part of the scope: the private-upload owner (added for every signed-in user) is tested in test_chat_upload_rules."""
+    return replace(signed_in_scope(user), private_owner=None)
+
 from app.search.filters import SearchFilters, build_filter_sql
 from app.search.fuse_schemas import FuseRequest
 
@@ -23,9 +31,9 @@ def rules(monkeypatch, value):
 
 def test_admin_is_never_restricted_and_no_rules_means_what_the_api_does_today(monkeypatch):
     rules(monkeypatch, {"default": "deny"})
-    assert scope_for_user({"username": "root", "role": "admin"}) is UNRESTRICTED
+    assert scope_for_user({"username": "root", "role": "admin"}) == UNRESTRICTED
     monkeypatch.delenv("SEARCH_ACCESS_RULES_JSON")
-    assert scope_for_user(VIEWER) is UNRESTRICTED
+    assert scope_for_user(VIEWER) == UNRESTRICTED
 
 
 def test_a_users_own_rule_wins_over_their_role_rule(monkeypatch):
@@ -40,7 +48,7 @@ def test_a_user_with_no_rule_gets_the_default(monkeypatch):
     rules(monkeypatch, {"default": "deny", "roles": {"viewer": {"folders": ["a"]}}})
     assert scope_for_user({"username": "x", "role": "uploader"}).denies_everything
     rules(monkeypatch, {"default": "allow", "roles": {"viewer": {"folders": ["a"]}}})
-    assert scope_for_user({"username": "x", "role": "uploader"}) is UNRESTRICTED
+    assert scope_for_user({"username": "x", "role": "uploader"}) == UNRESTRICTED
 
 
 @pytest.mark.parametrize("broken", ["{not json", '{"users": []}', '{"users": {"asha": {"document_ids": ["x"]}}}', "[1, 2]"])
