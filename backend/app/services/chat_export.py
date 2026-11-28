@@ -24,6 +24,9 @@ FONT_DIRS = ("/usr/share/fonts/truetype/noto", "/usr/share/fonts/noto", r"C:\Win
 TAMIL_FONT_FILE = "NotoSansTamil-Regular.ttf"
 
 
+MAX_TOTAL_CHARS = 2_000_000  # about 1,000 pages; beyond this the file takes too long to build
+
+
 class ExportError(Exception):
     """The export cannot be made; the message is safe to show to the user."""
 
@@ -144,6 +147,21 @@ def font_dir() -> Optional[str]:
     return next((d for d in FONT_DIRS if os.path.isfile(os.path.join(d, TAMIL_FONT_FILE))), None)
 
 
+def shrink_pdf(data: bytes) -> bytes:
+    """The layout engine embeds the whole Tamil font on every page (about 85 MB for a 2000-message chat). Keeping only the letters
+    used and sharing one copy brings that down to a few hundred KB. If shrinking fails, the unshrunk file is still correct."""
+    import fitz
+    try:
+        doc = fitz.open(stream=data, filetype="pdf")
+        try:
+            doc.subset_fonts()
+        except Exception:  # fontTools missing or an odd font: sharing identical objects below still removes most of the size
+            pass
+        return doc.tobytes(garbage=4, deflate=True)
+    except Exception:
+        return data
+
+
 def build_pdf(title: str, turns: list, filters: Filters) -> bytes:
     import fitz
 
@@ -173,7 +191,7 @@ def build_pdf(title: str, turns: list, filters: Filters) -> bytes:
         story.draw(device)
         writer.end_page()
     writer.close()
-    return out.getvalue()
+    return shrink_pdf(out.getvalue())
 
 
 BUILDERS = {"pdf": build_pdf, "docx": build_docx, "csv": build_csv}
@@ -186,6 +204,8 @@ def export_chat(fmt: str, title: str, turns: list, filters: Filters) -> tuple:
     kept = apply_filters(turns, filters)
     if not kept:
         raise ExportError("No messages match the chosen filters.")
+    if sum(len(t.text) for t in kept) > MAX_TOTAL_CHARS:
+        raise ExportError("This chat is too large to export in one file. Use the filters to export part of it.")
     try:
         data = BUILDERS[fmt](title, kept, filters)
     except Exception as exc:  # a failing library must not leak a stack trace to the user

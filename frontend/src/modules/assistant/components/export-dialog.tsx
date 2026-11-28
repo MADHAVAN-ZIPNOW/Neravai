@@ -67,7 +67,7 @@ export function ExportDialog({ title, turns, onClose, onDone }: Props) {
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Export chat">
       <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
         <h2 className="text-base font-semibold text-[#201f1e]">Export chat</h2>
-        <p className="mt-0.5 text-xs text-[#605e5c]">{turns.length} messages in this chat</p>
+        <p className="mt-0.5 text-xs text-[#605e5c]">{turns.length} {turns.length === 1 ? 'message' : 'messages'} in this chat</p>
 
         <fieldset className="mt-4">
           <legend className="mb-1.5 text-xs font-semibold text-[#424242]">Format</legend>

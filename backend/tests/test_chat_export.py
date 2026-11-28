@@ -85,3 +85,15 @@ def test_endpoint_needs_login_validates_input_and_returns_a_download():
     assert client.post("/api/exports/chat", json={**body, "filters": {"since": "not a date"}}, headers=headers).status_code == 422
     empty = client.post("/api/exports/chat", json={**body, "filters": {"contains": "zzz"}}, headers=headers)
     assert empty.status_code == 400 and "No messages match" in empty.json()["detail"]
+
+
+def test_a_long_tamil_pdf_stays_small_because_the_font_is_not_repeated_on_every_page():
+    many = [Turn("assistant", "வணக்கம் long answer line. " * 60, "2026-11-28T09:00:00Z") for _ in range(120)]
+    data, _, _ = export_chat("pdf", "Long", many, Filters())
+    assert len(data) < 1_000_000  # was about 3.4 MB for the same chat
+
+
+def test_a_chat_over_the_size_limit_is_refused_with_advice_to_filter():
+    huge = [Turn("assistant", "x" * 60000, "2026-11-28T09:00:00Z") for _ in range(40)]
+    with pytest.raises(ExportError, match="too large"):
+        export_chat("csv", "Huge", huge, Filters())

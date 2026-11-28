@@ -90,7 +90,7 @@ export function AssistantPage() {
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-[#107c10]' : 'bg-[#a4262c]'}`} aria-hidden />
               Claude · {text(connected ? CHAT.connected : CHAT.notConnected)}
             </span>
-            <ShareMenu title={text(CHAT.title)} transcript={transcript} disabled={transcript === ''} onDone={setShareNote} onExport={() => setExporting(true)} />
+            <ShareMenu title={text(CHAT.title)} transcript={transcript} disabled={transcript === '' || talk.busy} onDone={setShareNote} onExport={() => setExporting(true)} />
           </header>
           {shareNote && (
             <div role="status" className="absolute right-5 top-14 z-20 rounded-lg border border-[#9fd89f] bg-[#dff6dd] px-3 py-1.5 text-sm text-[#0e700e] shadow">{shareNote}</div>
