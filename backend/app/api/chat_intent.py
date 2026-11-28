@@ -49,10 +49,9 @@ class ReplyResponse(BaseModel):
 @router.post("/intent", response_model=IntentResponse)
 def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> IntentResponse:
     use_model(request.model)
-    if request.fast:  # decide clear messages by the rules first, so the Claude router is not even set up for them
+    if request.fast:  # voice: the rules alone decide (an unclear message takes their leaning), so no Claude round trip is spent on routing
         intent, source = classify(request.message, request.drafting, None, fast=True)
-        if source == "rules":
-            return IntentResponse(intent=intent, source=source)
+        return IntentResponse(intent=intent, source=source)
     intent, source = classify(request.message, request.drafting, claude_router())
     return IntentResponse(intent=intent, source=source)
 
