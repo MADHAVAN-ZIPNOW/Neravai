@@ -28,7 +28,7 @@ def test_kpis_use_current_period_and_compare_with_previous():
         ("question_asked", "qa", day(10), 5, 0),     # previous 7-day period: 5
         ("question_asked", "qa", day(20), 99, 0),    # older than two periods: ignored
     ]
-    data = ua.build_dashboard(rows, [], TODAY, 7)
+    data = ua.build_dashboard(rows, TODAY, 7)
     questions = data["kpis"][0]
     assert (questions["key"], questions["value"], questions["changePct"]) == ("questions", "10", 100)
     assert len(data["timeseries"]) == 7 and data["timeseries"][-1] == {"date": "2026-11-27", "questions": 6, "documents": 0}
@@ -36,33 +36,30 @@ def test_kpis_use_current_period_and_compare_with_previous():
 
 def test_voice_counts_interactions():
     rows = [("voice_session", "voice", day(1), 2, 0), ("voice_session", "voice", day(2), 3, 0)]
-    voice = ua.build_dashboard(rows, [], TODAY, 7)["kpis"][2]
+    voice = ua.build_dashboard(rows, TODAY, 7)["kpis"][2]
     assert (voice["key"], voice["value"]) == ("voice", "5")
 
 
 def test_feature_shares_and_empty_state():
     rows = [("question_asked", "qa", day(0), 3, 0), ("petition_generated", "petition", day(0), 1, 0)]
-    shares = ua.build_dashboard(rows, [], TODAY, 30)["features"]
+    shares = ua.build_dashboard(rows, TODAY, 30)["features"]
     assert [(s["key"], s["percent"]) for s in shares] == [("qa", 75), ("petition", 25)]
-    empty = ua.build_dashboard([], [], TODAY, 30)
+    empty = ua.build_dashboard([], TODAY, 30)
     assert empty["features"] == [] and all(k["value"] == "0" for k in empty["kpis"])
 
 
 def test_sparkline_has_at_most_twelve_points():
-    data = ua.build_dashboard([], [], TODAY, 90)
+    data = ua.build_dashboard([], TODAY, 90)
     assert all(len(k["series"]) == ua.SPARK_POINTS for k in data["kpis"])
-    assert len(ua.build_dashboard([], [], TODAY, 7)["kpis"][0]["series"]) == 7
+    assert len(ua.build_dashboard([], TODAY, 7)["kpis"][0]["series"]) == 7
 
 
 def test_endpoint_asks_only_for_the_signed_in_users_events(monkeypatch):
     seen = {}
     monkeypatch.setattr(analytics.usage_repo, "daily_counts", lambda username, since, until=None, feature=None: seen.update(user=username, since=since) or [])
-    created = datetime(2026, 11, 27, 9, 0, tzinfo=timezone.utc)
-    monkeypatch.setattr(analytics.usage_repo, "recent_events", lambda username, limit=10, feature=None: [
-        {"id": 7, "event_type": "question_asked", "label": "Asked a question", "created_at": created}])
     body = analytics.dashboard(range="7d", date_from=None, date_to=None, feature=None, user=ALICE)
     assert seen["user"] == "alice"
-    assert body["recent"] == [{"id": "7", "type": "question", "text": "Asked a question", "at": created.isoformat()}]
+    assert "recent" not in body
     assert [k["key"] for k in body["kpis"]] == ["questions", "petitions", "voice", "documents"]
 
 
@@ -82,13 +79,13 @@ def test_bad_range_is_rejected_by_the_route():
 def test_window_boundaries_are_exact():
     """Today and the first day of the period count as current; the day before it is the previous period."""
     rows = [("question_asked", "qa", day(6), 1, 0), ("question_asked", "qa", day(7), 10, 0)]
-    q = ua.build_dashboard(rows, [], TODAY, 7)["kpis"][0]
+    q = ua.build_dashboard(rows, TODAY, 7)["kpis"][0]
     assert q["value"] == "1" and q["changePct"] == -90
 
 
 def test_future_and_ancient_events_are_ignored():
     rows = [("question_asked", "qa", TODAY + timedelta(days=1), 50, 0), ("question_asked", "qa", day(400), 50, 0)]
-    data = ua.build_dashboard(rows, [], TODAY, 30)
+    data = ua.build_dashboard(rows, TODAY, 30)
     assert data["kpis"][0]["value"] == "0" and data["features"] == []
     assert all(p["questions"] == 0 for p in data["timeseries"])
 
@@ -101,34 +98,28 @@ def test_decrease_is_negative_and_no_change_is_zero():
 
 def test_90_day_range_has_90_points_and_sparkline_keeps_the_total():
     rows = [("question_asked", "qa", day(i), 1, 0) for i in range(90)]
-    data = ua.build_dashboard(rows, [], TODAY, 90)
+    data = ua.build_dashboard(rows, TODAY, 90)
     assert len(data["timeseries"]) == 90 and data["kpis"][0]["value"] == "90"
     assert sum(data["kpis"][0]["series"]) == 90 and len(data["kpis"][0]["series"]) == ua.SPARK_POINTS
 
 
 def test_same_day_rows_for_different_types_do_not_mix():
     rows = [("question_asked", "qa", day(0), 2, 0), ("document_used", "search", day(0), 7, 0)]
-    point = ua.build_dashboard(rows, [], TODAY, 7)["timeseries"][-1]
+    point = ua.build_dashboard(rows, TODAY, 7)["timeseries"][-1]
     assert (point["questions"], point["documents"]) == (2, 7)
 
 
 def test_voice_change_compares_with_the_previous_period():
     rows = [("voice_session", "voice", day(1), 6, 0), ("voice_session", "voice", day(9), 3, 0)]
-    voice = ua.build_dashboard(rows, [], TODAY, 7)["kpis"][2]
+    voice = ua.build_dashboard(rows, TODAY, 7)["kpis"][2]
     assert voice["value"] == "6" and voice["changePct"] == 100
 
 
 def test_unknown_feature_still_gets_a_label_and_percentages_add_up_closely():
     rows = [("question_asked", "mystery", day(0), 1, 0), ("question_asked", "qa", day(0), 2, 0)]
-    shares = ua.build_dashboard(rows, [], TODAY, 7)["features"]
+    shares = ua.build_dashboard(rows, TODAY, 7)["features"]
     assert shares[0]["key"] == "qa" and {s["key"] for s in shares} == {"qa", "mystery"}
     assert 99 <= sum(s["percent"] for s in shares) <= 101
-
-
-def test_recent_item_without_label_gets_a_safe_default():
-    created = datetime(2026, 11, 27, 9, 0, tzinfo=timezone.utc)
-    item = ua.recent_item({"id": 1, "event_type": "voice_session", "label": None, "created_at": created})
-    assert item["text"] == "Activity" and item["type"] == "voice"
 
 
 def test_stored_labels_never_carry_question_text():
@@ -183,7 +174,6 @@ def client_with(monkeypatch, rows=None, calls=None):
         return rows or []
 
     monkeypatch.setattr(analytics.usage_repo, "daily_counts", fake_counts)
-    monkeypatch.setattr(analytics.usage_repo, "recent_events", lambda username, limit=10, feature=None: [])
     app = FastAPI()
     app.include_router(analytics.router)
     app.dependency_overrides[analytics.current_user] = lambda: ALICE

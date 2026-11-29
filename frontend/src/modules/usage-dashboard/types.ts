@@ -50,18 +50,8 @@ export interface FeatureShare {
   percent: number;
 }
 
-export type ActivityType = 'question' | 'petition' | 'voice' | 'document';
-
-export interface RecentActivityItem {
-  id: string;
-  type: ActivityType;
-  text: string;
-  at: string; // ISO timestamp
-}
-
 export interface UsageDashboardData {
   kpis: Kpi[];
   timeseries: TimeseriesPoint[];
   features: FeatureShare[];
-  recent: RecentActivityItem[];
 }
