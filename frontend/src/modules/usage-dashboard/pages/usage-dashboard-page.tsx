@@ -6,7 +6,6 @@ import { customRangeProblem, FilterBar } from '../components/filter-bar';
 import { FeaturesDonut } from '../components/features-donut';
 import { InsightsPanel } from '../components/insights-panel';
 import { KpiCard } from '../components/kpi-card';
-import { RecentActivity } from '../components/recent-activity';
 import { UsageChart } from '../components/usage-chart';
 import { useUsageDashboard } from '../hooks/use-usage-dashboard';
 import type { DashboardQuery } from '../types';
@@ -25,10 +24,9 @@ export function UsageDashboardPage() {
   const hasData = !!data && data.features.length > 0;
 
   return (
-    // The app shell never scrolls, so this page scrolls inside itself when the window is short.
-    <div className="h-full overflow-y-auto pb-2">
-    <div className="mx-auto max-w-6xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    // The page never scrolls: the charts shrink to fit the space that is left.
+    <div className="mx-auto flex h-full min-h-0 max-w-6xl flex-col gap-4 overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[#242424]">
             Welcome back{credentials?.username ? `, ${credentials.username}` : ''}! 👋
@@ -41,34 +39,28 @@ export function UsageDashboardPage() {
       {error && <ErrorView message={error} onRetry={reload} />}
       {!error && loading && !data && <LoadingView label="Loading usage…" />}
       {!error && data && !hasData && (
-        <EmptyView title="No activity in this period" hint="Try another date range or feature, or ask a question or draft a petition." />
+        <EmptyView title="No activity in this period" hint="Try another date range, or ask a question or draft a petition." />
       )}
       {!error && data && hasData && (
-        <div className={loading ? 'space-y-4 opacity-60 transition-opacity' : 'space-y-4'} aria-busy={loading}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={`flex min-h-0 flex-1 flex-col gap-4 ${loading ? 'opacity-60 transition-opacity' : ''}`} aria-busy={loading}>
+          <div className="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {data.kpis.map((kpi) => (
               <KpiCard key={kpi.key} kpi={kpi} />
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card title="📊 Usage Overview" className="lg:col-span-2">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
+            <Card title="📊 Usage Overview" className="lg:col-span-2" fill>
               <UsageChart points={data.timeseries} />
             </Card>
-            <Card title="🎯 Top Features Used">
+            <Card title="🎯 Top Features Used" fill>
               <FeaturesDonut features={data.features} />
             </Card>
           </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card title="💡 Your Activity Insights">
-              <InsightsPanel kpis={data.kpis} />
-            </Card>
-            <Card title="🕒 Recent Activity">
-              <RecentActivity items={data.recent} />
-            </Card>
-          </div>
+          <Card title="💡 Your Activity Insights" className="shrink-0">
+            <InsightsPanel kpis={data.kpis} />
+          </Card>
         </div>
       )}
-    </div>
     </div>
   );
 }
