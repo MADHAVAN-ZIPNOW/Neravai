@@ -14,6 +14,7 @@ CONFIDENCES = ["high", "medium", "low"]
 MAX_CLAIM_CHARS = 300
 MAX_QUOTE_CHARS = 300
 MAX_CITATIONS_PER_CLAIM = 3
+MAX_FOLLOW_UP_CHARS = 160
 
 
 def answer_schema(source_ids: Sequence[str], settings: RagSettings) -> Dict[str, Any]:
@@ -41,7 +42,8 @@ def answer_schema(source_ids: Sequence[str], settings: RagSettings) -> Dict[str,
             "claims": {"type": "array", "items": claim, "maxItems": settings.answer_max_claims},
             "conflicting_source_ids": {"type": "array", "items": ids, "maxItems": 4},
             "confidence": {"type": "string", "enum": CONFIDENCES},
+            "follow_up_questions": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": MAX_FOLLOW_UP_CHARS}, "maxItems": 4},
         },
-        "required": ["status", "refusal_reason", "claims", "conflicting_source_ids", "confidence"],
+        "required": ["status", "refusal_reason", "claims", "conflicting_source_ids", "confidence", "follow_up_questions"],
         "additionalProperties": False,
     }

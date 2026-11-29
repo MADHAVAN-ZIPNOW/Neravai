@@ -80,9 +80,10 @@ class Visibility:
         return {chunk_id for chunk_id, _ in pairs if chunk_id not in self.hidden}
 
 
-def model_json(claims: Sequence[dict] = (), status: str = "answered", reason: str = "none", confidence: str = "medium", conflicts: Sequence[str] = ()) -> str:
+def model_json(claims: Sequence[dict] = (), status: str = "answered", reason: str = "none", confidence: str = "medium", conflicts: Sequence[str] = (),
+               follow_ups: Sequence[str] = ()) -> str:
     return json.dumps({"status": status, "refusal_reason": reason, "claims": list(claims), "conflicting_source_ids": list(conflicts),
-                       "confidence": confidence})
+                       "confidence": confidence, "follow_up_questions": list(follow_ups)})
 
 
 def claim(text: str, source_ids: Sequence[str], quote: str) -> dict:

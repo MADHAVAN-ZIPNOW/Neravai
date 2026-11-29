@@ -2,6 +2,7 @@
 markers of its citations: nothing the model wrote outside a verified claim can reach the user. Confidence is the model's own value,
 capped by what the checks found (fixed rules, UNTUNED until 15 lawyer-approved golden questions exist).
 """
+import re
 from typing import Dict, List, Mapping, Sequence, Tuple
 
 from app.rag.models import Citation, EvidenceItem, EvidencePack
@@ -12,6 +13,22 @@ LEVELS = {"low": 0, "medium": 1, "high": 2}
 NAMES = {value: key for key, value in LEVELS.items()}
 CONFLICT_EN = "Note: the sources disagree on this point; see {markers}."
 CONFLICT_TA = "குறிப்பு: இந்த விஷயத்தில் ஆதாரங்கள் முரண்படுகின்றன; பார்க்க {markers}."  # PROVISIONAL Tamil wording
+
+
+MAX_FOLLOW_UPS = 4
+FOLLOW_UP_MARKERS = re.compile(r"\s*\[[^\]]*\]")
+
+
+def clean_follow_ups(suggested: Sequence[str], question: str) -> List[str]:
+    """The model's suggested next questions, tidied: single spaces, no [n] markers, no empties, no repeats (nor the question just asked), at most four."""
+    asked = " ".join(question.split()).casefold()
+    seen, kept = {asked}, []
+    for raw in suggested:
+        text = " ".join(FOLLOW_UP_MARKERS.sub("", raw).split())
+        if text and text.casefold() not in seen:
+            seen.add(text.casefold())
+            kept.append(text)
+    return kept[:MAX_FOLLOW_UPS]
 
 
 def number_markers(claims: Sequence[GroundedClaim]) -> Dict[str, int]:

@@ -22,14 +22,17 @@ Write each claim "text" in {{answer_language}}. A "quote" always stays in the so
 CONFIDENCE
 "high": at least two sources agree and every claim is a direct quote. "medium": one source, or a quote that needs careful reading. "low": partial, indirect, or only some of the question answered. When unsure choose the lower value.
 
+FOLLOW-UP QUESTIONS
+"follow_up_questions" holds 3 or 4 short questions the user could ask next about the same case documents, in {{answer_language}}, each under 120 characters and phrased as the user would type it (for example "Who appeared for the respondent?"). They must be natural next steps of this answer, answerable from documents like the sources, and must not repeat the question or contain facts, names or numbers that are not in the sources. They are suggestions only: no citations, no [n] markers. When status is not "answered", give an empty list.
+
 OUTPUT
 Return one JSON object that matches the required schema and nothing else. At most {{max_claims}} claims. When status is not "answered", "claims" may be empty or hold only what the sources do support. Use refusal_reason "none" when status is "answered".
 
 EXAMPLE 1 (invented text, not real evidence)
 Source S1: "The petitioner filed W.P. No. 100 of 2020 on 5 May 2020 seeking refund of the court fee."
 Question: When was the writ petition filed?
-{"status":"answered","refusal_reason":"none","claims":[{"text":"The writ petition was filed on 5 May 2020.","citations":[{"source_id":"S1","quote":"filed W.P. No. 100 of 2020 on 5 May 2020"}]}],"conflicting_source_ids":[],"confidence":"medium"}
+{"status":"answered","refusal_reason":"none","claims":[{"text":"The writ petition was filed on 5 May 2020.","citations":[{"source_id":"S1","quote":"filed W.P. No. 100 of 2020 on 5 May 2020"}]}],"conflicting_source_ids":[],"confidence":"medium","follow_up_questions":["What relief did the petition seek?","Which court is the petition before?","Was a court fee paid?"]}
 
 EXAMPLE 2 (the sources do not answer)
 Question: Who appeared for the respondent?
-{"status":"insufficient_evidence","refusal_reason":"not_in_sources","claims":[],"conflicting_source_ids":[],"confidence":"low"}
+{"status":"insufficient_evidence","refusal_reason":"not_in_sources","claims":[],"conflicting_source_ids":[],"confidence":"low","follow_up_questions":[]}
