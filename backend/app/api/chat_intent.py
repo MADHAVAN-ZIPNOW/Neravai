@@ -11,7 +11,7 @@ from app.api.auth import current_user
 from app.petition.services.claude_petition_client import use_model
 from app.petition.services.petition_llm_client import PetitionLlmError
 from app.services.chat_intent import claude_router, classify
-from app.services.general_chat import reply
+from app.services.general_chat import reply_with_sources
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -39,8 +39,17 @@ class ReplyRequest(BaseModel):
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
 
 
+class Source(BaseModel):
+    title: str
+    url: str
+    domain: str
+    snippet: str = ""
+    cited: bool = True
+
+
 class ReplyResponse(BaseModel):
     reply: str
+    sources: List[Source] = Field(default_factory=list, description="the pages behind the [n] markers in the reply, in order")
 
 
 @router.post("/intent", response_model=IntentResponse)
@@ -54,7 +63,7 @@ def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> 
 def chat_reply(request: ReplyRequest, _user: dict = Depends(current_user)) -> ReplyResponse:
     use_model(request.model)
     try:
-        answer = reply(request.message, [t.model_dump() for t in request.history], request.petition)
+        answer, sources = reply_with_sources(request.message, [t.model_dump() for t in request.history], request.petition)
     except PetitionLlmError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
         raise HTTPException(503, str(error)) from None
-    return ReplyResponse(reply=answer)
+    return ReplyResponse(reply=answer, sources=[Source(**x) for x in sources])
