@@ -45,6 +45,7 @@ CHAT_LIKE = '{"v":1,"k":"chat"%'
 PIN_LIKE = '{"v":1,"k":"pin"%'
 PIN_EVENT = '{"v":1,"k":"pin","pinned":true}'
 SHARE_LIKE = '{"v":1,"k":"share"%'
+SEEN_LIKE = '{"v":1,"k":"seen"%'  # the read marker of Notifications: {"v":1,"k":"seen","upto":<id of the newest message the user has seen>}
 TOKEN_PATTERN = re.compile(r"^([0-9]{1,18})\.([A-Za-z0-9_-]{16,64})$")
 
 
@@ -83,7 +84,12 @@ def save_turn(session: Session, user: str, chat_id: int, kind: str, question: st
         chat = repo.get_chat(user, chat_id, lock=True)
         if chat is None:
             return False
+        last_id = session.execute(select(func.max(ChatMessage.id)).where(ChatMessage.chat_session_id == chat.id)).scalar_one() or 0
+        has_seen = session.execute(select(ChatMessage.id).where(ChatMessage.chat_session_id == chat.id, ChatMessage.role == "system",
+                                                                ChatMessage.content.like(SEEN_LIKE)).limit(1)).first() is not None
         repo.add_message(chat.id, "system", envelope(kind, q=question, a=answer_text, ans=answer))
+        if not has_seen:  # the notification baseline: everything before this answer counts as read, this answer is new (see services/notifications.py)
+            repo.add_message(chat.id, "system", envelope("seen", upto=last_id))
         if chat.title == DEFAULT_TITLE:
             chat.title = title_from(question)
         chat.updated_at = datetime.now(timezone.utc)

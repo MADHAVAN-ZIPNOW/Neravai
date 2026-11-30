@@ -110,6 +110,14 @@ services:
       <<: *backend-env
       WATCHER_RECOVER: ${WATCHER_RECOVER:-true}
 
+  # Legal-issue notifications: discovers important new legal developments in India (app/services/legal_issues.py) at 06:00, 13:00 and 20:00 India
+  # time using Claude's web search (needs CLAUDE_CODE_OAUTH_TOKEN). ISSUE_MONITOR=off in .env stops the checks. Keep ONE replica.
+  issue-monitor:
+    <<: *backend
+    command: ["python", "-m", "app.workers.issue_monitor"]
+    environment:
+      <<: *backend-env
+
   # Main queue: validate, extract, clean, layout, structure, chunk (cheap stages). Scale with --scale worker=N.
   worker:
     <<: *backend

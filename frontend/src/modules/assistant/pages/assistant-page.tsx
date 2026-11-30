@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../hooks/use-auth';
 import { useUiLanguage } from '../../../hooks/ui-language';
 import { errorMessage } from '../../../lib/api-client';
+import { markConversationRead } from '../../../lib/notifications-api';
 import { ConfirmDialog } from '../../../ui/confirm-dialog';
 import { MsLogo } from '../../../ui/ms-logo';
 import { Composer } from '../../ask/components/composer';
@@ -82,6 +83,11 @@ export function AssistantPage() {
   useEffect(() => {
     if (finishedTurns > 0) void reloadHistory();
   }, [finishedTurns, reloadHistory]);
+
+  // the conversation on screen is read: when it opens, and again after each answer shown in it (the bell's unread count follows)
+  useEffect(() => {
+    if (activeId !== null) void markConversationRead(activeId);
+  }, [activeId, finishedTurns]);
 
   const hasConversation = draft.messages.length > 0 || talk.askTurns.length > 0;
   const showCase = view !== null && (talk.drafting || view.template !== null || view.status === 'template_choice_needed');
