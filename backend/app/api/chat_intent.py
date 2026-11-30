@@ -52,10 +52,9 @@ def chat_intent(request: IntentRequest, user: dict = Depends(current_user)) -> I
     use_model(request.model)
     if request.fast:  # only the voice mode sends fast=true: one voice message
         record_event(user["username"], "voice_session")
-    if request.fast:  # decide clear messages by the rules first, so the Claude router is not even set up for them
+    if request.fast:  # voice: the rules alone decide (an unclear message takes their leaning), so no Claude round trip is spent on routing
         intent, source = classify(request.message, request.drafting, None, fast=True)
-        if source == "rules":
-            return IntentResponse(intent=intent, source=source)
+        return IntentResponse(intent=intent, source=source)
     intent, source = classify(request.message, request.drafting, claude_router())
     return IntentResponse(intent=intent, source=source)
 

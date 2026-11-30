@@ -64,7 +64,8 @@ def by_rules(message: str, drafting: bool) -> Tuple[Optional[Intent], Intent]:
 def classify(message: str, drafting: bool, ask_model: Optional[Callable[[str], str]] = None, fast: bool = False) -> Tuple[Intent, str]:
     """(intent, source) where source is "model", "rules" or "default". Claude decides every message when it is available; the
     fixed rules are only the fallback when it is not (or gives no usable word).
-    fast (voice): a message the rules decide clearly skips the Claude call, which saves a full round trip before the answer starts."""
+    fast (voice): a message the rules decide clearly skips the Claude call, which saves a full round trip before the answer starts.
+    (The voice route passes no ask_model at all, so an unclear message takes the rules' leaning.)"""
     if fast:
         quick, _ = by_rules(message, drafting)
         if quick is not None:

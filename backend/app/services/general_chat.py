@@ -18,7 +18,8 @@ MAX_TURN_CHARS = 2000
 TIMEOUT_S = 180.0
 WEB_TURNS = 20
 VOICE_WEB_TURNS = 6
-VOICE_RULES = " The answer is read aloud: reply in two to four short plain sentences, no lists, no markdown."
+VOICE_RULES = (" The answer is read aloud: reply in two to four short plain sentences, no lists, no markdown. "
+               "Reply in the language the user spoke: Tamil script for Tamil, English for English.")
 # Context only, no scripted behaviour: Claude decides how to talk and what to do.
 SYSTEM = ("You are Claude, the assistant inside Lawyer AI, an app used by advocates in Tamil Nadu, India. Below is the recent "
           "conversation. The app separately answers questions about the user's own case files from their documents and drafts petitions.")
@@ -55,7 +56,7 @@ def reply_with_source(message: str, history: List[Dict[str, str]], petition: Opt
     """(reply text, source): "web" when Claude searched or read the web for it, otherwise "model" (Claude's own knowledge).
     Answers from the user's documents never come from here; they are the RAG route.
     fast (voice): a short spoken-style answer, low effort and fewer web steps, so the voice starts sooner."""
-    web = web_search_enabled()
+    web = web_search_enabled() and not fast  # voice: no web steps, they cost seconds; the answer comes from Claude's own knowledge
     model = current_model()
     effort = "low" if fast else (os.environ.get("PETITION_CLAUDE_EFFORT") or "medium")
     system = SYSTEM + (WEB_RULES if web else "") + (VOICE_RULES if fast else "")

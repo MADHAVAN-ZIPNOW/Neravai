@@ -9,7 +9,8 @@ import type { VoiceTurn } from '../lib/voice-turns';
 import { VOICE } from '../voice-labels';
 import { VoiceOrb, type OrbState } from './voice-orb';
 
-const SILENCE_MS = 1500;
+const SILENCE_MS = 700; // only grey (unconfirmed) words heard: send after this much silence
+const FINAL_MS = 100; // all words confirmed (black): send almost immediately
 const SOURCE_LABEL = { docs: VOICE.sourceDocs, web: VOICE.sourceWeb, model: VOICE.sourceModel } as const;
 
 interface VoiceModeProps {
@@ -24,7 +25,7 @@ interface VoiceModeProps {
 const LANGUAGES: { value: SpeechLanguage; label: string }[] = [{ value: 'en-IN', label: 'English' }, { value: 'ta-IN', label: 'தமிழ்' }];
 
 /**
- * Full-screen, hands-free voice conversation: speak, 1.5 s of silence sends the question, the answer shows as text and is read aloud,
+ * Full-screen, hands-free voice conversation: speak, and as soon as the words are confirmed the question is sent, the answer shows as text and is read aloud,
  * then the microphone listens again. The microphone is off while the AI speaks (so it never hears itself); Interrupt cuts the voice short.
  */
 export function VoiceMode({ busy, turns, onSend, onClose }: VoiceModeProps) {
@@ -71,7 +72,9 @@ export function VoiceMode({ busy, turns, onSend, onClose }: VoiceModeProps) {
     if (value.trim()) setGotText(true);
     setParts(next);
     clearTimeout(silence.current);
-    if (value.trim()) silence.current = setTimeout(submitHeard, SILENCE_MS);
+    if (!value.trim()) return;
+    // Everything is confirmed (the text turned black): send at once. Otherwise wait only a short moment of silence.
+    silence.current = setTimeout(submitHeard, next.interim ? SILENCE_MS : FINAL_MS);
   }, [submitHeard]);
 
   // Answers that have arrived but not been read aloud yet. The mic stays off until they are read (or skipped).
@@ -103,7 +106,13 @@ export function VoiceMode({ busy, turns, onSend, onClose }: VoiceModeProps) {
   }, [muted, busy, voiceBusy, halt]);
 
   // A new language applies to the next listening round.
-  useEffect(() => { halt(); }, [language, halt]);
+  // (Skipped on first render: halting then would make the first listening round ignore everything you say.)
+  const lastLanguage = useRef(language);
+  useEffect(() => {
+    if (lastLanguage.current === language) return;
+    lastLanguage.current = language;
+    halt();
+  }, [language, halt]);
 
   // The browser detected a voice but its speech service sent back no words for 6 s: say so instead of waiting silently.
   useEffect(() => {
