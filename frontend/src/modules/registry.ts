@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import type { ButtonColor } from '../ui/button-colors';
+import { adminModule } from './admin';
 import { assistantModule } from './assistant';
 import { ingestionModule } from './ingestion';
 import { templateBuilderModule } from './template-builder';
@@ -30,13 +31,15 @@ export interface DashboardModule {
   routes: ModuleRoute[];
   /** List the pages (other than home) under the module link in the sidebar instead of as top buttons. */
   pagesInSidebar?: boolean;
+  /** Shown in the sidebar only to the admin login (the server enforces it too). */
+  adminOnly?: boolean;
 }
 
 /**
  * The sidebar lists these. To add a module (Search, Chat, ...): create modules/<name>/index.tsx exporting a
  * DashboardModule with its own pages and routes (give it its own URL prefix), and add it here.
  */
-export const MODULES: DashboardModule[] = [ingestionModule, templateBuilderModule, assistantModule];
+export const MODULES: DashboardModule[] = [ingestionModule, templateBuilderModule, assistantModule, adminModule];
 
 /** A page button is active for its own path and for nested paths (e.g. /documents/5 keeps Documents lit). */
 export function isPageActive(page: ModulePage, pathname: string): boolean {

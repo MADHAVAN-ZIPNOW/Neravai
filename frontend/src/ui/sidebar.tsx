@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useRole } from '../hooks/role';
 import { MsLogo } from './ms-logo';
 import { isPageActive, MODULES } from '../modules/registry';
 
@@ -9,6 +10,7 @@ const IDLE = 'text-[#323130] hover:bg-[#f3f2f1]';
 /** Lists modules only (today: Ingestion). Collapses to icons on narrow screens. */
 export function Sidebar({ activeId }: { activeId: string }) {
   const { pathname } = useLocation();
+  const { isAdmin } = useRole();
   return (
     <aside className="flex w-16 shrink-0 flex-col gap-2 border-r border-[#e1dfdd] bg-[#faf9f8] p-2 lg:w-56 lg:p-3">
       <p className="flex h-12 items-center justify-center gap-2.5 text-lg font-semibold text-[#201f1e] lg:justify-start lg:px-2">
@@ -17,7 +19,7 @@ export function Sidebar({ activeId }: { activeId: string }) {
       </p>
       <nav aria-label="Modules">
         <ul className="space-y-1">
-          {MODULES.map((module) => {
+          {MODULES.filter((module) => !module.adminOnly || isAdmin).map((module) => {
             // a module whose other pages are listed below it is selected only on its own home page, so one item is lit at a time
             const home = module.pages.find((page) => page.path === module.homePath);
             const active = module.id === activeId && (!module.pagesInSidebar || (home ? isPageActive(home, pathname) : true));

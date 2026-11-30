@@ -4,15 +4,17 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import (actions, archive, chat_intent, chunk_vectors, document_files, documents, events, images, jobs, kg, metrics, mobile_update, pipeline_control, quality, rag_answers, rag_ops, search, search_fusion, validation)
+from app.api import (actions, admin, archive, chat_intent, chunk_vectors, discover, document_files, documents, events, images, jobs, kg, metrics, mobile_update, pipeline_control, quality, rag_answers, rag_ops, search, search_fusion, validation)
 from app.petition.api import cases, chats, template_builds, template_download, templates
 from app.core.fsutil import ensure_data_dirs
+from app.core.request_context import RequestUserMiddleware
 from app.core.logging_setup import setup_logging
 
 setup_logging()
 ensure_data_dirs()
 
 app = FastAPI(title="Lawyer AI Ingestion API")
+app.add_middleware(RequestUserMiddleware)  # which user is asking, so a Claude call can use that user own token (or none)
 
 origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
 origins += [o.strip() for o in os.environ.get("DASHBOARD_ORIGINS", "").split(",") if o.strip()]
@@ -46,6 +48,6 @@ def start_kg_auto_ingest() -> None:
     auto_ingest.start()
 
 
-for module in (metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
+for module in (admin, discover, metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
                images, archive, search, search_fusion, rag_answers, rag_ops, kg, chat_intent, mobile_update, templates, template_download, chats, cases, template_builds):
     app.include_router(module.router)

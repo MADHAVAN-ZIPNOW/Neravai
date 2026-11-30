@@ -5,6 +5,8 @@ from typing import Dict
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from app.core import accounts
+
 basic = HTTPBasic(auto_error=False)
 DEFAULT_PASSWORDS = ("", "change-me")
 
@@ -26,6 +28,12 @@ USERS = load_users()
 
 
 def current_user(credentials: HTTPBasicCredentials = Depends(basic)) -> dict:
+    # A sign-in the admin created in the app (table app_users) wins over a same-named one in .env: that is how the admin's own password is changed.
+    stored = accounts.database_user(credentials.username) if credentials else None
+    if stored is not None:
+        if stored["disabled"] or not accounts.verify_password(credentials.password, stored["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+        return {"username": stored["username"], "role": stored["role"]}
     user = USERS.get(credentials.username) if credentials else None
     if not user or not secrets.compare_digest(user["password"].encode(), credentials.password.encode()):
         # No "WWW-Authenticate: Basic" challenge on purpose: it makes browsers open their own sign-in pop-up over the app's login page.

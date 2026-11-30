@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
+from app.core.accounts import effective_claude_token
+
 MAX_TURNS = 4  # structured output may take a turn of its own; with no tools nothing else can happen
 WEB_TOOLS = ("WebSearch", "WebFetch")  # the only tools any caller may enable, and only the general chat does
 RunQuery = Callable[[str, Any], Awaitable[List[Any]]]
@@ -46,7 +48,7 @@ def subscription_options(model: str, system: str, effort: str, output_format: Op
     allowed = [t for t in tools if t in WEB_TOOLS]
 
     env = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}  # subscription only: never fall back to API billing
-    token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
+    token = effective_claude_token()  # the token the admin selected in the dashboard, else CLAUDE_CODE_OAUTH_TOKEN from .env
     if token:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     extra = {"output_format": output_format} if output_format else {}
@@ -86,4 +88,4 @@ def final_result(received: List[Any]) -> Any:
 
 
 def token_ready() -> bool:
-    return bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip())
+    return bool(effective_claude_token())
