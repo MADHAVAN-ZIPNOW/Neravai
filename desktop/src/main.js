@@ -135,6 +135,11 @@ app.whenReady().then(() => {
     callback(permission === 'media' && origin === appOrigin);
   });
 
+  // ngrok's free plan shows a "Visit Site" warning page to browsers; this header skips it (only for requests to the app itself).
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${appOrigin}/*`] }, (details, callback) => {
+    callback({ requestHeaders: { ...details.requestHeaders, 'ngrok-skip-browser-warning': 'true' } });
+  });
+
   ipcMain.on('desktop:retry', () => { if (win) void win.loadURL(appUrl); });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
