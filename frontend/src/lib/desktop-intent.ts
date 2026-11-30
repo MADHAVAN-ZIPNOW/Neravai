@@ -14,10 +14,6 @@ const WHERE_FILE = new RegExp('\\bwhere\\s+(is|are|was)\\s+(my|the|that|this|our
 /** Says a file cannot be found or is lost. */
 const LOST = /\b(can'?t find|cannot find|unable to find|lost|misplaced|theriyala|theriyadhu|kidaikkala)\b|தெரியல|கிடைக்கல/i;
 
-/** "check / review / open the folder named X", "I will give you the name of the folder": a work verb plus a file or folder given by name (no "find" or "my computer" needed). */
-const ACTION = /\b(check|review|read|open|see|view|go through|scan|analy[sz]e|summari[sz]e|look (at|into|inside|in))\b/i;
-const NAMED_ITEM = /\b(name\s+(of|o|is)\s+(the\s+|my\s+)?(files?|folders?)|(files?|folders?)\s+(name|named|called)|(the|my)\s+(files?|folders?)\s+(name|named|called))\b/i;
-
 /** The user asks to search the web / look something up online (answered by Claude with the allowed legal sites, after the user's permission). */
 const WEB_SEARCH = /\b(web ?search|search (the |on the |in the )?(web|internet|net|online)|search online|(do|use|make) (a |the )?(web|online|internet) search|look ?(it |this |that )?up (online|on the (web|internet|net))|look up|google (it|this|that)|browse (the )?(web|internet)|find (it |this |that )?(online|on the (web|internet|net))|online (la|il) (thedu|thedi)|web (la|il) (thedu|thedi))\b|இணையத்தில்|வலையில்/i;
 
@@ -31,6 +27,5 @@ export function asksForLocalFile(message: string): boolean {
   if (text.length < 6 || text.length > 300) return false;
   if (!THING.test(text)) return false;
   if (WHERE_FILE.test(text) || LOST.test(text)) return true;  // "I don't know where my file is, check and tell me": no verb needed
-  if (ACTION.test(text) && NAMED_ITEM.test(text)) return true;
   return VERB.test(text) && (PLACE.test(text) || WHEREABOUTS.test(text));
 }
