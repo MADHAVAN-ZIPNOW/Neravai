@@ -28,8 +28,9 @@ USERS = load_users()
 def current_user(credentials: HTTPBasicCredentials = Depends(basic)) -> dict:
     user = USERS.get(credentials.username) if credentials else None
     if not user or not secrets.compare_digest(user["password"].encode(), credentials.password.encode()):
-        raise HTTPException(status_code=401, detail="Invalid credentials",
-                            headers={"WWW-Authenticate": "Basic"})
+        # No "WWW-Authenticate: Basic" challenge on purpose: it makes browsers open their own sign-in pop-up over the app's login page.
+        # The dashboard and the mobile app send the credentials themselves and show their own sign-in screen on a 401.
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     return {"username": credentials.username, "role": user["role"]}
 
 
