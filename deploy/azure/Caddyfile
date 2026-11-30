@@ -1,0 +1,7 @@
+{$SITE_ADDRESS} {
+	encode gzip
+	# flush_interval -1: chat answers stream (server-sent events), so do not buffer them
+	reverse_proxy dashboard:5173 {
+		flush_interval -1
+	}
+}
