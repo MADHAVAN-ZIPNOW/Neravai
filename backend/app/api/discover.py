@@ -59,7 +59,21 @@ COURT = re.compile(
     r"court|judge|judgment|judgement|verdict|bench|\bpil\b|petition|bail|tribunal|justice|cji|collegium|stay order|acquit|convict|sentenc|"
     r"\bed\b|enforcement directorate|cbi|writ|hearing|order", re.I)
 TAMIL_NADU = re.compile(r"tamil nadu|tn|chennai|madurai|coimbatore|salem|trichy|tiruchi|tirunelveli|madras|puducherry|dmk|aiadmk|tvk|stalin|vijay|annamalai|palaniswami|udhayanidhi|thirupparankundram|kanniyakumari|cuddalore", re.I)
+COURT_STRONG = re.compile(
+    r"supreme court|high court|\bcourt\b|\bjudge|judgment|judgement|verdict|\bbench\b|\bpil\b|tribunal|collegium|\bbail\b|acquit|convict|sentenc|\bcji\b|justice ", re.I)
+JOB_ADS = re.compile(r"hir(e|ing)|vacanc|looking to|internship|walk-in|career opportunit|applications? (invited|open)", re.I)
 FILTERS = {"politics": POLITICS, "court": COURT}
+
+
+def assign_topic(item: dict, origin: str) -> str:
+    """Every story belongs to exactly one tab: Courts when it is about a court or judge, else Tamil Nadu when it is about Tamil Nadu, else India."""
+    if origin == "courts" and item["source"] == "Bar & Bench":
+        return "courts"
+    if COURT_STRONG.search(item["title"]):
+        return "courts"
+    if TAMIL_NADU.search(item["title"]) or (origin == "tn" and item["source"] in ("DT Next", "Times of India")):
+        return "tn"
+    return "india"
 IMAGE = re.compile(r'<img[^>]+src=["\']([^"\']+)["\']', re.I)
 TAGS = re.compile(r"<[^>]+>")
 NS = {"media": "http://search.yahoo.com/mrss/"}
@@ -166,15 +180,16 @@ PICTURE_BOOST_S = 6 * 3600   # a story with a picture ranks as if it were six ho
 def _refresh() -> List[dict]:
     with ThreadPoolExecutor(max_workers=len(FEEDS)) as pool:
         results = list(pool.map(lambda feed: _read_feed(*feed), FEEDS))
-    everything = [i for batch in results for i in batch]
+    everything = [i for batch in results for i in batch if not JOB_ADS.search(i["title"])]   # no hiring ads, only news
     everything.sort(key=lambda i: i["published"], reverse=True)
     _add_pictures(everything)
     seen, merged = set(), []
     for item in sorted(everything, key=lambda i: i["published"] + (PICTURE_BOOST_S if i["image"] else 0), reverse=True):
-        key = (item["topic"], re.sub(r"\W+", " ", item["title"].lower())[:80])   # one story once per topic
+        key = re.sub(r"\W+", " ", item["title"].lower())[:80]   # a story appears once, in one tab
         if key in seen:
             continue
         seen.add(key)
+        item["topic"] = assign_topic(item, item["topic"])
         item["id"] = hashlib.sha1(item["url"].encode()).hexdigest()[:12]
         item["published"] = datetime.fromtimestamp(item["published"], timezone.utc).isoformat() if item["published"] else None
         merged.append(item)
@@ -196,13 +211,8 @@ def discover(topic: str = "all", _user: dict = Depends(current_user)) -> dict:
     if topic not in ("all", "india", "tn", "courts"):
         raise HTTPException(422, "topic must be all, india, tn or courts")
     items = _items()
-    if topic == "all":   # a story that sits in two topics is shown once
-        once, chosen = set(), []
-        for item in items:
-            title_key = re.sub(r"\W+", " ", item["title"].lower())[:80]
-            if title_key not in once:
-                once.add(title_key)
-                chosen.append(item)
+    if topic == "all":
+        chosen = items
     else:
         chosen = [i for i in items if i["topic"] == topic]
     return {"topic": topic, "items": chosen[: MAX_PER_TOPIC * (3 if topic == "all" else 1)]}

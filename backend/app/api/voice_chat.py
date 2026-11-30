@@ -5,13 +5,16 @@ goes straight to the fast model with no tools, asks for two or three plain sente
 spoke (English or Tamil). It does not read the user's case files: a question about those belongs in the normal chat.
 Nothing sent or received is logged.
 """
+import json
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.api.auth import current_user
 from app.core.claude_subscription import ClaudeCallError, final_result, run_sync, sdk_query, subscription_options
+from app.services.voice_session import get_session
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -21,7 +24,7 @@ MAX_TURNS_IN_HISTORY = 8
 MAX_TURN_CHARS = 1500
 MAX_REPLY_CHARS = 1200
 SYSTEM = (
-    "You are the voice of Lawyer AI, talking with an advocate in Tamil Nadu, India. Your answer will be read aloud, so: reply in two or three short, "
+    "You are the voice of Neravai, talking with an advocate in Tamil Nadu, India. Your answer will be read aloud, so: reply in two or three short, "
     "plain sentences; no lists, no headings, no markdown, no links, no citations; say numbers and section names the way a person would say them. "
     "Reply in the language the user spoke: Tamil if they spoke Tamil, otherwise English. Be direct and warm. "
     "If the question needs their own case files or a drafted petition, say in one sentence that they should ask it in the chat screen. "
@@ -56,3 +59,28 @@ def voice_reply(request: VoiceRequest, _user: dict = Depends(current_user)) -> V
     if not text:
         raise HTTPException(503, "Claude did not give an answer to that")
     return VoiceResponse(reply=text[:MAX_REPLY_CHARS])
+
+
+class VoiceStreamRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+    reset: bool = Field(False, description="start a fresh conversation (the first question of a voice session)")
+
+
+@router.post("/voice/stream")
+async def voice_stream(request: VoiceStreamRequest, user: dict = Depends(current_user)) -> StreamingResponse:
+    """The spoken-style answer streamed as server-sent events: `data: {"t": "words"}` per piece, then `data: {"done": true}` (or `{"error": "..."}`).
+    Uses the user's warm session, so the first words arrive in about a second after the first question."""
+    session = get_session(user["username"], reset=request.reset)
+
+    def event(payload: dict) -> str:
+        return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
+    async def events():
+        try:
+            async for piece in session.ask(request.message):
+                yield event({"t": piece})
+            yield event({"done": True})
+        except Exception as error:  # noqa: BLE001 - the app shows a plain message; only the type goes out
+            yield event({"error": type(error).__name__})
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
