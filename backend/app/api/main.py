@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import (actions, admin, archive, chat_intent, chunk_vectors, discover, document_files, documents, events, images, jobs, kg, metrics, mobile_update, pipeline_control, quality, rag_answers, rag_ops, search, search_fusion, validation)
+from app.api import (actions, admin, archive, chat_intent, chunk_vectors, discover, document_files, documents, events, followups, images, jobs, kg, metrics, mobile_update, pipeline_control, quality, rag_answers, rag_ops, search, search_fusion, validation)
 from app.petition.api import cases, chats, template_builds, template_download, templates
 from app.core.fsutil import ensure_data_dirs
 from app.core.request_context import RequestUserMiddleware
@@ -48,6 +48,6 @@ def start_kg_auto_ingest() -> None:
     auto_ingest.start()
 
 
-for module in (admin, discover, metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
+for module in (admin, discover, followups, metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
                images, archive, search, search_fusion, rag_answers, rag_ops, kg, chat_intent, mobile_update, templates, template_download, chats, cases, template_builds):
     app.include_router(module.router)
