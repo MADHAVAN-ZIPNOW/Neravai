@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 router = APIRouter(prefix="/api/mobile", tags=["mobile"])
 APK_MIME = "application/vnd.android.package-archive"
@@ -53,3 +53,27 @@ def apk() -> FileResponse:
     if not read_manifest()["available"]:
         return JSONResponse({"detail": "No app version is published"}, status_code=404)  # type: ignore[return-value]
     return FileResponse(path, media_type=APK_MIME, filename="lawyer-ai.apk", headers={"Cache-Control": "no-store"})
+
+
+# ---- the app's screens ------------------------------------------------------------------------------------------------------------------------
+# The Android app is a thin shell around web pages served from here (MOBILE_RELEASES_DIR/ui, copied by scripts/publish_mobile_ui.ps1), so a change to
+# a screen reaches every phone as soon as the files are copied: no APK to build or install. The pages hold no secret; they are open like the APK.
+UI_TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml"}
+
+
+@router.get("/ui")
+def ui_root() -> RedirectResponse:
+    return RedirectResponse("/api/mobile/ui/index.html")
+
+
+@router.get("/ui/{path:path}")
+def ui_file(path: str):
+    root = (releases_dir() / "ui").resolve()
+    target = (root / (path or "index.html")).resolve()
+    if target != root and root not in target.parents:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    if target.is_dir():
+        target = target / "index.html"
+    if not target.is_file():
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    return FileResponse(target, media_type=UI_TYPES.get(target.suffix.lower()), headers={"Cache-Control": "no-cache"})

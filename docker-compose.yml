@@ -80,6 +80,7 @@ services:
 
   api:
     <<: *backend
+    init: true   # a tiny init process reaps finished child processes: without it the Claude helper processes can leave a stuck container that cannot be restarted
     command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       <<: *backend-env
