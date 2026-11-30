@@ -36,15 +36,6 @@ def daily_counts(username: str, since: date, until: Optional[date] = None, featu
     return [(r["event_type"], r["feature"], r["day"], int(r["n"]), int(r["secs"])) for r in rows]
 
 
-def recent_events(username: str, limit: int = 10, feature: Optional[str] = None) -> list[dict]:
-    with db() as conn:
-        return conn.execute(
-            "SELECT id, event_type, label, created_at FROM usage_events WHERE username = %s "
-            "AND (%s::text IS NULL OR feature = %s::text) ORDER BY created_at DESC, id DESC LIMIT %s",
-            (username, feature, feature, limit),
-        ).fetchall()
-
-
 def record_event(username: str, event_type: str, duration_seconds: Optional[int] = None) -> None:
     """Best effort: any failure (database down, table not migrated yet) is logged and swallowed."""
     feature = EVENT_FEATURE.get(event_type)

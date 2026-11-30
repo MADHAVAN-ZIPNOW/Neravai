@@ -1,5 +1,5 @@
 """Turns a user's usage events into the numbers the usage dashboard shows. Pure functions: no database here."""
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Iterable
 
 RANGE_DAYS = {"7d": 7, "30d": 30, "90d": 90}
@@ -37,7 +37,7 @@ def _downsample(values: list[int], points: int = SPARK_POINTS) -> list[int]:
     return [sum(values[round(i * size):round((i + 1) * size)]) for i in range(points)]
 
 
-def build_dashboard(rows: Iterable[DayRow], recent: list[dict], today: date, days: int) -> dict:
+def build_dashboard(rows: Iterable[DayRow], today: date, days: int) -> dict:
     """rows cover the current period and the one before it (2 x days)."""
     start = today - timedelta(days=days - 1)
     prev_start = start - timedelta(days=days)
@@ -68,15 +68,4 @@ def build_dashboard(rows: Iterable[DayRow], recent: list[dict], today: date, day
         "timeseries": [{"date": d.isoformat(), "questions": count["question_asked"][d], "documents": count["document_used"][d]}
                        for d in day_list],
         "features": features,
-        "recent": recent,
     }
-
-
-ACTIVITY_TYPE = {"question_asked": "question", "petition_generated": "petition",
-                 "document_used": "document", "voice_session": "voice"}
-
-
-def recent_item(row: dict) -> dict:
-    created: datetime = row["created_at"]
-    return {"id": str(row["id"]), "type": ACTIVITY_TYPE[row["event_type"]], "text": row["label"] or "Activity",
-            "at": created.isoformat()}

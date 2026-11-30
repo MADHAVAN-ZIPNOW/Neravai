@@ -40,5 +40,4 @@ def dashboard(
     end, days = resolve_period(range, date_from, date_to, today)
     since = end - timedelta(days=2 * days - 1)
     rows = usage_repo.daily_counts(user["username"], since, end, feature)
-    recent = [usage_analytics.recent_item(row) for row in usage_repo.recent_events(user["username"], feature=feature)]
-    return usage_analytics.build_dashboard(rows, recent, end, days)
+    return usage_analytics.build_dashboard(rows, end, days)

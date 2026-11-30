@@ -1,4 +1,4 @@
-import { FEATURE_OPTIONS, MAX_CUSTOM_DAYS, RANGE_OPTIONS, type DashboardQuery, type FeatureFilter, type RangeKey } from '../types';
+import { MAX_CUSTOM_DAYS, RANGE_OPTIONS, type DashboardQuery, type RangeKey } from '../types';
 
 const FIELD = 'min-h-9 rounded border border-[#c8c6c4] bg-white px-3 text-sm text-[#242424] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0f6cbd]';
 
@@ -56,16 +56,6 @@ export function FilterBar({ value, onChange }: FilterBarProps) {
           </label>
         </>
       )}
-      <label className="flex flex-col text-xs font-medium text-[#616161]">
-        Feature
-        <select value={value.feature} onChange={(event) => onChange({ ...value, feature: event.target.value as FeatureFilter })} className={FIELD}>
-          {FEATURE_OPTIONS.map((option) => (
-            <option key={option.key} value={option.key}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
       {problem && (
         <p role="alert" className="basis-full text-sm text-[#b10e1c]">
           {problem}

@@ -8,7 +8,7 @@ export function FeaturesDonut({ features }: { features: FeatureShare[] }) {
   const top = features[0];
   let offset = 0;
   return (
-    <div className="flex flex-wrap items-center justify-center gap-6">
+    <div className="flex h-full flex-wrap content-center items-center justify-center gap-6">
       <svg viewBox="0 0 160 160" role="img" aria-label="Share of usage by feature" className="h-40 w-40 shrink-0 -rotate-90">
         {features.map((feature, index) => {
           const length = (feature.percent / 100) * circumference;

@@ -40,8 +40,8 @@ export function UsageChart({ points }: { points: TimeseriesPoint[] }) {
   };
 
   return (
-    <div className="relative">
-      <div className="mb-1 flex justify-end gap-4 text-sm text-slate-700">
+    <div className="relative flex h-full min-h-0 flex-col">
+      <div className="mb-1 shrink-0 flex justify-end gap-4 text-sm text-slate-700">
         {SERIES.map((s) => (
           <span key={s.key} className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
@@ -53,7 +53,7 @@ export function UsageChart({ points }: { points: TimeseriesPoint[] }) {
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label="Questions and documents per day"
-        className="h-auto w-full"
+        className="min-h-0 w-full flex-1"
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
       >

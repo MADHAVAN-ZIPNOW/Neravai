@@ -60,15 +60,5 @@ function buildMock(days: number): UsageDashboardData {
       { key: 'search', label: 'Document Search', percent: 12 },
       { key: 'voice', label: 'Voice Mode', percent: 8 },
     ],
-    recent: [
-      { id: '1', type: 'question', text: 'Asked: "What are the grounds for divorce?"', at: minutesAgo(2) },
-      { id: '2', type: 'petition', text: 'Generated: Divorce Petition Template', at: minutesAgo(15) },
-      { id: '3', type: 'voice', text: 'Used Voice Assistant', at: minutesAgo(60) },
-      { id: '4', type: 'document', text: 'Viewed: HCP Case Documents', at: minutesAgo(120) },
-    ],
   };
-}
-
-function minutesAgo(minutes: number): string {
-  return new Date(Date.now() - minutes * 60_000).toISOString();
 }
