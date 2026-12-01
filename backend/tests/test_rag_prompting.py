@@ -193,4 +193,4 @@ def test_example_json_in_the_template_is_valid_and_matches_the_schema_fields():
     examples = [json.loads(line) for line in system.splitlines() if line.startswith('{"status"')]
     assert len(examples) == 2
     for example in examples:
-        assert set(example) == {"status", "refusal_reason", "claims", "conflicting_source_ids", "confidence"}
+        assert set(example) == {"status", "refusal_reason", "claims", "conflicting_source_ids", "confidence", "follow_up_questions"}
