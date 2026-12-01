@@ -13,7 +13,7 @@ export interface LocalUpload {
 
 const extensionOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '');
 
-/** The documents uploaded in this chat: the rules (read from the server), upload with progress, and the processing status (polled while it runs). */
+/** The documents attached in this chat: the rules (read from the server), upload with progress, and the list the server keeps for the chat. */
 export function useChatDocuments(chatId: number | null) {
   const [rules, setRules] = useState<UploadRules | null>(null);
   const [local, setLocal] = useState<LocalUpload[]>([]);
@@ -59,14 +59,13 @@ export function useChatDocuments(chatId: number | null) {
     [chatId, rules, documents.length, patch, polled],
   );
 
-  const readyIds = documents.filter((d) => d.status === 'ready' && d.document_id !== null).map((d) => d.document_id as number);
-  const names = useMemo(() => Object.fromEntries(documents.filter((d) => d.document_id !== null).map((d) => [d.document_id as number, d.file_name])), [documents]);
+  const readyCount = documents.filter((d) => d.status === 'ready').length;
   return {
-    rules, documents, local, upload, names, reload: polled.reload,
+    rules, documents, local, upload, reload: polled.reload,
     dismiss: (key: string) => setLocal((all) => all.filter((u) => u.key !== key)),
-    readyCount: readyIds.length,
-    /** The answer is limited to this chat's documents while any is ready and the switch is on. */
-    scoped: limit && readyIds.length > 0,
+    readyCount,
+    /** The answer comes from this chat's attached documents while any is attached and the switch is on. */
+    scoped: limit && readyCount > 0,
     limit, setLimit,
   };
 }

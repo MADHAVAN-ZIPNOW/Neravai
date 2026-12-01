@@ -32,7 +32,7 @@ export function DocumentStrip({ docs }: { docs: ChatDocuments }) {
             </div>
             {u.error ? <p role="alert" className="mt-0.5 break-words">{u.error}</p> : (
               <>
-                <p className="mt-0.5">{text(DOCS.uploading)} {u.percent}%</p>
+                <p className="mt-0.5">{u.percent >= 100 ? text(DOCS.reading) : `${text(DOCS.uploading)} ${u.percent}%`}</p>
                 <Bar percent={u.percent} />
               </>
             )}
@@ -45,7 +45,7 @@ export function DocumentStrip({ docs }: { docs: ChatDocuments }) {
               {d.status === 'ready' ? `✓ ${text(DOCS.ready)}` : `${d.status === 'failed' ? '✕' : '…'} ${d.stage}`}
               <span className="text-[#605e5c]"> · {size(d.size_bytes)}{d.questions > 0 ? ` · ${d.questions} ${text(DOCS.asked)}` : ''}</span>
             </p>
-            {d.status === 'failed' && d.message && <p className="mt-0.5 break-words">{d.message}</p>}
+            {d.message && <p className="mt-0.5 break-words">{d.message}</p>}
             {(d.status === 'processing' || d.status === 'waiting') && <Bar percent={d.progress} />}
           </li>
         ))}

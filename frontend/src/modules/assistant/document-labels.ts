@@ -6,6 +6,7 @@ export const DOCS = {
   limit: { en: 'Answer only from these documents', ta: 'இந்த ஆவணங்களிலிருந்து மட்டும் பதிலளி' },
   limitOff: { en: 'Searching all case documents too', ta: 'அனைத்து வழக்கு ஆவணங்களிலும் தேடுகிறது' },
   uploading: { en: 'Uploading', ta: 'பதிவேற்றுகிறது' },
+  reading: { en: 'Reading the document…', ta: 'ஆவணத்தைப் படிக்கிறது…' },
   ready: { en: 'Ready to ask', ta: 'கேட்கத் தயார்' },
   remove: { en: 'Dismiss', ta: 'மூடு' },
   asked: { en: 'questions', ta: 'கேள்விகள்' },

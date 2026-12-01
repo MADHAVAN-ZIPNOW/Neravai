@@ -1,161 +1,150 @@
-"""Documents a user uploads inside a chat (PBI 1939). The file goes into the normal ingestion pipeline (incoming/ -> watcher -> worker);
-this module only validates, stores, links the file to its chat and owner, and reports its progress. Every query is limited to the caller's
-own chats. Nothing here logs file names or text."""
+"""Documents a user attaches inside a chat (PBI 1939), ChatGPT / Claude style: the file is read straight away and its text is kept in
+the server's memory for this chat only, so follow-up questions are answered from it by Claude.
+
+Nothing here touches the ingestion pipeline, the database tables of documents, chunks or embeddings, or the disk. The file is read from the
+request, the text is extracted (OCR for scans) and the bytes are dropped. The text lives only in this process and expires after a few hours
+without use, so a restart or the timeout simply means the user attaches the file again. Every lookup is limited to the caller's own chat.
+Nothing here logs file names or text."""
 import hashlib
 import logging
-import os
-import re
-import shutil
-import uuid
-from typing import BinaryIO, Dict, List, Optional
+import threading
+import time
+from datetime import datetime, timezone
+from typing import BinaryIO, Dict, List, Optional, Tuple
 
-from app.core.fsutil import data_dir
 from app.db.connection import db
 from app.db.usage_repo import record_event
-from app.pipeline.errors import PermanentError
-from app.pipeline.filetype import detect_type
+from app.petition.builder.extract import UnsupportedFile, detect_kind, extract
 from app.services import chat_upload_rules as rules
 
 log = logging.getLogger("app.chat_uploads")
-TERMINAL_OK = ("COMPLETED", "COMPLETED_WITH_WARNINGS")
-TERMINAL_BAD = ("FAILED", "DEAD_LETTER", "SUPERSEDED", "ARCHIVED")
-STAGES = ("DETECTED", "VALIDATING", "QUEUED", "EXTRACTING", "OCR_RUNNING", "OCR_REVIEW", "CLEANING", "LAYOUT_PROCESSING",
-          "STRUCTURING", "CHUNKING", "EMBEDDING", "INDEXING", "ACCEPTANCE_TESTING")
-STAGE_TEXT = {"EXTRACTING": "Reading the text", "OCR_RUNNING": "Reading scanned pages", "CHUNKING": "Preparing for search",
-              "EMBEDDING": "Preparing for search", "INDEXING": "Preparing for search", "ACCEPTANCE_TESTING": "Final checks"}
-REL_PATH_MATCH = "replace(meta->>'rel_path', chr(92), '/') = %s"
+
+MAX_DOC_CHARS = 150_000      # text kept per document; the rest is cut and the user is told
+IDLE_SECONDS = 6 * 3600      # a chat's documents are forgotten after this long without an upload or a question
+MAX_CHATS_HELD = 200         # at most this many chats hold documents at once; the longest idle is dropped first
+
+_lock = threading.Lock()
+_held: Dict[Tuple[str, int], dict] = {}   # (username, chat_id) -> {"docs": [...], "touched": monotonic seconds}
+_next_id = 0
 
 
 class ChatNotFound(Exception):
     pass
 
 
-def user_slug(username: str) -> str:
-    return re.sub(r"[^a-z0-9_-]+", "-", username.lower()).strip("-") or "user"
+def _own_chat(username: str, chat_id: int) -> None:
+    with db() as conn:
+        if conn.execute("SELECT 1 FROM chat_sessions WHERE id = %s AND user_id = %s", (chat_id, username)).fetchone() is None:
+            raise ChatNotFound()
 
 
-def private_prefix(username: str) -> str:
-    """The folder (lower case, as the index stores it) that holds this user's uploads: nobody else's search sees it."""
-    return f"{rules.FOLDER}/{user_slug(username)}"
+def _forget_stale(now: float) -> None:
+    """Called with the lock held: drops chats idle too long, then the longest idle ones above the cap."""
+    for key in [k for k, v in _held.items() if now - v["touched"] > IDLE_SECONDS]:
+        del _held[key]
+    for key in sorted(_held, key=lambda k: _held[k]["touched"])[:max(0, len(_held) - MAX_CHATS_HELD)]:
+        del _held[key]
 
 
-def _own_chat(conn, username: str, chat_id: int) -> None:
-    row = conn.execute("SELECT 1 FROM chat_sessions WHERE id = %s AND user_id = %s", (chat_id, username)).fetchone()
-    if row is None:
-        raise ChatNotFound()
+def _bucket(username: str, chat_id: int, create: bool = False) -> Optional[dict]:
+    """The chat's holder (lock held by the caller); marks it as just used."""
+    now = time.monotonic()
+    _forget_stale(now)
+    key = (username, chat_id)
+    holder = _held.get(key)
+    if holder is None and create:
+        holder = _held[key] = {"docs": [], "touched": now}
+    if holder is not None:
+        holder["touched"] = now
+    return holder
+
+
+def _read_limited(stream: BinaryIO) -> bytes:
+    limit, parts, size = rules.max_bytes(), [], 0
+    while chunk := stream.read(1024 * 1024):
+        size += len(chunk)
+        if size > limit:
+            raise rules.too_large()
+        parts.append(chunk)
+    if size == 0:
+        raise rules.empty_file()
+    return b"".join(parts)
 
 
 def save_upload(username: str, chat_id: int, file_name: Optional[str], stream: BinaryIO) -> dict:
-    """Checks, stores and registers one file. Raises ChatNotFound or rules.Rejection; a refused file leaves nothing behind."""
+    """Checks the file, reads its text and keeps the text for this chat. Raises ChatNotFound or rules.Rejection; a refused file leaves nothing."""
     name, _extension = rules.check_name_and_type(file_name)
-    with db() as conn:
-        _own_chat(conn, username, chat_id)
-        count = conn.execute("SELECT count(*) AS n FROM chat_uploads WHERE chat_session_id = %s", (chat_id,)).fetchone()["n"]
-        if count >= rules.MAX_FILES_PER_CHAT:
+    _own_chat(username, chat_id)
+    data = _read_limited(stream)
+    file_hash = hashlib.sha256(data).hexdigest()
+    with _lock:
+        holder = _bucket(username, chat_id)
+        docs = holder["docs"] if holder else []
+        if len(docs) >= rules.MAX_FILES_PER_CHAT:
             raise rules.chat_full()
-    temp_dir = os.path.join(data_dir("chat-upload-tmp"), uuid.uuid4().hex)
-    os.makedirs(temp_dir, exist_ok=True)
-    temp = os.path.join(temp_dir, name)
+        if any(d["file_hash"] == file_hash for d in docs):
+            raise rules.duplicate()
     try:
-        digest, size, limit = hashlib.sha256(), 0, rules.max_bytes()
-        with open(temp, "wb") as out:
-            while chunk := stream.read(1024 * 1024):
-                size += len(chunk)
-                if size > limit:
-                    raise rules.too_large()
-                digest.update(chunk)
-                out.write(chunk)
-        if size == 0:
-            raise rules.empty_file()
-        kind, problem = detect_type(temp)  # the real type from the bytes, not the extension
-        if problem:
-            raise rules.content_mismatch("its content does not match its type, or it is encrypted or damaged")
+        kind = detect_kind(data)  # the real type from the bytes, not the extension
         if kind not in rules.TYPE_LABELS:
             raise rules.Rejection(415, "type", rules.rules()["messages"]["type"])
-        if kind == "pdf":
-            from app.pipeline.intake_stage import check_pdf_openable  # late: pulls in the queue and image-hold modules
-            try:
-                check_pdf_openable(temp)
-            except PermanentError as error:
-                raise rules.content_mismatch(str(error))
-        file_hash = digest.hexdigest()
-        rel_path = f"{private_prefix(username)}/{chat_id}/{uuid.uuid4().hex[:10]}/{name}"
-        with db() as conn:
-            _own_chat(conn, username, chat_id)
-            if conn.execute("SELECT 1 FROM chat_uploads WHERE chat_session_id = %s AND file_hash = %s", (chat_id, file_hash)).fetchone():
-                raise rules.duplicate()
-            row = conn.execute(
-                "INSERT INTO chat_uploads (chat_session_id, username, file_name, file_type, size_bytes, file_hash, rel_path) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id", (chat_id, username, name, kind, size, file_hash, rel_path)).fetchone()
-        target = os.path.join(data_dir("incoming"), rel_path)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.move(temp, target + ".part")  # the watcher ignores .part, so it never reads a half-written file
-        os.replace(target + ".part", target)
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        document = extract(data)
+    except UnsupportedFile as error:
+        raise rules.content_mismatch(str(error).rstrip(".")) from None
+    except rules.Rejection:
+        raise
+    except Exception as error:  # noqa: BLE001 - an encrypted, damaged or odd file: one clear message, no details
+        log.warning("chat attachment could not be read error=%s", type(error).__name__)
+        raise rules.content_mismatch("it could not be read; it may be encrypted or damaged") from None
+    text = "\n".join(p.text for p in document.paras).strip()
+    cut = len(text) > MAX_DOC_CHARS
+    notes = list(document.warnings)
+    if cut:
+        notes.append(f"Only the first {MAX_DOC_CHARS:,} characters are used; the rest of this document is not read.")
+    global _next_id
+    with _lock:
+        holder = _bucket(username, chat_id, create=True)
+        if len(holder["docs"]) >= rules.MAX_FILES_PER_CHAT:
+            raise rules.chat_full()
+        if any(d["file_hash"] == file_hash for d in holder["docs"]):
+            raise rules.duplicate()
+        _next_id += 1
+        holder["docs"].append({"id": _next_id, "file_name": name, "file_type": kind, "size_bytes": len(data), "file_hash": file_hash,
+                               "text": text[:MAX_DOC_CHARS], "note": " ".join(notes) or None, "questions": 0, "last_asked_at": None,
+                               "created_at": datetime.now(timezone.utc).isoformat()})
+        new_id = _next_id
     record_event(username, "document_used", label="Uploaded a document")
-    log.info("chat upload accepted chat_id=%s upload_id=%s type=%s size=%s", chat_id, row["id"], kind, size)
-    return {"id": row["id"], "file_name": name}
+    log.info("chat attachment kept chat_id=%s type=%s size=%s chars=%s cut=%s", chat_id, kind, len(data), min(len(text), MAX_DOC_CHARS), cut)
+    return {"id": new_id, "file_name": name}
 
 
-def _describe(conn, row: dict) -> dict:
-    """The upload's state for the screen: waiting | processing | ready | failed, with a progress number and a plain message."""
-    base = {"id": row["id"], "file_name": row["file_name"], "file_type": row["file_type"], "size_bytes": row["size_bytes"],
-            "created_at": row["created_at"], "questions": row["questions"], "last_asked_at": row["last_asked_at"],
-            "document_id": row["document_id"], "status": "waiting", "stage": "Waiting to start", "progress": 2, "message": None}
-    job = conn.execute(f"SELECT id, status, error_message FROM ingestion_jobs WHERE {REL_PATH_MATCH} ORDER BY id DESC LIMIT 1",
-                       (row["rel_path"],)).fetchone()
-    if job is None:
-        return base
-    status = job["status"]
-    if status in TERMINAL_OK:
-        version = conn.execute(
-            "SELECT v.document_id, v.version_status, (SELECT count(*) FROM document_chunks c WHERE c.document_version_id = v.id "
-            "AND c.embedding_model_version NOT LIKE '%%~staging%%') AS chunks FROM document_versions v WHERE v.file_hash = %s",
-            (row["file_hash"],)).fetchone()
-        if version and version["chunks"] > 0 and version["version_status"] in ("ACTIVE", "PROCESSING"):
-            if row["document_id"] != version["document_id"]:
-                conn.execute("UPDATE chat_uploads SET document_id = %s WHERE id = %s", (version["document_id"], row["id"]))
-            return {**base, "status": "ready", "stage": "Ready to ask", "progress": 100, "document_id": version["document_id"]}
-        event = conn.execute("SELECT message FROM job_events WHERE job_id = %s AND message IS NOT NULL ORDER BY id DESC LIMIT 1",
-                             (job["id"],)).fetchone()
-        reason = (event or {}).get("message") or "no readable text was found"
-        return {**base, "status": "failed", "stage": "Could not be read", "progress": 100,
-                "message": f"This document could not be used: {reason[:200]}"}
-    if status in TERMINAL_BAD:
-        detail = (job["error_message"] or "processing failed")[:200]
-        return {**base, "status": "failed", "stage": "Could not be read", "progress": 100,
-                "message": f"This document could not be processed: {detail}"}
-    index = STAGES.index(status) if status in STAGES else 0
-    return {**base, "status": "processing", "stage": STAGE_TEXT.get(status, "Processing"), "progress": 5 + int(90 * index / len(STAGES))}
-
-
-UPLOAD_SQL = (
-    "SELECT u.*, (SELECT count(*) FROM chat_upload_questions q WHERE q.upload_id = u.id) AS questions, "
-    "(SELECT max(q.created_at) FROM chat_upload_questions q WHERE q.upload_id = u.id) AS last_asked_at "
-    "FROM chat_uploads u WHERE u.chat_session_id = %s AND u.username = %s ORDER BY u.id")
+def _describe(doc: dict) -> dict:
+    """The document for the screen. It is read the moment it is attached, so it is always ready."""
+    return {"id": doc["id"], "file_name": doc["file_name"], "file_type": doc["file_type"], "size_bytes": doc["size_bytes"],
+            "created_at": doc["created_at"], "questions": doc["questions"], "last_asked_at": doc["last_asked_at"],
+            "status": "ready", "stage": "Ready to ask", "progress": 100, "message": doc["note"]}
 
 
 def list_uploads(username: str, chat_id: int) -> List[dict]:
-    with db() as conn:
-        _own_chat(conn, username, chat_id)
-        return [_describe(conn, row) for row in conn.execute(UPLOAD_SQL, (chat_id, username)).fetchall()]
+    _own_chat(username, chat_id)
+    with _lock:
+        holder = _bucket(username, chat_id)
+        return [_describe(d) for d in holder["docs"]] if holder else []
 
 
-def ready_documents(username: str, chat_id: int) -> Dict[int, dict]:
-    """document id -> upload, for the ready uploads of the caller's own chat: the only documents a chat question may be limited to."""
-    return {u["document_id"]: u for u in list_uploads(username, chat_id) if u["status"] == "ready" and u["document_id"]}
+def documents_for_prompt(username: str, chat_id: int) -> List[Tuple[str, str]]:
+    """(file name, text) of each document attached to the caller's own chat, oldest first. Empty when none (or they expired)."""
+    _own_chat(username, chat_id)
+    with _lock:
+        holder = _bucket(username, chat_id)
+        return [(d["file_name"], d["text"]) for d in holder["docs"]] if holder else []
 
 
-def record_question(username: str, chat_id: int, document_ids: List[int], cited_ids: set, trace_id: str, status: str) -> None:
-    """Links one asked question to the uploads it was limited to (ids and outcome only: never the question or the answer). Best effort."""
-    try:
-        with db() as conn:
-            rows = conn.execute("SELECT id, document_id FROM chat_uploads WHERE chat_session_id = %s AND username = %s "
-                                "AND document_id = ANY(%s)", (chat_id, username, document_ids)).fetchall()
-            for row in rows:
-                conn.execute("INSERT INTO chat_upload_questions (upload_id, chat_session_id, username, trace_id, answer_status, cited) "
-                             "VALUES (%s, %s, %s, %s, %s, %s)", (row["id"], chat_id, username, trace_id, status, row["document_id"] in cited_ids))
-        record_event(username, "document_used", label="Asked about an uploaded document")
-    except Exception as error:  # noqa: BLE001 - the answer was already given
-        log.warning("could not record the question link: %s", type(error).__name__)
+def record_question(username: str, chat_id: int) -> None:
+    """Counts one question against the chat's documents (a number only: never the question or the answer)."""
+    with _lock:
+        holder = _bucket(username, chat_id)
+        for doc in (holder["docs"] if holder else []):
+            doc["questions"] += 1
+            doc["last_asked_at"] = datetime.now(timezone.utc).isoformat()
+    record_event(username, "document_used", label="Asked about an uploaded document")

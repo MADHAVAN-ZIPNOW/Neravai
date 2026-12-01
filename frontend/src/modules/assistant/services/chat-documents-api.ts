@@ -11,7 +11,7 @@ export interface UploadRules {
 
 export type UploadStatus = 'waiting' | 'processing' | 'ready' | 'failed';
 
-/** One document uploaded in a chat, as the server reports it (status comes from the ingestion pipeline). */
+/** One document attached in a chat, as the server reports it. It is read as soon as it is attached, so it is 'ready' (or the upload is refused). */
 export interface ChatDocument {
   id: number;
   file_name: string;
@@ -22,7 +22,6 @@ export interface ChatDocument {
   stage: string;
   progress: number;
   message: string | null;
-  document_id: number | null;
   questions: number;
   last_asked_at: string | null;
 }

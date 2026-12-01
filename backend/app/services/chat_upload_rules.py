@@ -6,7 +6,7 @@ GET /api/chat-uploads/rules and never hard-codes them. See docs/chat-upload.md.
 import os
 from typing import Dict, Optional
 
-# extension -> the type the pipeline detects from the file's real bytes (app.pipeline.filetype). Only types the pipeline can read as text.
+# extension -> the type detected from the file's real bytes (app.petition.builder.extract.detect_kind). Only types that can be read as text.
 ACCEPTED: Dict[str, str] = {
     ".pdf": "pdf", ".docx": "docx", ".doc": "doc", ".odt": "odt", ".rtf": "rtf", ".txt": "txt",
     ".jpg": "image", ".jpeg": "image", ".png": "image", ".tif": "image", ".tiff": "image",
@@ -15,7 +15,7 @@ TYPE_LABELS = {"pdf": "PDF", "docx": "Word (.docx)", "doc": "Word (.doc)", "odt"
                "txt": "Plain text", "image": "Scanned image (JPG, PNG, TIFF)"}
 DEFAULT_MAX_MB = 20
 MAX_FILES_PER_CHAT = 10
-FOLDER = "chat-uploads"  # under the incoming folder; the first folder of every uploaded file's path
+FOLDER = "chat-uploads"  # the folder the earlier pipeline-based upload used; the access rule still hides it from other users
 
 
 class Rejection(Exception):

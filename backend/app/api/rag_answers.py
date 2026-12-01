@@ -13,8 +13,6 @@ from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.services import chat_uploads
-
 from app.api.auth import current_user, require_admin
 from app.db.usage_repo import record_event
 from app.rag.generation.providers import is_claude, model_name
@@ -111,17 +109,6 @@ def filter_names(request: RagRequest) -> list:
     return sorted(name for name, value in request.filters.model_dump().items() if value not in (None, [], ""))
 
 
-def limit_to_chat_uploads(request: RagRequest, user: dict) -> list:
-    """The ready uploads of the caller's own chat. Another user's chat is answered as not found; nothing ready yet is a clear 409."""
-    try:
-        ready = chat_uploads.ready_documents(user["username"], request.options.chat_id)
-    except chat_uploads.ChatNotFound:
-        raise HTTPException(404, "chat not found")
-    if not ready:
-        raise HTTPException(409, "No uploaded document in this chat is ready yet. Wait until its status shows Ready to ask.")
-    return sorted(ready)
-
-
 @router.post("/answers", response_model=RagAnswer)
 def create_answer(request: RagRequest, user: dict = Depends(current_user), service: RagService = Depends(get_service),
                   settings: RagSettings = Depends(get_settings)) -> RagAnswer:
@@ -131,10 +118,6 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
         raise HTTPException(422, "options.as_of is not supported yet")
     if len(request.question) > settings.question_max_chars:
         raise HTTPException(422, f"the question is longer than {settings.question_max_chars} characters")
-    scoped_ids = None
-    if request.options.chat_id is not None:  # a question about the documents uploaded in this chat: only the caller's own, ready ones
-        scoped_ids = limit_to_chat_uploads(request, user)
-        request = request.model_copy(update={"filters": request.filters.model_copy(update={"document_ids": scoped_ids})})
     service = service_for(request.options.model, service)
     with service.tracer.request(new_trace_id(), name="rag.request", http__request__method="POST", http__route=ROUTE,
                                 rag__endpoint="answers") as root:
@@ -152,9 +135,6 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
                        len(answer.citations), answer.retrieval.degraded, request.conversation_id, (time.perf_counter() - started) * 1000)
         root.set(http__response__status_code=200, rag__answer__status=answer.status)
     record_event(user["username"], "question_asked")
-    if scoped_ids:
-        chat_uploads.record_question(user["username"], request.options.chat_id, scoped_ids, {c.document_id for c in answer.citations},
-                                     answer.trace_id, answer.status)
     return answer
 
 

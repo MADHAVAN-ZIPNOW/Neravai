@@ -4,7 +4,6 @@ import pytest
 from app.search.access import AccessScope, UNRESTRICTED, access_sql, private_owner_for, scope_for_user
 from app.services import chat_upload_rules as rules
 from app.services.chat_intent import by_rules, classify
-from app.services.chat_uploads import private_prefix
 
 
 def test_rules_list_types_and_limit(monkeypatch):
@@ -46,26 +45,22 @@ def test_rejection_statuses():
 
 # ---- routing ----
 
-@pytest.mark.parametrize("message", ["Summarize this document", "What does the uploaded file say about rent?", "Who signed it?",
-                                     "When is the hearing?"])
-def test_with_a_ready_document_questions_go_to_the_document_answer(message):
-    assert classify(message, False, has_documents=True) == ("ask", "rules")
+# With a document attached, the screen sends every question that is not petition drafting to Claude with the document's text
+# (use-conversation.ts), so the routing itself does not need to know about documents.
 
-
-def test_without_a_document_the_old_routing_is_unchanged():
+def test_routing_does_not_depend_on_a_document():
     assert by_rules("Who signed it?", False) == (None, "ask")
 
 
 @pytest.mark.parametrize("message,expected", [("What is anticipatory bail?", "chat"), ("hello", "chat"),
                                               ("I need a divorce petition", "draft")])
-def test_general_talk_and_drafting_still_win_over_the_document(message, expected):
-    assert classify(message, False, has_documents=True)[0] == expected
+def test_general_talk_and_drafting_are_routed_as_before(message, expected):
+    assert classify(message, False)[0] == expected
 
 
 # ---- private folders ----
 
-def test_private_prefix_is_a_safe_lower_case_folder():
-    assert private_prefix("Asha K.") == "chat-uploads/asha-k"
+def test_private_owner_is_a_safe_lower_case_name():
     assert private_owner_for("Asha K.") == "asha-k"
 
 
