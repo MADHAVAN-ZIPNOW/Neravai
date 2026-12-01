@@ -31,7 +31,7 @@ def get_cache_redis() -> Any:
     return _cache_client
 
 
-LOCK_TTL_SECONDS = 120 # short on purpose: a crashed worker's lock frees itself; live workers renew it
+LOCK_TTL_SECONDS = 120  # short on purpose: a crashed worker's lock frees itself; live workers renew it
 
 
 def acquire_lock(name: str, ttl_seconds: int = LOCK_TTL_SECONDS) -> bool:

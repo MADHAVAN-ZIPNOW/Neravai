@@ -18,9 +18,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, Optional, Sequence, Tuple
 
-from app.rag.cache.backend import NAMES, redis_client
 from app.rag.cache.keys import choose_cache_backend
-from app.rag.cache.manager import LIVE_MANAGERS, CacheManager, invalidate_in
+from app.rag.cache.manager import LIVE_MANAGERS, NAMES, CacheManager, invalidate_in, redis_client
 from app.rag.cache.redis_store import RedisCacheStore
 from app.rag.settings import RagSettings
 
