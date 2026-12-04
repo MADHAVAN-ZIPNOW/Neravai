@@ -5,6 +5,7 @@ import uuid
 import os
 import shutil
 from pathlib import Path
+from typing import Optional
 
 from app.petition.builder.convert import image_extension
 
