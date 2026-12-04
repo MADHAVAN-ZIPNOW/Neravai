@@ -14,7 +14,7 @@ import { TemplateTab } from './template-tab';
 type TabId = 'preview' | 'summary' | 'template' | 'facts' | 'checks' | 'save';
 
 interface BuildReviewProps {
-  buildId: number;
+  buildId: string;
   onChanged: () => void;
   onDiscarded: () => void;
 }

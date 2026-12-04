@@ -45,7 +45,7 @@ function routeMessage(message: string, drafting: boolean, model: string): Promis
  * One conversation, no modes: every message is routed (POST /api/chat/intent) to petition drafting or to a document answer, and both
  * kinds of reply appear in the same timeline. A message sent before any chat exists first creates one.
  */
-export function useConversation(chat: ReturnType<typeof useChat>, activeId: number | null, createChat: () => Promise<number | null>, model: string) {
+export function useConversation(chat: ReturnType<typeof useChat>, activeId: string | null, createChat: () => Promise<string | null>, model: string) {
   const [askTurns, setAskTurns] = useState<Record<string, AskTurn[]>>({});
   const [routing, setRouting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);

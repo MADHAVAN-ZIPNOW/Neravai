@@ -13,7 +13,7 @@ export interface BatchUpload {
   /** Files sent so far, and files that will be sent (after the client-side check). */
   sent: number;
   total: number;
-  batchId: number | null;
+  batchId: string | null;
   accepted: BuildSummary[];
   /** Skipped by the check, refused by the server, or already uploaded before. */
   issues: FileIssue[];
@@ -35,7 +35,7 @@ export function useBatchUpload({ limits, onChanged, onFinished }: Options): Batc
   const [kind, setKind] = useState<'files' | 'zip'>('files');
   const [sent, setSent] = useState(0);
   const [total, setTotal] = useState(0);
-  const [batchId, setBatchId] = useState<number | null>(null);
+  const [batchId, setBatchId] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<BuildSummary[]>([]);
   const [issues, setIssues] = useState<FileIssue[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export function useBatchUpload({ limits, onChanged, onFinished }: Options): Batc
       setBatchId(null);
 
       void (async () => {
-        let currentBatch: number | null = null;
+        let currentBatch: string | null = null;
         let sentCount = 0;
         const allAccepted: BuildSummary[] = [];
         const allIssues: FileIssue[] = [...skipped];

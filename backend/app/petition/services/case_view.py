@@ -1,5 +1,6 @@
 """Builds what the screen shows for a case: template, field checklist, missing items and whether it can be
 generated. No model is involved."""
+import uuid
 from typing import Optional
 
 from app.petition.db.case_models import Case
@@ -27,7 +28,7 @@ def core_missing(case: Case) -> list[str]:
 
 
 def build_case_view(case: Case, definition: Optional[TemplateDefinition], options: list[TemplateRecord],
-                    latest_document_id: Optional[int]) -> CaseView:
+                    latest_document_id: Optional[uuid.UUID]) -> CaseView:
     values = cf.effective_fields(case.case_data or {})
     fields: list[FieldView] = []
     missing = core_missing(case)

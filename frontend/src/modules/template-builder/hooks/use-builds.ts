@@ -14,7 +14,7 @@ export function useBuilds() {
   );
 }
 
-export function useBuildDetail(id: number | null) {
+export function useBuildDetail(id: string | null) {
   return usePolledData<BuildDetail | null>(
     () => (id === null ? Promise.resolve(null) : templateBuilderApi.get(id)),
     (build) => build !== null && isActive(build.status),

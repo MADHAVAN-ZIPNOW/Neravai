@@ -2,6 +2,7 @@
 finished, compare the petitions of the same kind with each other and rebuild each template with the wording they share.
 Restart-safe: builds that were queued or running when the server stopped are queued again at start.
 Nothing here keeps client text: the comparison uses hashes of masked sentences only."""
+import uuid
 import logging
 import os
 import time
@@ -32,13 +33,13 @@ Reader = Callable[[], bytes]
 
 @dataclass
 class SubmitResult:
-    batch_id: int
+    batch_id: uuid.UUID
     accepted: list[tuple[TemplateBuild, list[str]]] = field(default_factory=list)
     duplicates: list[dict] = field(default_factory=list)
     rejected: list[dict] = field(default_factory=list)
 
 
-def _open_batch(repo: BuildRepository, user: str, is_admin: bool, batch_id: Optional[int]):
+def _open_batch(repo: BuildRepository, user: str, is_admin: bool, batch_id: Optional[uuid.UUID]):
     if batch_id is None:
         return repo.create_batch(user)
     batch = repo.get_batch(batch_id)
@@ -49,8 +50,8 @@ def _open_batch(repo: BuildRepository, user: str, is_admin: bool, batch_id: Opti
     return batch
 
 
-def submit_files(session: Session, user: str, is_admin: bool, files: list[tuple[str, Reader]], batch_id: Optional[int],
-                 last: bool, runner: Callable[[int], None] = build_service.run_in_background) -> SubmitResult:
+def submit_files(session: Session, user: str, is_admin: bool, files: list[tuple[str, Reader]], batch_id: Optional[uuid.UUID],
+                 last: bool, runner: Callable[[uuid.UUID], None] = build_service.run_in_background) -> SubmitResult:
     """Validates and stores up to FILES_PER_REQUEST files, one at a time, and queues their builds. A bad file is rejected
     with its reason, a file already uploaded is reported as a duplicate; neither stops the others."""
     if len(files) > FILES_PER_REQUEST:
@@ -91,7 +92,7 @@ def build_service_factory():
     return session_factory()
 
 
-def batch_status(session: Session, user: str, is_admin: bool, batch_id: int) -> dict:
+def batch_status(session: Session, user: str, is_admin: bool, batch_id: uuid.UUID) -> dict:
     with session.begin():
         repo = BuildRepository(session)
         batch = repo.get_batch(batch_id)
@@ -107,7 +108,7 @@ def batch_status(session: Session, user: str, is_admin: bool, batch_id: int) -> 
                 "unpack": batch.unpack_report or {}}
 
 
-def after_build(build_id: int) -> None:
+def after_build(build_id: uuid.UUID) -> None:
     """Called by the worker after every build. The last build of a closed batch starts the comparison."""
     factory = build_service_factory()
     sweep_if_due(factory)
@@ -118,7 +119,7 @@ def after_build(build_id: int) -> None:
         _maybe_refine(factory, batch_id)
 
 
-def after_unpack(factory, batch_id: int) -> None:
+def after_unpack(factory, batch_id: uuid.UUID) -> None:
     """The ZIP of a batch has been read (or failed): if no build is left to wait for, the comparison may start."""
     try:
         _maybe_refine(factory, batch_id)
@@ -126,14 +127,14 @@ def after_unpack(factory, batch_id: int) -> None:
         log.error("batch %s: follow-up after unpack failed: %s", batch_id, type(exc).__name__)
 
 
-def _maybe_refine(factory, batch_id: int) -> None:
+def _maybe_refine(factory, batch_id: uuid.UUID) -> None:
     with factory() as session, session.begin():
         ready = BuildRepository(session).batch_ready_for_refinement(batch_id)
     if ready:  # the single worker thread runs it after the current job; claim_refinement lets only one run
         build_service._executor.submit(refine_batch, batch_id)
 
 
-def refine_batch(batch_id: int, factory=None, llm: Optional[Callable[[], PetitionLlmClient]] = petition_llm) -> None:
+def refine_batch(batch_id: uuid.UUID, factory=None, llm: Optional[Callable[[], PetitionLlmClient]] = petition_llm) -> None:
     """Compares the petitions of one batch kind by kind and rebuilds each with the wording that at least half of them share."""
     factory = factory or build_service_factory()
     try:
@@ -158,10 +159,10 @@ def refine_batch(batch_id: int, factory=None, llm: Optional[Callable[[], Petitio
         _finish(factory, batch_id, "not_needed", [])
 
 
-def group_for_comparison(builds: list[tuple[int, dict, list[str]]]) -> dict[tuple[str, str], list[tuple[int, list[str]]]]:
+def group_for_comparison(builds: list[tuple[uuid.UUID, dict, list[str]]]) -> dict[tuple[str, str], list[tuple[uuid.UUID, list[str]]]]:
     """Builds grouped by (petition type, language). An unrecognised kind is never pooled, and neither is a petition that
     repeats the text of another: a copy would count twice and push its own wording over the "shared" line."""
-    groups: dict[tuple[str, str], list[tuple[int, list[str]]]] = defaultdict(list)
+    groups: dict[tuple[str, str], list[tuple[uuid.UUID, list[str]]]] = defaultdict(list)
     for build_id, report, fingerprints in builds:
         identity = report.get("identity") or {}
         kind, language = identity.get("petition_type"), identity.get("language") or ""
@@ -171,12 +172,12 @@ def group_for_comparison(builds: list[tuple[int, dict, list[str]]]) -> dict[tupl
     return groups
 
 
-def _finish(factory, batch_id: int, status: str, report: list[dict]) -> None:
+def _finish(factory, batch_id: uuid.UUID, status: str, report: list[dict]) -> None:
     with factory() as session, session.begin():
         BuildRepository(session).finish_refinement(batch_id, status, report)
 
 
-def _rebuild(factory, build_id: int, common: set[str], group_size: int, llm) -> bool:
+def _rebuild(factory, build_id: uuid.UUID, common: set[str], group_size: int, llm) -> bool:
     """Builds the template again with the shared wording known. Skipped if the file's text is gone or the lawyer already
     saved or discarded the build in the meantime."""
     extracted = extract_cache.load(build_id)

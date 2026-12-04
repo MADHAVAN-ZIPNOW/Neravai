@@ -1,4 +1,5 @@
 """Read-only queries used to choose and download templates. ORM bindings only, no string SQL."""
+import uuid
 from dataclasses import dataclass
 from typing import Optional
 
@@ -14,7 +15,7 @@ RECORD_COLUMNS = (Template.id, Template.template_name, Template.version, Templat
 
 @dataclass(frozen=True)
 class TemplateRecord:
-    template_id: int
+    template_id: uuid.UUID
     template_name: str
     version: str
     status: str
@@ -43,7 +44,7 @@ class TemplateSelectionRepository:
         """Every template of this type in any status; the service decides which ones may be used."""
         return [_record(row) for row in self.session.execute(self.build_query(petition_type)).all()]
 
-    def get_record(self, template_id: int) -> Optional[TemplateRecord]:
+    def get_record(self, template_id: uuid.UUID) -> Optional[TemplateRecord]:
         stmt = select(*RECORD_COLUMNS).where(Template.id == template_id)
         row = self.session.execute(stmt).one_or_none()
         return _record(row) if row else None

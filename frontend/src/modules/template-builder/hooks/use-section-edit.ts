@@ -3,7 +3,7 @@ import { errorMessage } from '../../../lib/api-client';
 import { templateBuilderApi } from '../services/template-builder-api';
 
 interface SectionEditOptions {
-  buildId: number;
+  buildId: string;
   sectionId: string;
   /** Called after a save or a revert so the open build is fetched again and every tab shows the new text. */
   onChanged: () => void;

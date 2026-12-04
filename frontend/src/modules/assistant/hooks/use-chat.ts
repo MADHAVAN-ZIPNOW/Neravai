@@ -6,17 +6,17 @@ import type { CaseChanges, ChatDetail, ChatMessage, Notice } from '../types';
 export type Busy = 'idle' | 'loading' | 'sending' | 'generating' | 'saving' | 'exporting';
 
 /** The open chat: its messages, its case, and every action on them. */
-export function useChat(chatId: number | null, onListChanged: () => void, model?: string) {
+export function useChat(chatId: string | null, onListChanged: () => void, model?: string) {
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [busy, setBusy] = useState<Busy>('idle');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pendingText, setPendingText] = useState<ChatMessage | null>(null);
-  const latest = useRef<number | null>(chatId);
+  const latest = useRef<string | null>(chatId);
   latest.current = chatId;
   const modelRef = useRef(model);
   modelRef.current = model;
 
-  const load = useCallback(async (id: number) => {
+  const load = useCallback(async (id: string) => {
     try {
       const next = await assistantApi.getChat(id);
       if (latest.current === id) setDetail(next);
@@ -52,7 +52,7 @@ export function useChat(chatId: number | null, onListChanged: () => void, model?
   const send = useCallback(
     async (content: string) => {
       if (chatId === null) return;
-      setPendingText({ id: -1, role: 'user', content, created_at: new Date().toISOString() });
+      setPendingText({ id: 'pending', role: 'user', content, created_at: new Date().toISOString() });
       await run('sending', async () => {
         try {
           await assistantApi.sendMessage(chatId, content, modelRef.current);
@@ -89,7 +89,7 @@ export function useChat(chatId: number | null, onListChanged: () => void, model?
   );
 
   const selectTemplate = useCallback(
-    async (templateId: number) => {
+    async (templateId: string) => {
       if (!detail) return;
       await run('saving', async () => {
         await assistantApi.selectTemplate(detail.case.id, templateId);

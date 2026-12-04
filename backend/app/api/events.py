@@ -27,7 +27,11 @@ def events_after(last_id: int) -> List[dict]:
             "WHERE e.id > %s ORDER BY e.id LIMIT 200", (last_id,)).fetchall()
 
 
-@router.get("/events")
+@router.get("/events", summary="Stream job events live",
+    description=(
+        "Opens a server-sent event stream of ingestion job events as they happen, with keepalive comments while idle. Any signed-in user."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}})
 async def stream_events(request: Request):
     async def generate():
         last_id = await run_in_threadpool(newest_event_id)

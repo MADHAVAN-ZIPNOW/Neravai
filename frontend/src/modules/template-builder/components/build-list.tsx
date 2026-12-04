@@ -8,8 +8,8 @@ const ROW_HEIGHT = 68;
 
 interface BuildListProps {
   builds: BuildSummary[];
-  selectedId: number | null;
-  onSelect: (id: number) => void;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
 }
 
 export function BuildListView({ builds, selectedId, onSelect }: BuildListProps) {

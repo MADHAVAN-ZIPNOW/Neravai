@@ -5,6 +5,7 @@ from app.petition.services import chat_service
 from app.petition.services.assistant_replies import reply_language
 from app.petition.services.quick_facts import quick_parse
 from tests.petition.assistant_helpers import FakePetitionLlm, FakeSession, definition, facts, rec, wire
+from tests.petition.fakes import uid
 
 
 def quick_extract(text):
@@ -84,7 +85,7 @@ def test_the_only_divorce_template_is_used_when_the_request_is_general(monkeypat
     session, chat = start(monkeypatch, rec(1, status="draft"))
     reply = chat_service.send_message(session, FakePetitionLlm(facts()), "alice", chat.id, "I need a divorce petition.")
     case = session.cases[chat.case_id]
-    assert (case.template_id, case.petition_type, case.language) == (1, "divorce_contested_cruelty", "tamil")
+    assert (case.template_id, case.petition_type, case.language) == (uid(1), "divorce_contested_cruelty", "tamil")
     assert reply.assistant_message.content.startswith("I can help prepare a contested divorce petition")
 
 

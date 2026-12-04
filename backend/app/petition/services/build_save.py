@@ -1,6 +1,7 @@
 """The lawyer's steps after a build: adjust the details, save the draft as a stored template (a new template, a new
 variant or a new version), and approve it for use. Saving goes through the same template service and the same
 validation as the upload endpoint, so a built template is held to exactly the rules of a hand-made one."""
+import uuid
 import copy
 from dataclasses import asdict
 from typing import Optional
@@ -28,7 +29,7 @@ from app.petition.services.template_catalog import (InvalidJurisdiction, Invalid
 APPROVABLE = ("draft", "ready_for_legal_review")
 
 
-def edit_build(session: Session, user: str, build_id: int, is_admin: bool, request: BuildEditRequest) -> TemplateBuild:
+def edit_build(session: Session, user: str, build_id: uuid.UUID, is_admin: bool, request: BuildEditRequest) -> TemplateBuild:
     changes = request.model_dump(exclude_none=True)
     with session.begin():
         row = get_owned(session, user, build_id, is_admin)
@@ -107,7 +108,7 @@ def _document_for_save(draft: dict, final: dict, status: str) -> tuple[dict, Tem
     return raw, TemplateDocument.model_validate(raw)
 
 
-def save_build(session: Session, user: str, build_id: int, is_admin: bool, status: str) -> tuple[SaveResult, dict]:
+def save_build(session: Session, user: str, build_id: uuid.UUID, is_admin: bool, status: str) -> tuple[SaveResult, dict]:
     row = get_owned(session, user, build_id, is_admin)
     report = row.report or {}
     blockers = [f for f in report.get("flags", []) if f["severity"] == "blocker" and f["code"] != "duplicate_template"]
@@ -137,7 +138,7 @@ def save_build(session: Session, user: str, build_id: int, is_admin: bool, statu
     return result, final
 
 
-def publish_build(session: Session, user: str, build_id: int, is_admin: bool) -> SaveResult:
+def publish_build(session: Session, user: str, build_id: uuid.UUID, is_admin: bool) -> SaveResult:
     """One step for an upload that is NOT the same as a stored template: save it as the suggested new template, variant or
     version and approve it, so users can use it in production. Admin only (checked by the router). If the build is blocked
     or identical to a stored template, nothing is saved."""
@@ -146,7 +147,7 @@ def publish_build(session: Session, user: str, build_id: int, is_admin: bool) ->
     return result.model_copy(update={"status": "approved"})
 
 
-def approve_template(session: Session, actor: str, template_id: int) -> Template:
+def approve_template(session: Session, actor: str, template_id: uuid.UUID) -> Template:
     """A lawyer action: status approved, approved_by set (the database requires both together). Admin only (checked by the router)."""
     with session.begin():
         row = session.execute(select(Template).where(Template.id == template_id).with_for_update()).scalar_one_or_none()

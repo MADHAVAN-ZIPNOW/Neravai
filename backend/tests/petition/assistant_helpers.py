@@ -1,21 +1,23 @@
 """Builders and in-memory fakes for the assistant tests. No database, no network, no real model."""
 import io
 import json
+import uuid
 from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
+from app.petition.db.ids import new_id
 from app.petition.db.case_models import Case, ChatMessage, ChatSession, GeneratedDocument
 from app.petition.db.template_definition_repository import FieldDef, RuleDef, SectionDef, TemplateDefinition
 from app.petition.schemas.case_facts_schema import ExtractedFacts
-from tests.petition.fakes import FakeSelectionRepo, rec
+from tests.petition.fakes import FakeSelectionRepo, rec, uid  # noqa: F401 - uid is re-exported to the tests
 
 RAW = json.loads((Path(__file__).parent / "fixtures" / "divorce-template-v1.2.json").read_text(encoding="utf-8"))
 NAME, VERSION = "tn_divorce_contested_13_1_ia_tamil", "1.2"
 
 
-def definition(status: str = "draft", file_path: Optional[str] = None, template_id: int = 1,
+def definition(status: str = "draft", file_path: Optional[str] = None, template_id=1,
                extra_sections: tuple = ()) -> TemplateDefinition:
     """The v1.2 template as the renderer sees it."""
     sections = [SectionDef(s["section_id"], s["section_name"], s["section_order"], s["section_type"],
@@ -27,7 +29,7 @@ def definition(status: str = "draft", file_path: Optional[str] = None, template_
     rules = [RuleDef(r["condition_key"], r["condition_operator"], r["condition_value"], r["include_section_id"],
                      r["exclude_section_id"]) for r in RAW["conditional_logic"]]
     ai = frozenset(r["section_id"] for r in RAW["ai_generated_sections"])
-    return TemplateDefinition(template_id, NAME, VERSION, status, "Tamil Nadu, India - Sub Court", "Tamil", file_path,
+    return TemplateDefinition(uid(template_id), NAME, VERSION, status, "Tamil Nadu, India - Sub Court", "Tamil", file_path,
                               sections, fields, rules, ai)
 
 
@@ -74,7 +76,6 @@ class FakeSession:
         self.events, self.cases, self.chats, self.messages, self.documents = [], {}, {}, [], {}
         self.selection_repo = FakeSelectionRepo(records)
         self.definitions = definitions or {}
-        self.next_id = 1
 
     @contextmanager
     def begin(self):
@@ -91,9 +92,8 @@ class FakeSession:
     def flush(self):
         return None
 
-    def new_id(self) -> int:
-        self.next_id += 1
-        return self.next_id
+    def new_id(self) -> uuid.UUID:
+        return new_id()
 
 
 class FakeCaseRepo:

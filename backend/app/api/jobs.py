@@ -22,7 +22,7 @@ def with_failure(job: dict) -> dict:
     return {**job, "failure": summarize_failure(job["error_message"], job["current_stage"]) if failed else None}
 
 
-@router.get("/jobs")
+@router.get("/jobs", summary="List ingestion jobs", description="Lists ingestion jobs newest first, optionally filtered by status, with limit (capped at 200) and offset paging; failed jobs include a plain-language failure reason. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def list_jobs(status: Optional[str] = None, limit: int = 50, offset: int = 0):
     where, params = ("WHERE j.status = %s", [status]) if status else ("", [])
     with db() as conn:
@@ -33,7 +33,7 @@ def list_jobs(status: Optional[str] = None, limit: int = 50, offset: int = 0):
     return {"items": [with_failure(item) for item in items], "total": total}
 
 
-@router.get("/jobs/{job_id}")
+@router.get("/jobs/{job_id}", summary="Get ingestion job details", description="Returns one ingestion job with its stage events, processing errors and test results. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401. An unknown job_id answers 404.", responses={401: {"description": "Invalid credentials"}, 404: {"description": "Job not found"}})
 def get_job(job_id: int):
     with db() as conn:
         job = conn.execute(f"SELECT {JOB_COLUMNS} {JOB_FROM} WHERE j.id = %s", (job_id,)).fetchone()
@@ -51,7 +51,7 @@ def get_job(job_id: int):
     return {**with_failure(job), "events": events, "errors": errors, "tests": tests}
 
 
-@router.get("/documents/{document_id}/jobs")
+@router.get("/documents/{document_id}/jobs", summary="List jobs for document", description="Lists the ingestion jobs of every version of one document, newest first. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def document_jobs(document_id: int):
     with db() as conn:
         items = conn.execute(
@@ -59,7 +59,7 @@ def document_jobs(document_id: int):
     return {"items": items, "total": len(items)}
 
 
-@router.get("/pipeline/stages")
+@router.get("/pipeline/stages", summary="List pipeline stage names", description="Returns the names of the ingestion pipeline stages. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def pipeline_stages():
     from app.pipeline.stage_names import STAGE_NAMES
 

@@ -8,6 +8,7 @@ the next version (1.2 -> 1.3), status draft, with the same Word layout. An appro
 while a newer version of the template already exists (one fix draft waits for the admin at a time). An admin approves it like any
 template. Never fails the petition: any problem is logged by type only and the petition is delivered as usual.
 """
+import uuid
 import copy
 import logging
 import re
@@ -56,7 +57,7 @@ def _next_version(version: str, taken: set[str]) -> str:
     return f"{major}.{number}"
 
 
-def save_fix_version(session: Session, template_id: int, fixes: list[dict], values: dict, actor: str,
+def save_fix_version(session: Session, template_id: uuid.UUID, fixes: list[dict], values: dict, actor: str,
                      storage: Optional[LocalTemplateStorage] = None) -> Optional[str]:
     """The new draft version ("1.3") or None (no acceptable fix, a newer version already waiting, or any error)."""
     try:

@@ -4,6 +4,7 @@ import stat
 import sys
 from datetime import date
 
+from tests.petition.fakes import uid
 import pytest
 
 pytest.importorskip("docx")
@@ -212,11 +213,11 @@ def test_end_to_end_generation_stores_only_a_relative_path(monkeypatch, tmp_path
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("GENERATED_STORAGE_ROOT", str(tmp_path / "storage" / "generated"))
     template_file = LocalTemplateStorage().save_template_file(docx_template(), "tn_divorce_contested_13_1_ia_tamil", "1.2")
-    session = wire(monkeypatch, FakeSession(definitions={1: definition("draft", template_file)}))
+    session = wire(monkeypatch, FakeSession(definitions={uid(1): definition("draft", template_file)}))
     from tests.petition.assistant_helpers import FakeCaseRepo
     repo = FakeCaseRepo(session)
     case = repo.create_case("alice", complete_case_data())
-    case.template_id, case.template_version = 1, "1.2"
+    case.template_id, case.template_version = uid(1), "1.2"
     response = case_service.generate_document(session, "alice", case.id)
     stored = session.documents[response.document_id].file_path
     assert stored == f"generated/{case.id}/{response.document_id}.docx" and not stored.startswith("/")
@@ -232,10 +233,10 @@ def _generation_setup(monkeypatch, tmp_path, storage_root, extra=()):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("GENERATED_STORAGE_ROOT", str(tmp_path / "storage" / "generated"))
     template_file = LocalTemplateStorage().save_template_file(docx_template(), "tn_divorce_contested_13_1_ia_tamil", "1.2")
-    session = wire(monkeypatch, FakeSession(definitions={1: definition("draft", template_file, extra_sections=extra)}))
+    session = wire(monkeypatch, FakeSession(definitions={uid(1): definition("draft", template_file, extra_sections=extra)}))
     from tests.petition.assistant_helpers import FakeCaseRepo
     case = FakeCaseRepo(session).create_case("alice", complete_case_data())
-    case.template_id, case.template_version = 1, "1.2"
+    case.template_id, case.template_version = uid(1), "1.2"
     return session, case
 
 

@@ -1,5 +1,6 @@
 """Template builds: receive an uploaded petition, turn it into a draft template in the background, and report on it.
 Saving and approving are in build_save.py. No client text is ever logged; only ids, stages, counts and error types."""
+import uuid
 import hashlib
 import logging
 import os
@@ -37,7 +38,7 @@ class BuildError(Exception):
         self.status, self.message = status, message
 
 
-def run_in_background(build_id: int) -> None:
+def run_in_background(build_id: uuid.UUID) -> None:
     _executor.submit(run_build, build_id)
 
 
@@ -47,8 +48,8 @@ def clean_filename(name: str) -> str:
     return re.sub(r"[\x00-\x1f]", "", base).strip()[:120] or "petition"
 
 
-def store_upload(session: Session, user: str, filename: str, data: bytes, runner: Callable[[int], None] = run_in_background,
-                 batch_id: Optional[int] = None) -> tuple[TemplateBuild, bool, list[str]]:
+def store_upload(session: Session, user: str, filename: str, data: bytes, runner: Callable[[uuid.UUID], None] = run_in_background,
+                 batch_id: Optional[uuid.UUID] = None) -> tuple[TemplateBuild, bool, list[str]]:
     """Stores one uploaded petition and queues its build. Returns (build, created, notes). The same file (by hash, from any
     user) that is still wanted returns its existing build with created=False: no second build is made."""
     try:
@@ -70,11 +71,11 @@ def store_upload(session: Session, user: str, filename: str, data: bytes, runner
 
 
 def submit_build(session: Session, user: str, filename: str, data: bytes,
-                 runner: Callable[[int], None] = run_in_background, batch_id: Optional[int] = None) -> TemplateBuild:
+                 runner: Callable[[uuid.UUID], None] = run_in_background, batch_id: Optional[uuid.UUID] = None) -> TemplateBuild:
     return store_upload(session, user, filename, data, runner, batch_id)[0]
 
 
-def _register_text(factory, build_id: int, name: str, extracted) -> list[dict]:
+def _register_text(factory, build_id: uuid.UUID, name: str, extracted) -> list[dict]:
     """Hashes the extracted text (a PDF and a DOCX of one petition give the same hash), keeps a private copy for the batch
     comparison, and returns the review flags for an identical text or a repeated file name."""
     text_hash = hashlib.sha256(norm(" ".join(p.text for p in extracted.paras)).encode("utf-8")).hexdigest()
@@ -92,7 +93,7 @@ def _register_text(factory, build_id: int, name: str, extracted) -> list[dict]:
     return []
 
 
-def _archive_if_identical(factory, build_id: int, name: str, path: str, report: dict) -> None:
+def _archive_if_identical(factory, build_id: uuid.UUID, name: str, path: str, report: dict) -> None:
     """An identical petition (same text as another upload, or same wording as a stored template) is moved to the duplicates
     folder outside the database and its build is discarded, so it never sits in the review list as a blocked build."""
     codes = {f["code"] for f in report.get("flags", [])}
@@ -113,7 +114,7 @@ def _apply_notes(report: dict, notes: list[dict]) -> None:
         report["recommendation"] = "blocked"
 
 
-def _after_build(build_id: int) -> None:
+def _after_build(build_id: uuid.UUID) -> None:
     """Tells the batch (if any) that one more build finished. It never raises: this runs in the background worker."""
     try:
         from app.petition.services import batch_service
@@ -122,7 +123,7 @@ def _after_build(build_id: int) -> None:
         log.error("template build %s: batch follow-up failed: %s", build_id, type(exc).__name__)
 
 
-def _event_writer(build_id: int, factory) -> Callable[[str, str, str, int], None]:
+def _event_writer(build_id: uuid.UUID, factory) -> Callable[[str, str, str, int], None]:
     def write(stage: str, status: str, detail: str, duration_ms: int) -> None:
         with factory() as session, session.begin():
             repo = BuildRepository(session)
@@ -143,7 +144,7 @@ def _asker(client: Optional[PetitionLlmClient], write) -> ClauseAsker:
     return ClauseAsker(client)
 
 
-def run_build(build_id: int, llm: Optional[Callable[[], PetitionLlmClient]] = petition_llm, factory=None) -> None:
+def run_build(build_id: uuid.UUID, llm: Optional[Callable[[], PetitionLlmClient]] = petition_llm, factory=None) -> None:
     """The background job. It opens its own short database sessions and never raises."""
     from app.petition.api.template_deps import session_factory
 
@@ -191,15 +192,15 @@ def run_build(build_id: int, llm: Optional[Callable[[], PetitionLlmClient]] = pe
         _after_build(build_id)
 
 
-def _fail(factory, build_id: int, code: str, message: str) -> None:
+def _fail(factory, build_id: uuid.UUID, code: str, message: str) -> None:
     with factory() as session, session.begin():
         repo = BuildRepository(session)
         repo.add_event(build_id, "failed", "failed", message, 0)
         repo.fail(build_id, code, message)
 
 
-def retry_build(session: Session, user: str, build_id: int, is_admin: bool,
-                runner: Callable[[int], None] = run_in_background) -> TemplateBuild:
+def retry_build(session: Session, user: str, build_id: uuid.UUID, is_admin: bool,
+                runner: Callable[[uuid.UUID], None] = run_in_background) -> TemplateBuild:
     with session.begin():
         row = get_owned(session, user, build_id, is_admin)
         if row.status != "failed" or not row.source_path:
@@ -209,7 +210,7 @@ def retry_build(session: Session, user: str, build_id: int, is_admin: bool,
     return row
 
 
-def discard_build(session: Session, user: str, build_id: int, is_admin: bool) -> None:
+def discard_build(session: Session, user: str, build_id: uuid.UUID, is_admin: bool) -> None:
     with session.begin():
         row = get_owned(session, user, build_id, is_admin)
         if row.status in ("saved", "discarded"):
@@ -222,7 +223,7 @@ def discard_build(session: Session, user: str, build_id: int, is_admin: bool) ->
     source_storage.delete(source_path)
 
 
-def get_owned(session: Session, user: str, build_id: int, is_admin: bool) -> TemplateBuild:
+def get_owned(session: Session, user: str, build_id: uuid.UUID, is_admin: bool) -> TemplateBuild:
     row = BuildRepository(session).get(build_id)
     if row is None or (not is_admin and row.created_by != user):
         raise BuildError(404, "Not found")

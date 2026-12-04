@@ -1,5 +1,6 @@
 """A lawyer's hand edits to one section of a build before saving. An edit may only use placeholders the template already
 has, and may not bring a date, phone, ID or address back in: the same promise the builder itself keeps."""
+import uuid
 import copy
 from sqlalchemy.orm import Session
 
@@ -40,14 +41,14 @@ def apply_edits(draft: dict, edits: dict) -> dict:
     return out
 
 
-def _editable(session: Session, user: str, build_id: int, is_admin: bool):
+def _editable(session: Session, user: str, build_id: uuid.UUID, is_admin: bool):
     row = get_owned(session, user, build_id, is_admin)
     if row.status != "ready_for_review":
         raise BuildError(409, "Only a build that is ready for review can be changed")
     return row
 
 
-def edit_section(session: Session, user: str, build_id: int, is_admin: bool, section_id: str, text: str) -> None:
+def edit_section(session: Session, user: str, build_id: uuid.UUID, is_admin: bool, section_id: str, text: str) -> None:
     with session.begin():
         row = _editable(session, user, build_id, is_admin)
         sections = (row.draft_json or {}).get("document_structure", [])
@@ -60,7 +61,7 @@ def edit_section(session: Session, user: str, build_id: int, is_admin: bool, sec
         BuildRepository(session).set_decisions(build_id, decisions)
 
 
-def revert_section(session: Session, user: str, build_id: int, is_admin: bool, section_id: str) -> None:
+def revert_section(session: Session, user: str, build_id: uuid.UUID, is_admin: bool, section_id: str) -> None:
     with session.begin():
         row = _editable(session, user, build_id, is_admin)
         decisions = dict(row.decisions or {})

@@ -1,4 +1,5 @@
 """Loads one stored template (sections, fields, rules) as plain read-only objects for the renderer."""
+import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -42,7 +43,7 @@ class RuleDef:
 
 @dataclass(frozen=True)
 class TemplateDefinition:
-    template_id: int
+    template_id: uuid.UUID
     name: str
     version: str
     status: str
@@ -59,7 +60,7 @@ class TemplateDefinitionRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def load(self, template_id: int) -> Optional[TemplateDefinition]:
+    def load(self, template_id: uuid.UUID) -> Optional[TemplateDefinition]:
         template = self.session.get(Template, template_id)
         if template is None:
             return None

@@ -36,7 +36,7 @@ function RailIcon() {
 
 /** Chat history as a slim, collapsible rail (Copilot style): new chat on top, then the chats, newest first. */
 export function HistoryRail({ chats, activeId, busy, onSelect, onNew }: {
-  chats: ChatSummary[]; activeId: number | null; busy: boolean; onSelect: (id: number) => void; onNew: () => void;
+  chats: ChatSummary[]; activeId: string | null; busy: boolean; onSelect: (id: string) => void; onNew: () => void;
 }) {
   const [open, setOpen] = useState(startOpen);
   const toggle = () => {

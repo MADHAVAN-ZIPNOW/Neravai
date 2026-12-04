@@ -33,9 +33,9 @@ export function AssistantPage() {
   const { credentials } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const chatParam = Number(params.get('chat'));
-  const activeId = Number.isInteger(chatParam) && chatParam > 0 ? chatParam : null;
-  const open = useCallback((id: number | null) => navigate(id ? `/assistant?chat=${id}` : '/assistant', { replace: true }), [navigate]);
+  const chatParam = params.get('chat');
+  const activeId = chatParam && /^[0-9a-fA-F-]{36}$/.test(chatParam) ? chatParam : null;
+  const open = useCallback((id: string | null) => navigate(id ? `/assistant?chat=${id}` : '/assistant', { replace: true }), [navigate]);
 
   const sessions = useSharedChatSessions();
   const model = useModelStatus();

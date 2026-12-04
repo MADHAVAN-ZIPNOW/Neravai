@@ -11,6 +11,7 @@ from app.petition.api.template_deps import require_template_reader
 from app.petition.schemas.template_select_schema import ClassifyRequest, SelectRequest
 from app.petition.services.local_template_storage import LocalTemplateStorage
 from tests.petition.fakes import FakeSelectionRepo, rec
+from tests.petition.fakes import uid
 
 ADMIN = {"username": "root", "role": "admin"}
 UPLOADER = {"username": "lena", "role": "uploader"}
@@ -39,7 +40,7 @@ def stored_file(storage_root, docx_bytes):
 # select endpoint
 def test_select_endpoint_returns_the_documented_answers(monkeypatch):
     out = select(monkeypatch, rec()).model_dump(exclude_none=True)
-    assert out["status"] == "template_selected" and out["template"]["template_id"] == 1
+    assert out["status"] == "template_selected" and out["template"]["template_id"] == uid(1)
     assert select(monkeypatch).model_dump(exclude_none=True)["status"] == "template_not_found"
 
 
@@ -80,7 +81,7 @@ def test_viewers_cannot_download():
 # 15 authenticated download
 def test_authenticated_download_streams_the_private_file(monkeypatch, storage_root, docx_bytes):
     use_repo(monkeypatch, rec(file_path=stored_file(storage_root, docx_bytes)))
-    response = template_download.download_template(1, session=object(), user=UPLOADER)
+    response = template_download.download_template(uid(1), session=object(), user=UPLOADER)
     assert isinstance(response, FileResponse)
     assert str(response.path).endswith(f"{NAME}_v{VERSION}.docx")
     assert 'filename="tn_divorce_contested_13_1_ia_tamil_v1.2.docx"' in response.headers["content-disposition"]
@@ -90,7 +91,7 @@ def test_authenticated_download_streams_the_private_file(monkeypatch, storage_ro
 
 def test_download_filename_never_comes_from_the_stored_path(monkeypatch, storage_root, docx_bytes):
     use_repo(monkeypatch, rec(file_path=stored_file(storage_root, docx_bytes)))
-    assert "templates/" not in template_download.download_template(1, session=object(), user=ADMIN).headers[
+    assert "templates/" not in template_download.download_template(uid(1), session=object(), user=ADMIN).headers[
         "content-disposition"]
 
 
@@ -98,9 +99,9 @@ def test_download_filename_never_comes_from_the_stored_path(monkeypatch, storage
 def test_only_admins_may_download_unapproved_templates(monkeypatch, storage_root, docx_bytes):
     use_repo(monkeypatch, rec(status="draft", file_path=stored_file(storage_root, docx_bytes)))
     with pytest.raises(HTTPException) as caught:
-        template_download.download_template(1, session=object(), user=UPLOADER)
+        template_download.download_template(uid(1), session=object(), user=UPLOADER)
     assert caught.value.status_code == 403
-    assert isinstance(template_download.download_template(1, session=object(), user=ADMIN), FileResponse)
+    assert isinstance(template_download.download_template(uid(1), session=object(), user=ADMIN), FileResponse)
 
 
 def test_download_unknown_template_is_404(monkeypatch, storage_root):
@@ -114,14 +115,14 @@ def test_download_unknown_template_is_404(monkeypatch, storage_root):
 def test_download_with_no_file_on_disk_is_404(monkeypatch, storage_root):
     use_repo(monkeypatch, rec())
     with pytest.raises(HTTPException) as caught:
-        template_download.download_template(1, session=object(), user=ADMIN)
+        template_download.download_template(uid(1), session=object(), user=ADMIN)
     assert caught.value.status_code == 404 and caught.value.detail == "Template file not found"
 
 
 def test_download_of_a_template_without_a_path_is_404(monkeypatch, storage_root):
     use_repo(monkeypatch, rec(file_path=""))
     with pytest.raises(HTTPException) as caught:
-        template_download.download_template(1, session=object(), user=ADMIN)
+        template_download.download_template(uid(1), session=object(), user=ADMIN)
     assert caught.value.status_code == 404
 
 
@@ -130,7 +131,7 @@ def test_download_of_a_template_without_a_path_is_404(monkeypatch, storage_root)
 def test_download_refuses_a_stored_path_that_escapes_the_root(monkeypatch, storage_root, bad_path):
     use_repo(monkeypatch, rec(file_path=bad_path))
     with pytest.raises(HTTPException) as caught:
-        template_download.download_template(1, session=object(), user=ADMIN)
+        template_download.download_template(uid(1), session=object(), user=ADMIN)
     assert caught.value.status_code == 500 and "etc" not in str(caught.value.detail)
 
 
@@ -138,7 +139,7 @@ def test_download_refuses_a_stored_path_that_escapes_the_root(monkeypatch, stora
 def test_download_hides_database_errors(monkeypatch, storage_root):
     use_repo(monkeypatch, error=OperationalError("SELECT 1", {}, Exception("secret dsn")))
     with pytest.raises(HTTPException) as caught:
-        template_download.download_template(1, session=object(), user=ADMIN)
+        template_download.download_template(uid(1), session=object(), user=ADMIN)
     assert caught.value.status_code == 503 and "secret" not in str(caught.value.detail)
 
 

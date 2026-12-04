@@ -1,5 +1,6 @@
 """Compares a new template with the stored ones of the same kind, to suggest whether it is a new version of an existing
 template, a new variant (a different way of writing the same petition), or a brand-new template. Pure functions."""
+import uuid
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -15,7 +16,7 @@ SHINGLE = 3
 
 @dataclass(frozen=True)
 class Candidate:
-    template_id: int
+    template_id: uuid.UUID
     template_name: str
     version: str
     variant_label: Optional[str]
@@ -26,7 +27,7 @@ class Candidate:
 class Suggestion:
     decision: str  # 'duplicate', 'new_version', 'new_variant' or 'new_template'
     similarity: float = 0.0
-    base_template_id: Optional[int] = None
+    base_template_id: Optional[uuid.UUID] = None
     base_template_name: Optional[str] = None
     base_version: Optional[str] = None
     changes: list[dict] = field(default_factory=list)

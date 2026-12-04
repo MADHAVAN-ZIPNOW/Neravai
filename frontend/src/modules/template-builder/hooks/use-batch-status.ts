@@ -17,7 +17,7 @@ export function isBatchBusy(status: BatchStatus): boolean {
 }
 
 /** Counts and comparison progress of one batch; refreshes every ~3 s while it is busy. */
-export function useBatchStatus(batchId: number | null) {
+export function useBatchStatus(batchId: string | null) {
   return usePolledData<BatchStatus | null>(
     () => (batchId === null ? Promise.resolve(null) : templateBuilderApi.batch(batchId)),
     (status) => status !== null && isBatchBusy(status),

@@ -4,6 +4,7 @@ Every path is built from a validated template name and version, never from user 
 stores only the relative path, e.g. templates/<name>/v1.2/<name>_v1.2.docx, which is relative to the parent
 of TEMPLATE_STORAGE_ROOT (so the first path part is the root directory's own name).
 """
+import uuid
 import io
 import os
 import re
@@ -118,7 +119,7 @@ class LocalTemplateStorage:
             raise InvalidTemplatePath("path resolves outside the template storage root")
         return resolved
 
-    def get_template_file_path(self, template_id: int, lookup: Callable[[int], Optional[str]]) -> Path:
+    def get_template_file_path(self, template_id: uuid.UUID, lookup: Callable[[uuid.UUID], Optional[str]]) -> Path:
         """lookup(template_id) returns the stored relative path (from the database) or None."""
         relative = lookup(template_id)
         if not relative:

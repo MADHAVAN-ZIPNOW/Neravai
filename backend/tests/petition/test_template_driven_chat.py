@@ -5,6 +5,7 @@ import pytest
 from app.petition.db.template_definition_repository import FieldDef, SectionDef, TemplateDefinition
 from app.petition.services import chat_service
 from tests.petition.assistant_helpers import FakePetitionLlm, FakeSession, facts, rec, wire
+from tests.petition.fakes import uid
 
 
 def field(key, label, kind="text", required=True):
@@ -20,7 +21,7 @@ BAIL_FIELDS = [field("accused_name", "Accused name"), field("fir_number", "FIR n
 def bail_definition(extra=()):
     fields = BAIL_FIELDS + list(extra)
     sections = [SectionDef("body", "Body", 1, "variable_text", "{{accused_name}} FIR {{fir_number}} {{police_station}} {{court_city}}", None, None)]
-    return TemplateDefinition(7, "tn_bail_english", "1.0", "approved", "Tamil Nadu, India - Sub Court", "English", None, sections,
+    return TemplateDefinition(uid(7), "tn_bail_english", "1.0", "approved", "Tamil Nadu, India - Sub Court", "English", None, sections,
                               fields, [], frozenset({"grounds_section"}))
 
 
@@ -43,7 +44,7 @@ def development(monkeypatch):
 
 def start(monkeypatch, definition=None):
     record = rec(7, "tn_bail_english", status="approved", petition_type="bail", language="English")
-    session = wire(monkeypatch, FakeSession([record], {7: definition or bail_definition()}))
+    session = wire(monkeypatch, FakeSession([record], {uid(7): definition or bail_definition()}))
     return session, chat_service.create_chat(session, "alice", None)
 
 
@@ -57,7 +58,7 @@ def test_the_chat_asks_for_the_bail_templates_own_missing_fields_and_reads_the_a
     reply = say(session, chat, model, "Bail petition for Tamil Nadu in English. The accused is Ramesh, FIR 123/2020 at Anna Nagar police station.")
     text = reply.assistant_message.content
     case = session.cases[chat.case_id]
-    assert case.template_id == 7 and case.case_data["fields"]["accused_name"] == "Ramesh"
+    assert case.template_id == uid(7) and case.case_data["fields"]["accused_name"] == "Ramesh"
     assert "Accused name: Ramesh" in text and "FIR number: 123/2020" in text
     assert "Arrest date" in text and "Court city" in text and "Accused name\n" not in text  # only what is still missing is asked
     assert "Grounds text" not in text  # a field the lawyer never types is not asked

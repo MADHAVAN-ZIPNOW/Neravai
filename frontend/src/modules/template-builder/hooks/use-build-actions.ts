@@ -4,8 +4,8 @@ import { templateBuilderApi } from '../services/template-builder-api';
 import type { BuildChanges, SaveStatus } from '../types';
 
 interface ActionOptions {
-  buildId: number;
-  templateId: number | null;
+  buildId: string;
+  templateId: string | null;
   /** Called after any change so lists and the open build are refetched. */
   onChanged: () => void;
   /** Called after the build was discarded (the review panel should close). */

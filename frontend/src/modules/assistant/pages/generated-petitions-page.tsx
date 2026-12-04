@@ -36,7 +36,7 @@ export function GeneratedPetitionsPage() {
     void load();
   }, [load]);
 
-  async function download(id: number, format: Format) {
+  async function download(id: string, format: Format) {
     setBusyId(`${id}-${format}`);
     setDownloadError(null);
     try {

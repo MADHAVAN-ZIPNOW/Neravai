@@ -7,6 +7,7 @@ from app.petition.services import case_service, chat_service
 from app.petition.services.petition_llm_client import PetitionLlmUnavailable
 from tests.petition.assistant_helpers import (FakePetitionLlm, FakeSession, complete_case_data, definition, facts, rec,
                                      wire)
+from tests.petition.fakes import uid
 
 CRUELTY = dict(petition_type="contested divorce petition for cruelty", jurisdiction="Tamil Nadu", language="tamil",
                grounds=["cruelty"], petitioner={"full_name": "Meena", "age": 40})
@@ -33,7 +34,7 @@ def test_first_message_selects_the_exact_template(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="approved"))
     reply = say(session, chat, FakePetitionLlm(facts(**CRUELTY)))
     case = session.cases[chat.case_id]
-    assert (case.template_id, case.template_version, case.petition_type) == (1, "1.2", "divorce_contested_cruelty")
+    assert (case.template_id, case.template_version, case.petition_type) == (uid(1), "1.2", "divorce_contested_cruelty")
     assert (case.jurisdiction, case.language) == ("Tamil Nadu, India - Sub Court", "tamil")
     assert reply.case.template.template_name == "tn_divorce_contested_13_1_ia_tamil" and "I can help prepare a contested divorce petition" in reply.assistant_message.content
 
@@ -42,7 +43,7 @@ def test_first_message_selects_the_exact_template(monkeypatch):
 def test_a_different_state_falls_back_to_the_same_language(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="approved", jurisdiction="Kerala, India - Sub Court"))
     say(session, chat, FakePetitionLlm(facts(**CRUELTY)))
-    assert session.cases[chat.case_id].template_id == 1
+    assert session.cases[chat.case_id].template_id == uid(1)
 
 
 # 8 multiple matches: the default variant is used without asking; the others are shown only on request
@@ -51,19 +52,19 @@ def test_several_variants_use_the_default_without_asking_and_the_others_are_offe
     model = FakePetitionLlm(facts(**CRUELTY))
     reply = say(session, chat, model)
     case = session.cases[chat.case_id]
-    assert (case.template_id, case.status) == (1, "collecting") and reply.case.template.template_id == 1
+    assert (case.template_id, case.status) == (uid(1), "collecting") and reply.case.template.template_id == uid(1)
     assert "More than one template fits" not in reply.assistant_message.content and "Which template" not in reply.assistant_message.content
     assert "I used the '" in reply.assistant_message.content and 'Say "another version"' in reply.assistant_message.content
     other = say(session, chat, model, "another version")
     assert "2. " not in other.assistant_message.content and "1. tn b" in other.assistant_message.content
     say(session, chat, model, "1")
-    assert session.cases[chat.case_id].template_id == 2
+    assert session.cases[chat.case_id].template_id == uid(2)
 
 
 def test_an_approved_variant_is_the_default_over_a_draft(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", status="draft"), rec(2, "tn_b", status="approved"))
     say(session, chat, FakePetitionLlm(facts(**CRUELTY)))
-    assert session.cases[chat.case_id].template_id == 2
+    assert session.cases[chat.case_id].template_id == uid(2)
 
 
 # 9 no match
@@ -71,7 +72,7 @@ def test_no_matching_template_asks_the_user_to_choose_or_upload(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_bail", status="approved", petition_type="bail"))
     reply = say(session, chat, FakePetitionLlm(facts(**CRUELTY)))
     assert reply.case.status == "no_template" and "choose a template from the list, or upload one" in reply.assistant_message.content
-    assert [t.template_id for t in reply.case.template_options] == [1]
+    assert [t.template_id for t in reply.case.template_options] == [uid(1)]
 
 
 def test_a_template_outside_the_allowed_list_cannot_be_chosen(monkeypatch):
@@ -105,7 +106,7 @@ def test_drafts_are_allowed_only_in_development_and_test(monkeypatch, env, allow
     monkeypatch.setenv("APP_ENV", env)
     session, chat = start(monkeypatch, rec(1, status="draft"))
     say(session, chat, FakePetitionLlm(facts(**CRUELTY)))
-    assert (session.cases[chat.case_id].template_id == 1) is allowed
+    assert (session.cases[chat.case_id].template_id == uid(1)) is allowed
 
 
 # asks only for what is missing
@@ -122,7 +123,7 @@ def test_the_reply_asks_only_for_missing_details(monkeypatch):
 def test_a_complete_case_offers_to_generate(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="approved"))
     case = session.cases[chat.case_id]
-    case.case_data, case.template_id, case.template_version, case.petition_type = complete_case_data(), 1, "1.2", "x"
+    case.case_data, case.template_id, case.template_version, case.petition_type = complete_case_data(), uid(1), "1.2", "x"
     reply = say(session, chat, FakePetitionLlm(facts()))
     assert READY in reply.assistant_message.content and reply.case.can_generate and case.status == "ready"
 
@@ -172,7 +173,7 @@ def test_the_chat_history_is_saved_in_order_and_can_be_cleared(monkeypatch):
     detail = chat_service.get_chat_detail(session, "alice", chat.id)
     assert [(m.role, m.content) for m in detail.messages if m.role == "user"] == [("user", "First message"), ("user", "Second message")]
     assert [m.role for m in detail.messages] == ["user", "assistant", "user", "assistant"]
-    assert detail.chat.case_id == chat.case_id and detail.case.template.template_id == 1
+    assert detail.chat.case_id == chat.case_id and detail.case.template.template_id == uid(1)
     chat_service.clear_chat(session, "alice", chat.id)
     after = chat_service.get_chat_detail(session, "alice", chat.id)
     assert after.messages == [] and after.case.template is not None  # the case details stay
@@ -248,9 +249,9 @@ def test_adding_children_turns_the_children_flag_on(monkeypatch):
 def test_changing_the_jurisdiction_selects_again(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="approved"), rec(2, "ker_tpl", status="approved", jurisdiction="Kerala, India - Sub Court"))
     say(session, chat, FakePetitionLlm(facts(**{**CRUELTY, "jurisdiction": "Kerala"})))
-    assert session.cases[chat.case_id].template_id == 2
+    assert session.cases[chat.case_id].template_id == uid(2)
     case_service.edit_case(session, "alice", chat.case_id, {"jurisdiction": "Tamil Nadu"})
-    assert session.cases[chat.case_id].template_id == 1
+    assert session.cases[chat.case_id].template_id == uid(1)
 
 
 # 8 logging
@@ -296,7 +297,7 @@ def test_a_question_with_only_one_possible_answer_is_never_asked(monkeypatch):
     session, chat = start(monkeypatch, rec(1, status="approved"))
     reply = say(session, chat, FakePetitionLlm(facts(petitioner={"full_name": "Meena"})))
     assert "Reply with the number" not in reply.assistant_message.content
-    assert session.cases[chat.case_id].template_id == 1  # the only petition, state and language were used
+    assert session.cases[chat.case_id].template_id == uid(1)  # the only petition, state and language were used
 
 
 def test_the_divorce_template_also_reads_its_other_fields_from_the_chat(monkeypatch):

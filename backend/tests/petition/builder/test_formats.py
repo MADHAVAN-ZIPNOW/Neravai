@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 
 import fitz
+from tests.petition.fakes import uid
 import pytest
 from docx import Document
 
@@ -211,6 +212,7 @@ def test_every_kind_has_a_stored_extension(tmp_path, monkeypatch):
     assert source_storage.extension_for("image", png_bytes()) == "png"
     assert source_storage.extension_for("image", b"\xff\xd8\xff\xe0 data") == "jpg"
     for build_id, extension in enumerate(source_storage.EXTENSIONS, start=1):
+        build_id = uid(build_id)
         relative = source_storage.write(build_id, extension, b"data")
         assert relative == f"builds/{build_id}/source.{extension}" and source_storage.read(relative) == b"data"
         source_storage.delete(relative)
@@ -219,10 +221,10 @@ def test_every_kind_has_a_stored_extension(tmp_path, monkeypatch):
 
 def test_write_accepts_a_kind_and_picks_the_picture_extension(tmp_path, monkeypatch):
     monkeypatch.setenv("BUILDER_STORAGE_ROOT", str(tmp_path / "builds"))
-    assert source_storage.write(3, "image", png_bytes()) == "builds/3/source.png"
-    assert source_storage.write(4, "txt", b"hello there, a plain text file") == "builds/4/source.txt"
+    assert source_storage.write(uid(3), "image", png_bytes()) == f"builds/{uid(3)}/source.png"
+    assert source_storage.write(uid(4), "txt", b"hello there, a plain text file") == f"builds/{uid(4)}/source.txt"
     with pytest.raises(ValueError):
-        source_storage.write(5, "image", b"not a picture at all")
+        source_storage.write(uid(5), "image", b"not a picture at all")
 
 
 def test_path_safety_is_unchanged_for_the_new_extensions(tmp_path, monkeypatch):
@@ -231,7 +233,7 @@ def test_path_safety_is_unchanged_for_the_new_extensions(tmp_path, monkeypatch):
                 "builds/7/other.png", "/abs/source.png", "builds/7/source.png/extra"):
         with pytest.raises(ValueError):
             source_storage.read(bad)
-    for extension, build_id in (("exe", 7), ("svg", 7), ("png", 0), ("png", -1), ("png", True)):
+    for extension, build_id in (("exe", uid(7)), ("svg", uid(7)), ("png", 0), ("png", 7), ("png", True)):
         with pytest.raises(ValueError):
             source_storage.relative_path(build_id, extension)
     source_storage.delete("../../nonsense")  # never raises

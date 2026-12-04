@@ -8,13 +8,13 @@ import type { TemplateSummary } from '../types';
 interface TemplatePickerProps {
   options: TemplateSummary[];
   disabled: boolean;
-  onPick: (templateId: number) => void;
+  onPick: (templateId: string) => void;
 }
 
 /** One row: variant label, description, language/jurisdiction and (when older ones exist) a version selector. */
-function OptionRow({ option, disabled, onPick }: { option: TemplateSummary; disabled: boolean; onPick: (id: number) => void }) {
+function OptionRow({ option, disabled, onPick }: { option: TemplateSummary; disabled: boolean; onPick: (id: string) => void }) {
   const older = option.older_versions ?? [];
-  const [chosenId, setChosenId] = useState<number>(option.template_id);
+  const [chosenId, setChosenId] = useState<string>(option.template_id);
   const title = option.variant_label || option.template_name;
 
   return (
@@ -38,7 +38,7 @@ function OptionRow({ option, disabled, onPick }: { option: TemplateSummary; disa
           <select
             aria-label="Template version"
             value={chosenId}
-            onChange={(event) => setChosenId(Number(event.target.value))}
+            onChange={(event) => setChosenId(event.target.value)}
             className="min-h-11 rounded-md border border-slate-300 bg-white px-2 text-sm"
           >
             <option value={option.template_id}>v{option.version} (newest)</option>

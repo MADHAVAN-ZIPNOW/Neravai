@@ -29,7 +29,11 @@ def parse_vector(text: str) -> List[float]:
     return [float(part) for part in text.strip("[]").split(",")]
 
 
-@router.get("/{document_id}/chunks/{chunk_id}/vector")
+@router.get("/{document_id}/chunks/{chunk_id}/vector", summary="Get a chunk embedding vector",
+    description=(
+        "Returns the stored embedding of one chunk with summary numbers and its three most similar chunks. Any signed-in user; answers 404 if the chunk has no stored vector."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 404: {"description": "This chunk has no stored vector."}})
 def get_chunk_vector(document_id: int, chunk_id: int):
     """The stored embedding of one chunk, summary numbers, and its three most similar chunks."""
     with db() as conn:

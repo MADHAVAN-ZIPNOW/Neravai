@@ -52,14 +52,22 @@ class ReplyResponse(BaseModel):
     sources: List[Source] = Field(default_factory=list, description="the pages behind the [n] markers in the reply, in order")
 
 
-@router.post("/intent", response_model=IntentResponse)
+@router.post("/intent", response_model=IntentResponse, summary="Classify a chat message intent",
+    description=(
+        "Decides whether one message wants a petition drafted, a question about the documents, or general conversation. Any signed-in user; send the message, whether a petition is in progress and an optional model."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 422: {"description": "Invalid request body."}})
 def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> IntentResponse:
     use_model(request.model)
     intent, source = classify(request.message, request.drafting, claude_router())
     return IntentResponse(intent=intent, source=source)
 
 
-@router.post("/reply", response_model=ReplyResponse)
+@router.post("/reply", response_model=ReplyResponse, summary="Get a general chat reply",
+    description=(
+        "Returns a general reply from Claude that sees the recent conversation, with numbered sources for the [n] markers. Any signed-in user; answers 503 when Claude cannot be reached."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 422: {"description": "Invalid request body."}, 503: {"description": "Claude is unavailable."}})
 def chat_reply(request: ReplyRequest, _user: dict = Depends(current_user)) -> ReplyResponse:
     use_model(request.model)
     try:

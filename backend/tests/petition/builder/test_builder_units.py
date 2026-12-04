@@ -1,6 +1,7 @@
 """Unit tests for the small parts of the template builder. Pure Python: no database, no model, no network."""
 import os
 
+from tests.petition.fakes import uid
 import pytest
 
 from app.petition.builder import source_storage
@@ -149,15 +150,15 @@ def test_only_real_pdf_and_docx_files_are_accepted():
 
 def test_source_files_live_under_the_build_number_only(tmp_path, monkeypatch):
     monkeypatch.setenv("BUILDER_STORAGE_ROOT", str(tmp_path / "builds"))
-    relative = source_storage.write(7, "docx", b"data")
-    assert relative == "builds/7/source.docx" and source_storage.read(relative) == b"data"
+    relative = source_storage.write(uid(7), "docx", b"data")
+    assert relative == f"builds/{uid(7)}/source.docx" and source_storage.read(relative) == b"data"
     for bad in ("builds/../etc/passwd", "builds/7/../../x", "/abs/path", "builds/x/source.docx", "builds/7/other.docx"):
         with pytest.raises(ValueError):
             source_storage.read(bad)
     with pytest.raises(ValueError):
-        source_storage.write(7, "exe", b"x")
+        source_storage.write(uid(7), "exe", b"x")
     source_storage.delete(relative)
-    assert not os.path.exists(tmp_path / "builds" / "7")
+    assert not os.path.exists(tmp_path / "builds" / str(uid(7)))
     source_storage.delete("../../nonsense")  # never raises
 
 

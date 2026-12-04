@@ -1,16 +1,22 @@
 """Test doubles. The fake repository answers like the real one: all statuses for one petition type."""
-from typing import Optional
+import uuid
+from typing import Optional, Union
 
 from app.petition.db.template_selection_repository import TemplateRecord
 
 TN_SUB = "Tamil Nadu, India - Sub Court"
 
 
-def rec(template_id: int = 1, name: str = "tn_divorce_contested_13_1_ia_tamil", version: str = "1.2",
+def uid(n: Union[int, uuid.UUID]) -> uuid.UUID:
+    """Ids are UUIDs. Tests name a row by a small number; the same number always gives the same UUID."""
+    return n if isinstance(n, uuid.UUID) else uuid.UUID(int=n)
+
+
+def rec(template_id: Union[int, uuid.UUID] = 1, name: str = "tn_divorce_contested_13_1_ia_tamil", version: str = "1.2",
         status: str = "approved", petition_type: str = "divorce_contested_cruelty", jurisdiction: str = TN_SUB,
         language: str = "Tamil", file_path: Optional[str] = None) -> TemplateRecord:
     path = file_path if file_path is not None else f"templates/{name}/v{version}/{name}_v{version}.docx"
-    return TemplateRecord(template_id, name, version, status, petition_type, jurisdiction, language, path)
+    return TemplateRecord(uid(template_id), name, version, status, petition_type, jurisdiction, language, path)
 
 
 class FakeSelectionRepo:

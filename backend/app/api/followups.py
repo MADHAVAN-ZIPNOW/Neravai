@@ -54,7 +54,11 @@ def parse(text: str) -> List[str]:
     return [re.sub(r"^[\s\-\*\d\.\)]+", "", line).strip() for line in text.splitlines() if "?" in line or "?" in line]
 
 
-@router.post("/followups", response_model=FollowUpResponse)
+@router.post("/followups", response_model=FollowUpResponse, summary="Suggest follow-up questions",
+    description=(
+        "Returns up to three short follow-up questions for a question and its answer. Any signed-in user; if Claude fails the answer is an empty list rather than an error."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 422: {"description": "Invalid request body."}})
 def followups(request: FollowUpRequest, _user: dict = Depends(current_user)) -> FollowUpResponse:
     options = subscription_options(MODEL, SYSTEM, "low", tools=(), max_turns=2)
     prompt = f"User's question:\n{request.question}\n\nAssistant's answer:\n{request.answer}\n\nThe {COUNT} follow-up questions as a JSON array:"

@@ -1,4 +1,5 @@
 """Pydantic v2 schemas for the petition-template JSON (version 1.2 shape) and the upload response."""
+import uuid
 from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -168,7 +169,7 @@ class CheckResult(BaseModel):
 
 
 class SaveResult(BaseModel):
-    template_id: int
+    template_id: uuid.UUID
     template_name: str
     version: str
     status: TemplateStatus

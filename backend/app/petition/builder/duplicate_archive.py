@@ -2,6 +2,7 @@
 outside it (on the Windows drive: F:\Lawyer Ai\data\template-duplicates) and the build is discarded. Nothing is deleted
 for good, so the lawyer can still open the file in File Explorer. Archiving never raises: if the folder cannot be written the
 build simply stays blocked as before."""
+import uuid
 import logging
 import os
 import shutil
@@ -18,7 +19,7 @@ def folder() -> Path:
     return Path(os.environ.get("BUILDER_DUPLICATES_DIR") or DEFAULT_DIR)
 
 
-def archive(source_path: str, build_id: int, original_name: str, reason: str) -> bool:
+def archive(source_path: str, build_id: uuid.UUID, original_name: str, reason: str) -> bool:
     """Copies the stored petition into <folder>/<today>/ and returns True when the copy is safely there."""
     try:
         source = source_storage._absolute(source_path)  # noqa: SLF001 - the storage module owns the path rules

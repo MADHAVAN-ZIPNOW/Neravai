@@ -1,21 +1,21 @@
 type MessageRole = 'user' | 'assistant' | 'system';
 
 export interface ChatSummary {
-  id: number;
-  case_id: number;
+  id: string;
+  case_id: string;
   title: string;
   updated_at: string;
 }
 
 export interface ChatMessage {
-  id: number;
+  id: string;
   role: MessageRole;
   content: string;
   created_at: string;
 }
 
 export interface TemplateSummary {
-  template_id: number;
+  template_id: string;
   template_name: string;
   version: string;
   jurisdiction: string;
@@ -27,12 +27,12 @@ export interface TemplateSummary {
 }
 
 export interface TemplateVersionRef {
-  template_id: number;
+  template_id: string;
   version: string;
 }
 
 export interface CatalogVersion {
-  template_id: number;
+  template_id: string;
   version: string;
   status: string;
   created_at: string;
@@ -46,7 +46,7 @@ export interface CatalogVariant {
   petition_type: string;
   jurisdiction: string;
   language: string;
-  latest_template_id: number;
+  latest_template_id: string;
   versions: CatalogVersion[];
 }
 
@@ -69,7 +69,7 @@ export interface FieldView {
 }
 
 export interface CaseView {
-  id: number;
+  id: string;
   status: string;
   petition_type: string | null;
   jurisdiction: string | null;
@@ -81,7 +81,7 @@ export interface CaseView {
   missing: string[];
   date_problems: string[];
   can_generate: boolean;
-  latest_document_id: number | null;
+  latest_document_id: string | null;
 }
 
 export interface ChatDetail {
@@ -96,7 +96,7 @@ export interface SendMessageResponse {
 }
 
 export interface GenerateResponse {
-  document_id: number;
+  document_id: string;
   status: string;
   download_url: string;
   pending_sections: string[];
@@ -130,9 +130,9 @@ export interface Notice {
 }
 
 export interface GeneratedPetition {
-  document_id: number;
-  case_id: number;
-  chat_id: number | null;
+  document_id: string;
+  case_id: string;
+  chat_id: string | null;
   petition_type: string | null;
   template_name: string;
   variant_label: string | null;

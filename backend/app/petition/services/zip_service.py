@@ -2,6 +2,7 @@
 background worker, one member at a time, into one batch. A member's name is only shown, never used as a path. Everything
 that can hurt the server is refused before anything is stored: a file that is not a ZIP, encrypted members, too many
 members, too much unpacked data, and compression ratios typical of a ZIP bomb. Restart-safe: an unfinished unpack resumes."""
+import uuid
 import logging
 import os
 import shutil
@@ -30,14 +31,14 @@ NOISE_NAMES = {".ds_store", "thumbs.db", "desktop.ini"}
 ZIP_MAGIC = b"PK\x03\x04"
 
 
-def zip_file(batch_id: int) -> Path:
+def zip_file(batch_id: uuid.UUID) -> Path:
     """Where a batch's ZIP is kept while it waits: built from the batch number only."""
-    if not isinstance(batch_id, int) or isinstance(batch_id, bool) or batch_id < 1:
+    if not isinstance(batch_id, uuid.UUID):
         raise ValueError("invalid batch")
     return source_storage.root() / "zips" / f"{batch_id}.zip"
 
 
-def _relative(batch_id: int) -> str:
+def _relative(batch_id: uuid.UUID) -> str:
     return f"{source_storage.root().name}/zips/{batch_id}.zip"
 
 
@@ -136,7 +137,7 @@ def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, name: str) -> 
     return data, ""
 
 
-def _unpack_member(factory, archive: zipfile.ZipFile, info: zipfile.ZipInfo, user: str, batch_id: int, report: dict) -> None:
+def _unpack_member(factory, archive: zipfile.ZipFile, info: zipfile.ZipInfo, user: str, batch_id: uuid.UUID, report: dict) -> None:
     name = clean_filename(info.filename)
     data, why = _read_member(archive, info, name)
     if data is None:
@@ -157,7 +158,7 @@ def _unpack_member(factory, archive: zipfile.ZipFile, info: zipfile.ZipInfo, use
                                      "reason": f"The same file is already upload #{row.id}"})
 
 
-def _save(factory, batch_id: int, status: str, report: dict, error: Optional[str] = None, close: bool = False) -> None:
+def _save(factory, batch_id: uuid.UUID, status: str, report: dict, error: Optional[str] = None, close: bool = False) -> None:
     with factory() as session, session.begin():
         repo = BuildRepository(session)
         repo.set_unpack(batch_id, status, report, error)
@@ -166,7 +167,7 @@ def _save(factory, batch_id: int, status: str, report: dict, error: Optional[str
             repo.set_zip(batch_id, None)
 
 
-def unpack_zip(batch_id: int, factory=None) -> None:
+def unpack_zip(batch_id: uuid.UUID, factory=None) -> None:
     """The background job: reads the stored ZIP member by member, queueing a build for each good file. A bad member is
     rejected with its reason and the rest go on. At the end the batch is closed so the comparison can start."""
     factory = factory or batch_service.build_service_factory()

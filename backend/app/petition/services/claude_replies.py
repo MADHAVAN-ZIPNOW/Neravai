@@ -3,6 +3,7 @@ details received, what is still missing, numbered choices. Claude turns it into 
 the recent conversation in view, so it does not repeat the whole checklist every turn. When Claude is off or fails, the rule-built
 reply stays. Nothing sent or received is logged.
 """
+import uuid
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -23,12 +24,12 @@ SYSTEM = ("You are the petition-drafting assistant inside Lawyer AI, talking wit
           "or English, as they wrote). Be short.")
 
 
-def _history(repo: CaseRepository, chat_id: int, skip_id: int) -> str:
+def _history(repo: CaseRepository, chat_id: uuid.UUID, skip_id: int) -> str:
     messages = [m for m in repo.list_messages(chat_id) if m.id != skip_id][-HISTORY_MESSAGES:]
     return "\n\n".join(f"{'Advocate' if m.role == 'user' else 'Assistant'}: {m.content[:MAX_CHARS]}" for m in messages)
 
 
-def naturalize(session: Session, user: str, chat_id: int, content: str, response: SendMessageResponse) -> SendMessageResponse:
+def naturalize(session: Session, user: str, chat_id: uuid.UUID, content: str, response: SendMessageResponse) -> SendMessageResponse:
     """The same response with Claude's wording of the reply, or unchanged when Claude is off or fails."""
     if RUN_QUERY is None and not claude_writer.enabled():
         return response

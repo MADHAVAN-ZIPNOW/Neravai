@@ -37,7 +37,7 @@ export function AdvancedOptions({ build, actions, editable }: AdvancedOptionsPro
   const needsBase = decision !== 'new_template';
   const changes: BuildChanges = {
     decision,
-    base_template_id: needsBase && baseId ? Number(baseId) : undefined,
+    base_template_id: needsBase && baseId ? baseId : undefined,
     variant_label: decision === 'new_variant' ? label : undefined,
     variant_description: description || undefined,
     petition_type: petitionType || undefined,
@@ -60,7 +60,7 @@ export function AdvancedOptions({ build, actions, editable }: AdvancedOptionsPro
         </div>
         <label className="text-xs text-slate-600">
           Existing template number (for version or variant)
-          <input className={FIELD} inputMode="numeric" disabled={!needsBase} value={baseId} onChange={(event) => setBaseId(event.target.value.replace(/\D/g, ''))} />
+          <input className={FIELD} disabled={!needsBase} value={baseId} onChange={(event) => setBaseId(event.target.value.trim())} />
         </label>
         <label className="text-xs text-slate-600">
           Variant label (up to 80 letters)

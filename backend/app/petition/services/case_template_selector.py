@@ -4,6 +4,7 @@ Draft templates are used only in development or test (see ai_settings.usable_tem
 If the request names a kind of petition (for example 'a divorce') and exactly one usable template of that kind
 exists, that template is used, and its state and language fill in what the lawyer did not say."""
 from dataclasses import dataclass, field
+import uuid
 from typing import Literal, Optional
 
 from app.petition.core.ai_settings import usable_template_statuses
@@ -73,7 +74,7 @@ def _only_template(repository, prefix: Optional[str]):
 
 def _default_template(repository, templates: list[TemplateSummary]) -> TemplateSummary:
     """The variant used when several fit: an approved one before a draft, then the one that was stored first (the original)."""
-    def rank(template: TemplateSummary) -> tuple[int, int]:
+    def rank(template: TemplateSummary) -> tuple[int, uuid.UUID]:
         record = repository.get_record(template.template_id)
         return (0 if record is not None and record.status == "approved" else 1, template.template_id)
 

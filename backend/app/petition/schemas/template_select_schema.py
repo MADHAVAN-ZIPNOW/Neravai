@@ -1,4 +1,5 @@
 """Pydantic v2 schemas for template selection and the intake classifier."""
+import uuid
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,12 +15,12 @@ class SelectRequest(BaseModel):
 
 
 class OlderVersion(BaseModel):
-    template_id: int
+    template_id: uuid.UUID
     version: str
 
 
 class TemplateSummary(BaseModel):
-    template_id: int
+    template_id: uuid.UUID
     template_name: str
     version: str
     jurisdiction: str

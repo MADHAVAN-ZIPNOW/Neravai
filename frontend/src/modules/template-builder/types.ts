@@ -3,7 +3,7 @@ export type Recommendation = 'ready_for_review' | 'blocked';
 export type Decision = 'new_template' | 'new_version' | 'new_variant';
 
 export interface BuildSummary {
-  id: number;
+  id: string;
   source_name: string;
   status: BuildStatus;
   stage: string | null;
@@ -16,8 +16,8 @@ export interface BuildSummary {
   recommendation: Recommendation | null;
   petition_type: string | null;
   decision: string | null;
-  template_id: number | null;
-  batch_id: number | null;
+  template_id: string | null;
+  batch_id: string | null;
 }
 
 export interface BuildList {
@@ -58,7 +58,7 @@ export interface BuildMatch {
   decision: 'duplicate' | Decision;
   similarity: number;
   reason: string;
-  base_template_id: number | null;
+  base_template_id: string | null;
   base_template_name: string | null;
   base_version: string | null;
   changes: MatchChange[];
@@ -133,7 +133,7 @@ export interface BuildDetail extends BuildSummary {
 
 export interface BuildChanges {
   decision?: Decision;
-  base_template_id?: number;
+  base_template_id?: string;
   variant_label?: string;
   variant_description?: string;
   petition_type?: string;
@@ -144,7 +144,7 @@ export interface BuildChanges {
 export type SaveStatus = 'draft' | 'ready_for_legal_review';
 
 export interface SaveResult {
-  template_id: number;
+  template_id: string;
   template_name: string;
   version: string;
   status: string;
@@ -154,7 +154,7 @@ export interface SaveResult {
 }
 
 export interface ApproveResult {
-  template_id: number;
+  template_id: string;
   version: string;
   status: string;
 }
@@ -183,7 +183,7 @@ export interface BatchAccepted {
 
 export interface BatchDuplicate {
   file_name: string;
-  existing_build_id: number;
+  existing_build_id: string;
   reason: string;
 }
 
@@ -193,7 +193,7 @@ export interface BatchRejected {
 }
 
 export interface BatchResponse {
-  batch_id: number;
+  batch_id: string;
   accepted: BatchAccepted[];
   duplicates: BatchDuplicate[];
   rejected: BatchRejected[];
@@ -201,7 +201,7 @@ export interface BatchResponse {
 
 /** The answer to sending a ZIP: the server unpacks it in the background, in a batch of its own that it closes by itself. */
 export interface ZipResponse {
-  batch_id: number;
+  batch_id: string;
   unpack_status: UnpackStatus;
 }
 
@@ -227,7 +227,7 @@ export interface RefinedGroup {
 }
 
 export interface BatchStatus {
-  batch_id: number;
+  batch_id: string;
   created_at: string;
   total: number;
   queued: number;

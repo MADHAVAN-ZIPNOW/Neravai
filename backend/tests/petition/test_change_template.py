@@ -5,6 +5,7 @@ import pytest
 from app.petition.services import case_service, chat_service
 from app.petition.services.template_question import wants_other_template
 from tests.petition.assistant_helpers import FakePetitionLlm, FakeSession, definition, facts, rec, wire
+from tests.petition.fakes import uid
 
 CRUELTY = dict(petition_type="contested divorce petition for cruelty", jurisdiction="Tamil Nadu", language="tamil",
                grounds=["cruelty"], petitioner={"full_name": "Meena", "age": 40}, respondent={"full_name": "Ravi"})
@@ -40,7 +41,7 @@ def test_another_version_lists_the_other_templates_and_a_number_switches_with_th
     model = FakePetitionLlm(facts(**CRUELTY))
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
     case = session.cases[chat.case_id]
-    case_service.select_template(session, "alice", chat.case_id, 2)  # the lawyer chose tn_a v1.1
+    case_service.select_template(session, "alice", chat.case_id, uid(2))  # the lawyer chose tn_a v1.1
     calls_before = len(model.calls)
 
     reply = say(session, chat, model, "another version")
@@ -51,7 +52,7 @@ def test_another_version_lists_the_other_templates_and_a_number_switches_with_th
 
     switched = say(session, chat, model, "1")
     case = session.cases[chat.case_id]
-    assert case.template_id == 3 and case.template_version == "1.0" and "pending_question" not in case.case_data
+    assert case.template_id == uid(3) and case.template_version == "1.0" and "pending_question" not in case.case_data
     assert case.case_data["facts"]["petitioner"]["full_name"] == "Meena"  # the facts stayed
     assert any(f.key == "petitioner_name" and f.value == "Meena" for f in switched.case.fields)
     assert len(model.calls) == calls_before
@@ -63,7 +64,7 @@ def test_with_no_other_template_the_chat_says_so(monkeypatch):
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
     reply = say(session, chat, model, "different format")
     assert "no other template" in reply.assistant_message.content
-    assert session.cases[chat.case_id].template_id == 1
+    assert session.cases[chat.case_id].template_id == uid(1)
     tamil = say(session, chat, model, "வேறு வடிவம்")
     assert "வேறு வார்ப்புரு இன்னும் இல்லை" in tamil.assistant_message.content
 
@@ -72,10 +73,10 @@ def test_a_number_that_is_not_an_option_changes_nothing(monkeypatch):
     session, chat = start(monkeypatch, rec(1, "tn_a", "1.0", "approved"), rec(2, "tn_b", "1.0", "approved"))
     model = FakePetitionLlm(facts(**CRUELTY))
     say(session, chat, model, "Meena v Ravi cruelty Tamil Nadu Tamil")
-    case_service.select_template(session, "alice", chat.case_id, 1)
+    case_service.select_template(session, "alice", chat.case_id, uid(1))
     say(session, chat, model, "change template")
     say(session, chat, model, "9")
-    assert session.cases[chat.case_id].template_id == 1
+    assert session.cases[chat.case_id].template_id == uid(1)
 
 
 def test_many_variants_and_versions_give_one_line_per_variant(monkeypatch):

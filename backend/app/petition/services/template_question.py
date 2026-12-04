@@ -4,6 +4,7 @@ templates that exist), and understands a number as the answer. Nothing is guesse
 What is asked, in this order: which petition, which language, which state, which template (variant and version)."""
 import re
 from dataclasses import dataclass
+import uuid
 from typing import Any, Optional
 
 from app.petition.db.case_models import Case
@@ -109,7 +110,7 @@ def other_templates_question(records: list[TemplateRecord], current_id: Optional
     others = [r for r in _newest(same_kind) if r.template_id != current_id]
     if not others:
         return None
-    return Question("template", [[r.template_id, r.version] for r in others], [template_label(r) for r in others], change=True)
+    return Question("template", [[str(r.template_id), r.version] for r in others], [template_label(r) for r in others], change=True)
 
 
 def apply_answer(case: Case, content: str) -> bool:
@@ -125,7 +126,7 @@ def apply_answer(case: Case, content: str) -> bool:
     chosen = options[number - 1]
     field = pending["field"]
     if field == "template":
-        case.template_id, case.template_version, case.status = int(chosen[0]), str(chosen[1]), "collecting"
+        case.template_id, case.template_version, case.status = uuid.UUID(str(chosen[0])), str(chosen[1]), "collecting"
     elif field == "petition_type":
         case.petition_type = chosen
     elif field == "language":

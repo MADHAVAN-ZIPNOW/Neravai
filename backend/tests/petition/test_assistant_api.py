@@ -9,6 +9,7 @@ from app.petition.schemas.chat_schema import CaseEditRequest, CreateChatRequest,
 from app.petition.services.generated_storage import GeneratedStorage
 from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmUnavailable
 from tests.petition.assistant_helpers import FakeCaseRepo, FakePetitionLlm, FakeSession, complete_case_data, definition, facts, rec, wire
+from tests.petition.fakes import uid
 from tests.petition.test_chat_flow import CRUELTY
 
 ALICE = {"username": "alice", "role": "uploader"}
@@ -19,7 +20,7 @@ MALLORY = {"username": "mallory", "role": "uploader"}
 def world(monkeypatch, tmp_path):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("GENERATED_STORAGE_ROOT", str(tmp_path / "storage" / "generated"))
-    session = wire(monkeypatch, FakeSession([rec(1, status="approved")], {1: definition("approved", template_id=1)}))
+    session = wire(monkeypatch, FakeSession([rec(1, status="approved")], {uid(1): definition("approved", template_id=1)}))
     return session
 
 
@@ -78,7 +79,7 @@ def test_an_unusable_model_answer_gives_a_safe_502(world):
 def test_chat_endpoints_work_end_to_end(world):
     chat = new_chat(world)
     reply = chats.send_message(chat.id, SendMessageRequest(content="I need a divorce"), world, FakePetitionLlm(facts(**CRUELTY)), ALICE)
-    assert reply.case.template.template_id == 1
+    assert reply.case.template.template_id == uid(1)
     detail = chats.get_chat(chat.id, world, ALICE)
     assert len(detail.messages) == 2 and detail.case.id == chat.case_id
     assert [c.id for c in chats.list_chats(world, ALICE)] == [chat.id]
@@ -108,7 +109,7 @@ def test_edit_select_and_generate_errors_are_clear(world):
     assert code == 422 and detail.startswith("Required details are missing: ") and "court_city" in detail
     code, detail = status_of(lambda: cases.edit_case(chat.case_id, CaseEditRequest(changes={"zzz": 1}), world, ALICE))
     assert code == 422 and "zzz: unknown field" in detail
-    assert status_of(lambda: cases.select_template(chat.case_id, SelectTemplateRequest(template_id=99), world, ALICE))[0] == 422
+    assert status_of(lambda: cases.select_template(chat.case_id, SelectTemplateRequest(template_id=uid(99)), world, ALICE))[0] == 422
     assert status_of(lambda: cases.edit_case(chat.case_id, CaseEditRequest(changes={"court_city": "X"}), world, MALLORY))[0] == 404
 
 

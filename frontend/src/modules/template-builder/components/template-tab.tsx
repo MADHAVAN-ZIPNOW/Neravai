@@ -7,7 +7,7 @@ import { SectionPane } from './section-pane';
 
 interface TemplateTabProps {
   sections: BuildSection[];
-  buildId: number;
+  buildId: string;
   /** True while the build is ready for review: then each section's text can be edited. */
   editable: boolean;
   onChanged: () => void;

@@ -28,7 +28,7 @@ export function HighlightedText({ text }: { text: string }) {
 
 interface SectionPaneProps {
   section: BuildSection;
-  buildId: number;
+  buildId: string;
   /** True only while the build is ready for review: that is the only time the text can be changed. */
   editable: boolean;
   onChanged: () => void;

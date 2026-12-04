@@ -1,4 +1,5 @@
 """Database access for stored petition templates. All queries use ORM bindings, never string SQL."""
+import uuid
 from typing import Any, Optional
 
 from sqlalchemy import delete, select
@@ -46,13 +47,13 @@ class TemplateRepository:
         self.session.flush()
         return row
 
-    def delete_children(self, template_id: int) -> None:
+    def delete_children(self, template_id: uuid.UUID) -> None:
         """Children go first: conditions and AI rules point at sections (ON DELETE RESTRICT)."""
         for model in (TemplateCondition, AiSectionRule, TemplateField, TemplateSection):
             self.session.execute(delete(model).where(model.template_id == template_id))
         self.session.flush()
 
-    def add_children(self, template_id: int, doc: TemplateDocument) -> dict[str, int]:
+    def add_children(self, template_id: uuid.UUID, doc: TemplateDocument) -> dict[str, int]:
         sections = [TemplateSection(
             template_id=template_id, section_id=s.section_id, section_name=s.section_name,
             section_order=s.section_order, section_type=s.section_type, original_text=s.original_text,
@@ -81,7 +82,7 @@ class TemplateRepository:
         return {"sections": len(sections), "fields": len(fields), "conditions": len(conditions),
                 "ai_rules": len(rules)}
 
-    def add_audit(self, template_id: int, action: str, actor: str, old_value: Optional[Any],
+    def add_audit(self, template_id: uuid.UUID, action: str, actor: str, old_value: Optional[Any],
                   new_value: Optional[Any]) -> None:
         self.session.add(TemplateAuditLog(template_id=template_id, action=action, actor_id=actor,
                                           old_value=old_value, new_value=new_value))

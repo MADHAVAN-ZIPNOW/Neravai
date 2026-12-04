@@ -1,6 +1,7 @@
 """Private local storage for an uploaded petition while its build is open. The path is built only from the build's
 number and a fixed extension, never from the uploaded file name. The file is deleted when the build is saved or
 discarded, so a client's petition is not kept longer than the review needs."""
+import uuid
 import os
 import shutil
 from pathlib import Path
@@ -34,15 +35,32 @@ def root() -> Path:
     return Path(os.environ.get("BUILDER_STORAGE_ROOT") or DEFAULT_ROOT)
 
 
-def relative_path(build_id: int, extension: str) -> str:
-    if extension not in EXTENSIONS or not isinstance(build_id, int) or isinstance(build_id, bool) or build_id < 1:
+def relative_path(build_id: uuid.UUID, extension: str) -> str:
+    if extension not in EXTENSIONS or not isinstance(build_id, uuid.UUID):
         raise ValueError("invalid build or extension")
     return f"{root().name}/{build_id}/source.{extension}"
 
 
+def _is_folder_name(name: str) -> bool:
+    """A build folder is named by the build's UUID; folders of builds made before the UUID change are named by a number."""
+    if name.isdigit():
+        return True
+    try:
+        return str(uuid.UUID(name)) == name
+    except ValueError:
+        return False
+
+
+def _as_id(name: str) -> Optional[uuid.UUID]:
+    try:
+        return uuid.UUID(name)
+    except ValueError:
+        return None
+
+
 def _absolute(relative: str) -> Path:
     parts = relative.split("/")
-    if len(parts) != 3 or parts[0] != root().name or not parts[1].isdigit() or parts[2] not in [f"source.{e}" for e in EXTENSIONS]:
+    if len(parts) != 3 or parts[0] != root().name or not _is_folder_name(parts[1]) or parts[2] not in [f"source.{e}" for e in EXTENSIONS]:
         raise ValueError("invalid stored path")
     path = (root() / parts[1] / parts[2]).resolve()
     if root().resolve() not in path.parents:
@@ -50,7 +68,7 @@ def _absolute(relative: str) -> Path:
     return path
 
 
-def write(build_id: int, extension: str, data: bytes) -> str:
+def write(build_id: uuid.UUID, extension: str, data: bytes) -> str:
     """`extension` may be a stored extension ('docx', 'png') or a kind from detect_kind ('image'); both are accepted."""
     relative = relative_path(build_id, extension if extension in EXTENSIONS else extension_for(extension, data))
     path = _absolute(relative)
@@ -79,7 +97,7 @@ def delete(relative: str | None) -> None:
         pass
 
 
-def purge_orphans(keep_build_ids: set[int]) -> int:
+def purge_orphans(keep_build_ids: set[uuid.UUID]) -> int:
     """Removes the folder of every build that is not in keep_build_ids (saved, discarded or long gone): whatever the status
     says, an uploaded petition must not stay on disk once nobody needs it. Only folders named by a build number are touched.
     Returns how many folders were removed."""
@@ -87,20 +105,20 @@ def purge_orphans(keep_build_ids: set[int]) -> int:
     if not root().is_dir():
         return 0
     for folder in root().iterdir():
-        if folder.is_dir() and folder.name.isdigit() and int(folder.name) not in keep_build_ids:
+        if folder.is_dir() and _is_folder_name(folder.name) and _as_id(folder.name) not in keep_build_ids:
             shutil.rmtree(folder, ignore_errors=True)
             removed += 1
     return removed
 
 
-def purge_orphan_zips(keep_batch_ids: set[int]) -> int:
+def purge_orphan_zips(keep_batch_ids: set[uuid.UUID]) -> int:
     """Removes stored ZIPs whose batch is not waiting to be unpacked any more."""
     removed = 0
     zips = root() / "zips"
     if not zips.is_dir():
         return 0
     for item in zips.iterdir():
-        if item.is_file() and item.suffix == ".zip" and item.stem.isdigit() and int(item.stem) not in keep_batch_ids:
+        if item.is_file() and item.suffix == ".zip" and _is_folder_name(item.stem) and _as_id(item.stem) not in keep_batch_ids:
             item.unlink(missing_ok=True)
             removed += 1
     return removed

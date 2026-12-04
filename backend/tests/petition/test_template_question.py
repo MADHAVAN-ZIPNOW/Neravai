@@ -7,6 +7,7 @@ from app.petition.services.template_catalog import normalize_jurisdiction
 from app.petition.services.template_intake_classifier import classify
 from app.petition.services.template_question import PENDING_KEY, apply_answer
 from tests.petition.fakes import FakeSelectionRepo, rec
+from tests.petition.fakes import uid
 
 TAMIL = rec(template_id=1, name="tn_divorce_tamil", language="Tamil")
 ENGLISH = rec(template_id=2, name="tn_divorce_english", language="English")
@@ -43,7 +44,7 @@ def test_a_number_answers_the_question_and_the_template_is_chosen():
     case = new_case()
     say(case, "divorce petition for cruelty in Tamil Nadu")
     outcome = say(case, "2")  # 2 = Tamil
-    assert outcome.kind == "selected" and case.template_id is None or outcome.templates[0].template_id == 1
+    assert outcome.kind == "selected" and case.template_id is None or outcome.templates[0].template_id == uid(1)
     assert PENDING_KEY not in case.case_data
 
 
@@ -52,7 +53,7 @@ def test_what_was_said_earlier_is_remembered_when_the_next_message_only_gives_th
     first = say(case, "divorce petition for cruelty in Tamil Nadu")
     assert first.kind == "incomplete"
     second = say(case, "English")
-    assert second.kind == "selected" and second.templates[0].template_id == 2
+    assert second.kind == "selected" and second.templates[0].template_id == uid(2)
 
 
 def test_no_petition_named_asks_which_petition_and_lists_what_exists():
@@ -70,7 +71,7 @@ def test_two_variants_in_one_language_are_not_asked_about_the_default_is_used():
     case = new_case()
     outcome = say(case, "divorce petition for cruelty in Tamil Nadu in English", repo)
     assert outcome.kind == "selected" and outcome.question is None and outcome.others == 1
-    assert case.template_id == 2 and case.status == "collecting"  # the one stored first; the other only on request
+    assert case.template_id == uid(2) and case.status == "collecting"  # the one stored first; the other only on request
 
 
 def test_a_number_with_no_question_waiting_is_not_an_answer():
@@ -84,14 +85,14 @@ def test_a_number_with_no_question_waiting_is_not_an_answer():
 def test_a_clear_request_still_picks_the_template_without_any_question():
     case = new_case()
     outcome = say(case, "divorce petition for cruelty in Tamil Nadu in Tamil")
-    assert outcome.kind == "selected" and outcome.question is None and outcome.templates[0].template_id == 1
+    assert outcome.kind == "selected" and outcome.question is None and outcome.templates[0].template_id == uid(1)
 
 
 def test_the_reply_in_the_chat_is_the_question():
     case = new_case()
     outcome = say(case, "divorce petition for cruelty in Tamil Nadu")
     from app.petition.schemas.chat_schema import CaseView
-    view = CaseView(id=1, status="no_template", petition_type=case.petition_type, jurisdiction=case.jurisdiction,
+    view = CaseView(id=uid(1), status="no_template", petition_type=case.petition_type, jurisdiction=case.jurisdiction,
                     language=case.language, template=None, template_status=None, template_options=[], fields=[],
                     missing=[], date_problems=[], can_generate=False, latest_document_id=None)
     assert "1. English" in build_reply(view, outcome, "en")

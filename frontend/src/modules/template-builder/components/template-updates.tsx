@@ -5,7 +5,7 @@ import { Modal } from '../../../ui/modal';
 import { templateBuilderApi } from '../services/template-builder-api';
 
 interface Change { section_id: string; section_name: string; before: string; after: string }
-interface Update { template_id: number; template_name: string; label: string; version: string; base_version: string; changes: Change[] }
+interface Update { template_id: string; template_name: string; label: string; version: string; base_version: string; changes: Change[] }
 
 /** Word-level difference: removed words red and struck, added words green (enough for a reviewer to see each correction). */
 function diff(before: string, after: string): { word: string; kind: 'same' | 'removed' | 'added' }[] {

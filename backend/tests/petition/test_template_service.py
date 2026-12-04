@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.petition.fakes import uid
 from app.petition.schemas.template_schema import TemplateDocument
 from app.petition.services import template_service as svc
 from app.petition.services.local_template_storage import DocxInvalid, LocalTemplateStorage
@@ -49,7 +50,7 @@ class FakeRepo:
 
     def insert_template(self, doc, raw, actor, normalized):
         FakeRepo.seen = normalized
-        row = Row(id=7, file_path=None, status=doc.template_metadata.status, raw_template_json=raw)
+        row = Row(id=uid(7), file_path=None, status=doc.template_metadata.status, raw_template_json=raw)
         FakeRepo.store[(doc.template_metadata.template_name, doc.template_metadata.version)] = row
         return row
 
@@ -97,7 +98,7 @@ def test_selection_values_are_stored_in_normalised_form(storage_root):
 
 
 def test_duplicate_name_and_version_is_a_conflict_and_writes_no_file(storage_root):
-    FakeRepo.store[KEY] = Row(id=7, status="draft", file_path=None, raw_template_json={})
+    FakeRepo.store[KEY] = Row(id=uid(7), status="draft", file_path=None, raw_template_json={})
     with pytest.raises(svc.TemplateConflict):
         save()
     assert list(storage_root.rglob("*.docx")) == []
@@ -114,7 +115,7 @@ def test_allow_update_replaces_children_and_the_file(storage_root):
 
 
 def test_approved_template_is_locked(storage_root):
-    FakeRepo.store[KEY] = Row(id=7, status="approved", file_path=REL, raw_template_json={})
+    FakeRepo.store[KEY] = Row(id=uid(7), status="approved", file_path=REL, raw_template_json={})
     with pytest.raises(svc.TemplateLocked):
         save(allow_update=True)
 

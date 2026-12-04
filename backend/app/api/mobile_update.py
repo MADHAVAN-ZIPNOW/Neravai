@@ -42,12 +42,12 @@ def read_manifest() -> dict:
     }
 
 
-@router.get("/latest")
+@router.get("/latest", summary="Get latest mobile release", description="Returns the newest published Android app release (version name and code, notes, mandatory flag, size, APK path), or available false when nothing is published. Public: no login is needed.")
 def latest() -> JSONResponse:
     return JSONResponse(read_manifest(), headers={"Cache-Control": "no-store"})
 
 
-@router.get("/apk")
+@router.get("/apk", summary="Download mobile app APK", description="Downloads the published Android APK file. Public: no login is needed. Answers 404 when no app version is published.", responses={404: {"description": "No app version is published"}})
 def apk() -> FileResponse:
     path = releases_dir() / "app.apk"
     if not read_manifest()["available"]:
@@ -61,12 +61,12 @@ def apk() -> FileResponse:
 UI_TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml"}
 
 
-@router.get("/ui")
+@router.get("/ui", summary="Redirect to mobile app screens", description="Redirects to the mobile app's web screen entry page (/api/mobile/ui/index.html). Public: no login is needed.")
 def ui_root() -> RedirectResponse:
     return RedirectResponse("/api/mobile/ui/index.html")
 
 
-@router.get("/ui/{path:path}")
+@router.get("/ui/{path:path}", summary="Serve mobile app screen file", description="Serves one static file of the mobile app's web screens from the published ui folder; a directory serves its index.html. Public: no login is needed. Answers 404 when the file is missing or the path escapes the folder.", responses={404: {"description": "Not found"}})
 def ui_file(path: str):
     root = (releases_dir() / "ui").resolve()
     target = (root / (path or "index.html")).resolve()

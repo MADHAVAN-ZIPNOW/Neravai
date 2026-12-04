@@ -41,7 +41,7 @@ def queue_depth() -> tuple:
     return queues, pending, dead
 
 
-@router.get("/health")
+@router.get("/health", summary="Check service health", description="Public health check reporting whether Postgres, Redis and RabbitMQ are reachable; status is ok, or degraded if any is down. No login is needed and it does not raise errors for a down service.")
 def health():
     status = {"postgres": "down", "redis": "down", "rabbitmq": "down"}
     try:
@@ -56,12 +56,12 @@ def health():
     return {"status": "ok" if all(v == "ok" for v in status.values()) else "degraded", **status}
 
 
-@router.get("/me")
+@router.get("/me", summary="Get current user", description="Returns the signed-in account's username and role. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def me(user: dict = Depends(current_user)):
     return user
 
 
-@router.get("/metrics/overview", dependencies=[Depends(current_user)])
+@router.get("/metrics/overview", dependencies=[Depends(current_user)], summary="Get pipeline overview metrics", description="Returns totals for pages, chunks and vectors, file buckets, unreadable chunk count, queue depth and dead-letter count. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def overview():
     with db() as conn:
         totals = conn.execute(
@@ -75,7 +75,7 @@ def overview():
             "queue_depth": pending, "dead_letter": dead}
 
 
-@router.get("/metrics/queue", dependencies=[Depends(current_user)])
+@router.get("/metrics/queue", dependencies=[Depends(current_user)], summary="Get queue and worker metrics", description="Returns the RabbitMQ ingest queues with ready and unacknowledged counts, the dead-letter count and the known workers. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def queue_metrics():
     queues, _pending, dead = queue_depth()
     return {
@@ -86,7 +86,7 @@ def queue_metrics():
     }
 
 
-@router.get("/metrics/ocr", dependencies=[Depends(current_user)])
+@router.get("/metrics/ocr", dependencies=[Depends(current_user)], summary="Get OCR quality metrics", description="Returns the OCR page count, average confidence and up to 200 pages each that are low confidence, failed or need review. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def ocr_metrics():
     with db() as conn:
         summary = conn.execute(
@@ -101,7 +101,7 @@ def ocr_metrics():
             "low_confidence": low, "failed": failed, "needs_review": review}
 
 
-@router.get("/metrics/database", dependencies=[Depends(current_user)])
+@router.get("/metrics/database", dependencies=[Depends(current_user)], summary="Get vector database metrics", description="Returns chunk and vector counts, the HNSW embedding index status and size, the embedding model and version, and the database size in bytes. Any signed-in user (HTTP Basic credentials); a missing or wrong login answers 401.", responses={401: {"description": "Invalid credentials"}})
 def database_metrics():
     with db() as conn:
         counts = conn.execute(

@@ -96,7 +96,10 @@ def rollback_summary(conn, document_id: int, version: dict, job: dict) -> dict:
             "active_version_number": active["version_number"] if active else None, "summary": text}
 
 
-@router.get("/{document_id}/validation")
+@router.get("/{document_id}/validation",
+        summary="Get document validation report",
+        description="Returns the ingestion validation report for a document's latest version: file check, duplicates, page mapping, OCR, Tamil text sanity, sections, tables, chunks, embeddings, pgvector insert, acceptance tests and rollback. Any signed-in user may call it. Answers 404 if the document has no versions or no ingestion job, and 401 if not signed in.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "404": {"description": "Document has no versions or no ingestion job"}})
 def document_validation(document_id: int):
     from app.core.config import settings
 

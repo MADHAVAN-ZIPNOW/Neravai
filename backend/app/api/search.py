@@ -34,7 +34,10 @@ def respond(method: str, request: SearchRequest, run: Callable[[], List[dict]]) 
                           took_ms=int((time.monotonic() - started) * 1000), results=results)
 
 
-@router.get("/methods")
+@router.get("/methods",
+        summary="List search methods",
+        description="Lists which search methods exist (dense, sparse, hybrid, ColBERT, multi-vector), whether the optional ones are switched on, and how much they have indexed. Any signed-in user may call it; answers 401 if not signed in.",
+        responses={"401": {"description": "Sign-in missing or invalid"}})
 def search_methods() -> dict:
     """Which search methods exist, and whether the optional ones are switched on and how much they have indexed."""
     with db() as conn:
@@ -49,7 +52,10 @@ def search_methods() -> dict:
     }
 
 
-@router.post("/dense", response_model=SearchResponse)
+@router.post("/dense", response_model=SearchResponse,
+        summary="Run dense vector search",
+        description="Embeds the query and runs a dense (vector) search limited to what the signed-in user may see. Any signed-in user may call it; inputs are the query, filters and top_k. Answers 401 if not signed in and 422 for an invalid body.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "422": {"description": "Invalid request body"}})
 def search_dense(request: SearchRequest, user: dict = Depends(current_user)) -> SearchResponse:
     def run() -> List[dict]:
         vector = embed_query(request.query)
@@ -58,7 +64,10 @@ def search_dense(request: SearchRequest, user: dict = Depends(current_user)) -> 
     return respond("dense", request, run)
 
 
-@router.post("/sparse", response_model=SearchResponse)
+@router.post("/sparse", response_model=SearchResponse,
+        summary="Run sparse keyword search",
+        description="Runs a sparse (keyword) search limited to what the signed-in user may see. Any signed-in user may call it; inputs are the query, filters, top_k and mode. Answers 401 if not signed in and 422 for an invalid body.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "422": {"description": "Invalid request body"}})
 def search_sparse(request: SparseRequest, user: dict = Depends(current_user)) -> SearchResponse:
     def run() -> List[dict]:
         with db() as conn:
@@ -67,13 +76,19 @@ def search_sparse(request: SparseRequest, user: dict = Depends(current_user)) ->
     return respond("sparse", request, run)
 
 
-@router.post("/hybrid", response_model=SearchResponse)
+@router.post("/hybrid", response_model=SearchResponse,
+        summary="Run hybrid search",
+        description="Combines dense and sparse search over a candidate pool, limited to what the signed-in user may see. Any signed-in user may call it; inputs are the query, filters, top_k, candidates and mode. Answers 401 if not signed in and 422 for an invalid body.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "422": {"description": "Invalid request body"}})
 def search_hybrid(request: HybridRequest, user: dict = Depends(current_user)) -> SearchResponse:
     return respond("hybrid", request, lambda: hybrid_search(
         request.query, request.filters.to_filters(scope_for_user(user)), request.top_k, request.candidates, request.mode))
 
 
-@router.post("/colbert", response_model=SearchResponse)
+@router.post("/colbert", response_model=SearchResponse,
+        summary="Run ColBERT search",
+        description="Runs the optional ColBERT late-interaction search, limited to what the signed-in user may see. Any signed-in user may call it. Answers 404 if ColBERT search is not enabled (SEARCH_COLBERT_ENABLED), 409 for other search configuration errors, 401 if not signed in and 422 for an invalid body.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "404": {"description": "ColBERT search is not enabled"}, "409": {"description": "Search configuration error"}, "422": {"description": "Invalid request body"}})
 def search_colbert(request: SearchRequest, user: dict = Depends(current_user)) -> SearchResponse:
     def run() -> List[dict]:
         if not config.colbert_enabled():
@@ -84,7 +99,10 @@ def search_colbert(request: SearchRequest, user: dict = Depends(current_user)) -
     return respond("colbert", request, run)
 
 
-@router.post("/multivector", response_model=SearchResponse)
+@router.post("/multivector", response_model=SearchResponse,
+        summary="Run multi-vector search",
+        description="Runs the optional multi-vector search over the chosen vector kinds, limited to what the signed-in user may see. Any signed-in user may call it. Answers 404 if multi-vector search is not enabled (SEARCH_MULTIVECTOR_ENABLED), 409 for other search configuration errors, 401 if not signed in and 422 for an invalid body.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "404": {"description": "Multi-vector search is not enabled"}, "409": {"description": "Search configuration error"}, "422": {"description": "Invalid request body"}})
 def search_multivector(request: MultiVectorRequest, user: dict = Depends(current_user)) -> SearchResponse:
     def run() -> List[dict]:
         if not config.multivector_enabled():

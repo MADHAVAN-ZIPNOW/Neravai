@@ -24,7 +24,11 @@ WHERE (%(status)s::text IS NULL OR j.status = %(status)s OR v.version_status = %
 """
 
 
-@router.get("")
+@router.get("", summary="List documents",
+    description=(
+        "Lists documents with their latest version and job status, filtered by status and a file or matter name search, with limit (max 200) and offset. Any signed-in user."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}})
 def list_documents(status: Optional[str] = None, q: Optional[str] = None, limit: int = 50, offset: int = 0):
     params = {"status": status or None, "q": q or None, "like": f"%{q}%" if q else None,
               "limit": min(limit, 200), "offset": offset}
@@ -34,7 +38,11 @@ def list_documents(status: Optional[str] = None, q: Optional[str] = None, limit:
     return {"items": items, "total": total}
 
 
-@router.get("/{document_id}")
+@router.get("/{document_id}", summary="Get document details",
+    description=(
+        "Returns one document with its versions, latest ingestion job and chunk counts. Any signed-in user; answers 404 if the document does not exist."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 404: {"description": "Document not found."}})
 def get_document(document_id: int):
     with db() as conn:
         document = conn.execute("SELECT * FROM documents WHERE id = %s", (document_id,)).fetchone()
@@ -63,7 +71,11 @@ def latest_version_id(conn, document_id: int) -> int:
     return row["id"]
 
 
-@router.get("/{document_id}/pages")
+@router.get("/{document_id}/pages", summary="List pages of a document",
+    description=(
+        "Lists the pages of the latest version with extraction method, OCR status and a text preview. Any signed-in user; answers 404 if the document has no versions."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 404: {"description": "Document has no versions."}})
 def get_pages(document_id: int):
     with db() as conn:
         version_id = latest_version_id(conn, document_id)
@@ -73,7 +85,11 @@ def get_pages(document_id: int):
             "FROM document_pages WHERE document_version_id = %s ORDER BY page_number", (version_id,)).fetchall()
 
 
-@router.get("/{document_id}/chunks")
+@router.get("/{document_id}/chunks", summary="List chunks of a document",
+    description=(
+        "Lists the live chunks of the latest version with embedding details and text quality, using limit (max 200) and offset. Any signed-in user; answers 404 if the document has no versions."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 404: {"description": "Document has no versions."}})
 def get_chunks(document_id: int, limit: int = 50, offset: int = 0):
     with db() as conn:
         version_id = latest_version_id(conn, document_id)

@@ -8,7 +8,7 @@ import { TemplatePicker } from './template-picker';
 interface CaseCardProps {
   view: CaseView;
   busy: boolean;
-  onPickTemplate: (id: number) => void;
+  onPickTemplate: (id: string) => void;
   onChangeTemplate: () => void;
   onEdit: () => void;
   onGenerate: () => void;

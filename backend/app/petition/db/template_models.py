@@ -1,11 +1,14 @@
-"""SQLAlchemy 2.0 models for stored petition templates. Tables match Alembic migration 0005."""
+"""SQLAlchemy 2.0 models for stored petition templates. Tables match Alembic migrations 0005 and 0015 (UUID primary keys)."""
+import uuid
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
-                        Integer, Text, UniqueConstraint, func)
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy import (Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
+                        Integer, Text, UniqueConstraint, func, text)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from app.petition.db.ids import new_id
 
 TEMPLATE_STATUSES = ("draft", "ready_for_legal_review", "approved")
 SECTION_TYPES = ("fixed_legal_text", "variable_text", "conditional_section", "optional_clause",
@@ -19,6 +22,12 @@ RELATIVE_PATH_RULE = ("file_path IS NULL OR (file_path !~ '^(/|[A-Za-z]:)' AND s
 
 def _in(column: str, values: tuple) -> str:
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def _pk() -> Any:
+    """A UUID primary key: made by the application (version 7, time-ordered); the database makes one when a row is
+    inserted by hand or by another program."""
+    return mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id, server_default=text("gen_random_uuid()"))
 
 
 def _created() -> Any:
@@ -47,7 +56,7 @@ class Template(TemplateBase):
         Index("ix_templates_status", "status"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = _pk()
     template_name: Mapped[str] = mapped_column(Text, nullable=False)
     petition_type: Mapped[str] = mapped_column(Text, nullable=False)
     jurisdiction: Mapped[str] = mapped_column(Text, nullable=False)
@@ -64,7 +73,7 @@ class Template(TemplateBase):
     variant_label: Mapped[Optional[str]] = mapped_column(Text)
     variant_description: Mapped[Optional[str]] = mapped_column(Text)
     content_fingerprint: Mapped[Optional[str]] = mapped_column(Text)
-    build_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("template_builds.id", ondelete="SET NULL"))
+    build_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("template_builds.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 
@@ -85,8 +94,8 @@ class TemplateSection(TemplateBase):
         Index("ix_template_sections_template_id", "template_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
     section_id: Mapped[str] = mapped_column(Text, nullable=False)
     section_name: Mapped[str] = mapped_column(Text, nullable=False)
     section_order: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -110,8 +119,8 @@ class TemplateField(TemplateBase):
         Index("ix_template_fields_template_id", "template_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
     field_key: Mapped[str] = mapped_column(Text, nullable=False)
     field_label: Mapped[str] = mapped_column(Text, nullable=False)
     field_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -140,8 +149,8 @@ class TemplateCondition(TemplateBase):
         Index("ix_template_conditions_template_id", "template_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
     condition_key: Mapped[str] = mapped_column(Text, nullable=False)
     condition_operator: Mapped[str] = mapped_column(Text, nullable=False)
     condition_value: Mapped[Any] = mapped_column(JSONB, nullable=False)
@@ -170,8 +179,8 @@ class AiSectionRule(TemplateBase):
         Index("ix_ai_section_rules_template_id", "template_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
     section_id: Mapped[str] = mapped_column(Text, nullable=False)
     section_name: Mapped[str] = mapped_column(Text, nullable=False)
     placeholder: Mapped[str] = mapped_column(Text, nullable=False)
@@ -192,8 +201,8 @@ class TemplateAuditLog(TemplateBase):
         Index("ix_template_audit_logs_template_id", "template_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", ondelete="RESTRICT"), nullable=False)
     action: Mapped[str] = mapped_column(Text, nullable=False)
     actor_id: Mapped[str] = mapped_column(Text, nullable=False)
     old_value: Mapped[Optional[dict]] = mapped_column(JSONB)

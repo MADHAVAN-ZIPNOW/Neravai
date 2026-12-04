@@ -1,12 +1,13 @@
 """SQLAlchemy 2.0 models for cases, chats and generated documents. Tables match Alembic migration 0007."""
+import uuid
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.petition.db.template_models import RELATIVE_PATH_RULE, TemplateBase, _in
+from app.petition.db.template_models import RELATIVE_PATH_RULE, TemplateBase, _in, _pk
 
 CASE_STATUSES = ("collecting", "template_choice_needed", "no_template", "ready", "generated")
 MESSAGE_ROLES = ("user", "assistant", "system")
@@ -30,9 +31,9 @@ class Case(TemplateBase):
         Index("ix_cases_template_id", "template_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = _pk()
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
-    template_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("templates.id", **FK_RESTRICT))
+    template_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", **FK_RESTRICT))
     template_version: Mapped[Optional[str]] = mapped_column(Text)
     petition_type: Mapped[Optional[str]] = mapped_column(Text)
     jurisdiction: Mapped[Optional[str]] = mapped_column(Text)
@@ -47,9 +48,9 @@ class ChatSession(TemplateBase):
     __tablename__ = "chat_sessions"
     __table_args__ = (Index("ix_chat_sessions_user_id", "user_id"), Index("ix_chat_sessions_case_id", "case_id"))
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = _pk()
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
-    case_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("cases.id", **FK_RESTRICT), nullable=False)
+    case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", **FK_RESTRICT), nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
@@ -62,8 +63,8 @@ class ChatMessage(TemplateBase):
         Index("ix_chat_messages_session_id", "chat_session_id", "id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    chat_session_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("chat_sessions.id", **FK_RESTRICT),
+    id: Mapped[uuid.UUID] = _pk()
+    chat_session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chat_sessions.id", **FK_RESTRICT),
                                                  nullable=False)
     role: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -78,9 +79,9 @@ class GeneratedDocument(TemplateBase):
         Index("ix_generated_documents_case_id", "case_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    case_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("cases.id", **FK_RESTRICT), nullable=False)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id", **FK_RESTRICT), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", **FK_RESTRICT), nullable=False)
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", **FK_RESTRICT), nullable=False)
     template_version: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="draft")
     file_path: Mapped[Optional[str]] = mapped_column(Text)

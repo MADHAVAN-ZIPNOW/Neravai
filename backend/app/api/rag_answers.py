@@ -108,7 +108,10 @@ def filter_names(request: RagRequest) -> list:
     return sorted(name for name, value in request.filters.model_dump().items() if value not in (None, [], ""))
 
 
-@router.post("/answers", response_model=RagAnswer)
+@router.post("/answers", response_model=RagAnswer,
+        summary="Answer a question with citations",
+        description="Retrieves from the user's own documents, generates an answer and verifies every citation, or refuses. Any signed-in user may call it; the body holds the question, filters and options (such as the model). Answers 422 if options.as_of is set (not supported yet) or the question is too long, 401 if not signed in, and 404 while the RAG endpoint is switched off. `history` and `conversation_id` are accepted and not used yet.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "404": {"description": "RAG endpoint is switched off"}, "422": {"description": "options.as_of given, or the question is too long"}})
 def create_answer(request: RagRequest, user: dict = Depends(current_user), service: RagService = Depends(get_service),
                   settings: RagSettings = Depends(get_settings)) -> RagAnswer:
     """Retrieve, build the context, generate with the local model, then verify every citation. `history` and `conversation_id` are
@@ -136,14 +139,20 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
         return answer
 
 
-@router.get("/ready")
+@router.get("/ready",
+        summary="Check embedding model readiness",
+        description="Reports whether the question-embedding model is ready; dense search needs it, BM25 does not. Any signed-in user may call it; it returns codes and seconds only. Answers 401 if not signed in and 404 while the RAG endpoint is switched off.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "404": {"description": "RAG endpoint is switched off"}})
 def rag_ready(_user: dict = Depends(current_user)) -> dict:
     """Is the question-embedding model ready? Dense search needs it; BM25 does not. Codes and seconds only."""
     return {"embedder": EMBEDDER["state"], "embedder_load_seconds": EMBEDDER["seconds"], "dense_search_ready": EMBEDDER["state"] == "ready",
             "bm25_always_available": True}
 
 
-@router.get("/models")
+@router.get("/models",
+        summary="List selectable answer models",
+        description="Lists the Claude models a user may pick per question and the server's default; with a local model it lists that one only. Any signed-in user may call it. Answers 401 if not signed in and 404 while the RAG endpoint is switched off.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "404": {"description": "RAG endpoint is switched off"}})
 def rag_models(_user: dict = Depends(current_user), settings: RagSettings = Depends(get_settings)) -> dict:
     """The answer models a user may pick (Claude models only) and the server's default."""
     if not is_claude(settings):
@@ -153,7 +162,10 @@ def rag_models(_user: dict = Depends(current_user), settings: RagSettings = Depe
             "models": [{"id": alias, "label": label, "note": note} for alias, (_, label, note) in CLAUDE_MODELS.items()]}
 
 
-@router.get("/metrics")
+@router.get("/metrics",
+        summary="Get RAG answer metrics",
+        description="Returns counts, codes and timings of the answers since the server started. Admin only: 403 for other roles, 401 if not signed in, and 404 while the RAG endpoint is switched off.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "403": {"description": "Admin role required"}, "404": {"description": "RAG endpoint is switched off"}})
 def rag_metrics(_admin: dict = Depends(require_admin)) -> dict:
     """Counts, codes and timings of the answers since the server started (admin only)."""
     return METRICS.snapshot()

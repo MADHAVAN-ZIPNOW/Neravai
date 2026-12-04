@@ -1,14 +1,15 @@
 """SQLAlchemy models for template builds: an uploaded petition that is turned into a draft template.
 Tables match Alembic migration 0008. A build never keeps client facts: the draft JSON is already masked and the
 source file is deleted once the build is saved or discarded."""
+import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.petition.db.template_models import TemplateBase, _created, _in, _updated
+from app.petition.db.template_models import TemplateBase, _created, _in, _pk, _updated
 
 BUILD_STATUSES = ("queued", "running", "ready_for_review", "failed", "saved", "discarded")
 EVENT_STATUSES = ("started", "done", "warning", "failed", "skipped")
@@ -26,7 +27,7 @@ class TemplateBuildBatch(TemplateBase):
         CheckConstraint(_in("unpack_status", UNPACK_STATUSES), name="ck_build_batches_unpack_status"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = _pk()
     created_by: Mapped[str] = mapped_column(Text, nullable=False)
     closed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     refine_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="waiting")
@@ -49,7 +50,7 @@ class TemplateBuild(TemplateBase):
         Index("ix_template_builds_source_sha256", "source_sha256"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = _pk()
     created_by: Mapped[str] = mapped_column(Text, nullable=False)
     source_name: Mapped[str] = mapped_column(Text, nullable=False)
     source_sha256: Mapped[str] = mapped_column(Text, nullable=False)
@@ -63,8 +64,8 @@ class TemplateBuild(TemplateBase):
     draft_json: Mapped[Optional[dict]] = mapped_column(JSONB)
     report: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
     decisions: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
-    template_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("templates.id", ondelete="RESTRICT"))
-    batch_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("template_build_batches.id", ondelete="SET NULL"))
+    template_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("templates.id", ondelete="RESTRICT"))
+    batch_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("template_build_batches.id", ondelete="SET NULL"))
     source_text_sha256: Mapped[Optional[str]] = mapped_column(Text)  # hash of the normalised extracted text, for duplicates
     fingerprints: Mapped[Optional[list]] = mapped_column(JSONB)  # hashes of the masked sentences; never any text
     created_at: Mapped[datetime] = _created()
@@ -79,10 +80,10 @@ class TemplateBuildEvent(TemplateBase):
         Index("ix_template_build_events_build_id", "build_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    build_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("template_builds.id", ondelete="CASCADE"), nullable=False)
+    id: Mapped[uuid.UUID] = _pk()
+    build_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("template_builds.id", ondelete="CASCADE"), nullable=False)
     stage: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
-    detail: Mapped[Optional[str]] = mapped_column(Text)
+    detail: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     duration_ms: Mapped[Optional[int]] = mapped_column(Integer)
     created_at: Mapped[datetime] = _created()

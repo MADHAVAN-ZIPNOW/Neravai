@@ -14,7 +14,7 @@ export function templateLabel(name: string): string {
 }
 
 /** The petition as a document: Word icon and a fixed-width reference (PET-0009). */
-export function PetitionRef({ id }: { id: number }) {
+export function PetitionRef({ id }: { id: string }) {
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <WordMark />

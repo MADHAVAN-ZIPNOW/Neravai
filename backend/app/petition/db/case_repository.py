@@ -1,5 +1,6 @@
 """Database access for cases, chats and generated documents. Every read is limited to the signed-in user's own
 rows, so another user's id simply finds nothing. ORM bindings only, no string SQL."""
+import uuid
 from typing import Optional
 
 from sqlalchemy import delete, select
@@ -19,17 +20,17 @@ class CaseRepository:
         self.session.flush()
         return case
 
-    def create_chat(self, user_id: str, case_id: int, title: str) -> ChatSession:
+    def create_chat(self, user_id: str, case_id: uuid.UUID, title: str) -> ChatSession:
         chat = ChatSession(user_id=user_id, case_id=case_id, title=title)
         self.session.add(chat)
         self.session.flush()
         return chat
 
-    def get_chat(self, user_id: str, chat_id: int, lock: bool = False) -> Optional[ChatSession]:
+    def get_chat(self, user_id: str, chat_id: uuid.UUID, lock: bool = False) -> Optional[ChatSession]:
         stmt = select(ChatSession).where(ChatSession.id == chat_id, ChatSession.user_id == user_id)
         return self.session.execute(stmt.with_for_update() if lock else stmt).scalar_one_or_none()
 
-    def get_case(self, user_id: str, case_id: int, lock: bool = False) -> Optional[Case]:
+    def get_case(self, user_id: str, case_id: uuid.UUID, lock: bool = False) -> Optional[Case]:
         stmt = select(Case).where(Case.id == case_id, Case.user_id == user_id)
         return self.session.execute(stmt.with_for_update() if lock else stmt).scalar_one_or_none()
 
@@ -45,7 +46,7 @@ class CaseRepository:
                                                                                                 ChatSession.id.desc())
         return list(self.session.execute(stmt).scalars().all())
 
-    def add_message(self, chat_id: int, role: str, content: str) -> ChatMessage:
+    def add_message(self, chat_id: uuid.UUID, role: str, content: str) -> ChatMessage:
         message = ChatMessage(chat_session_id=chat_id, role=role, content=content)
         self.session.add(message)
         self.session.flush()
@@ -57,11 +58,11 @@ class CaseRepository:
         self.session.flush()
         return message
 
-    def list_messages(self, chat_id: int) -> list[ChatMessage]:
+    def list_messages(self, chat_id: uuid.UUID) -> list[ChatMessage]:
         stmt = select(ChatMessage).where(ChatMessage.chat_session_id == chat_id).order_by(ChatMessage.id)
         return list(self.session.execute(stmt).scalars().all())
 
-    def clear_messages(self, chat_id: int) -> None:
+    def clear_messages(self, chat_id: uuid.UUID) -> None:
         self.session.execute(delete(ChatMessage).where(ChatMessage.chat_session_id == chat_id))
         self.session.flush()
 
@@ -72,7 +73,7 @@ class CaseRepository:
         self.session.flush()
         return document
 
-    def get_document(self, user_id: str, document_id: int) -> Optional[GeneratedDocument]:
+    def get_document(self, user_id: str, document_id: uuid.UUID) -> Optional[GeneratedDocument]:
         """A document is visible only through a case that belongs to this user."""
         stmt = (select(GeneratedDocument).join(Case, Case.id == GeneratedDocument.case_id)
                 .where(GeneratedDocument.id == document_id, Case.user_id == user_id))
@@ -89,7 +90,7 @@ class CaseRepository:
                                          .where(*mine)).all())
         return [tuple(r) for r in rows], total
 
-    def latest_document(self, case_id: int) -> Optional[GeneratedDocument]:
+    def latest_document(self, case_id: uuid.UUID) -> Optional[GeneratedDocument]:
         stmt = (select(GeneratedDocument).where(GeneratedDocument.case_id == case_id,
                                                 GeneratedDocument.file_path.is_not(None))
                 .order_by(GeneratedDocument.id.desc()).limit(1))

@@ -3,6 +3,7 @@ names; no real file is read."""
 import io
 import zipfile
 
+from tests.petition.fakes import uid
 import pytest
 
 from app.petition.services import zip_service
@@ -80,7 +81,7 @@ def test_a_normal_member_is_read():
 
 
 def test_the_stored_zip_path_comes_only_from_the_batch_number():
-    assert zip_service.zip_file(7).name == "7.zip"
-    for bad in (0, -1, True, "../x"):
+    assert zip_service.zip_file(uid(7)).name == f"{uid(7)}.zip"
+    for bad in (0, 7, True, "../x"):
         with pytest.raises(ValueError):
             zip_service.zip_file(bad)

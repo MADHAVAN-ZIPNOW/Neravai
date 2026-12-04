@@ -1,4 +1,5 @@
 """Pydantic v2 schemas for the chat, case and document endpoints."""
+import uuid
 from datetime import datetime
 from typing import Any, Literal, Optional
 
@@ -26,18 +27,18 @@ class CaseEditRequest(BaseModel):
 
 class SelectTemplateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    template_id: int = Field(ge=1)
+    template_id: uuid.UUID
 
 
 class ChatSummary(BaseModel):
-    id: int
-    case_id: int
+    id: uuid.UUID
+    case_id: uuid.UUID
     title: str
     updated_at: datetime
 
 
 class ChatMessageOut(BaseModel):
-    id: int
+    id: uuid.UUID
     role: Literal["user", "assistant", "system"]
     content: str
     created_at: datetime
@@ -57,7 +58,7 @@ class FieldView(BaseModel):
 
 
 class CaseView(BaseModel):
-    id: int
+    id: uuid.UUID
     status: str
     petition_type: Optional[str]
     jurisdiction: Optional[str]
@@ -69,7 +70,7 @@ class CaseView(BaseModel):
     missing: list[str]
     date_problems: list[str]
     can_generate: bool
-    latest_document_id: Optional[int]
+    latest_document_id: Optional[uuid.UUID]
 
 
 class ChatDetail(BaseModel):
@@ -84,7 +85,7 @@ class SendMessageResponse(BaseModel):
 
 
 class GenerateResponse(BaseModel):
-    document_id: int
+    document_id: uuid.UUID
     status: Literal["draft", "reviewed", "approved"]
     download_url: str
     pending_sections: list[str]
@@ -105,9 +106,9 @@ class ClearResult(BaseModel):
 
 
 class GeneratedDocumentItem(BaseModel):
-    document_id: int
-    case_id: int
-    chat_id: Optional[int] = None
+    document_id: uuid.UUID
+    case_id: uuid.UUID
+    chat_id: Optional[uuid.UUID] = None
     petition_type: Optional[str] = None
     template_name: str
     variant_label: Optional[str] = None

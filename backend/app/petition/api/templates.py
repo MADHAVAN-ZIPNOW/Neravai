@@ -1,4 +1,5 @@
 """Template endpoints: upload (admin), select and classify (any signed-in user)."""
+import uuid
 import json
 import logging
 
@@ -50,7 +51,11 @@ def _parse_json(data: bytes) -> tuple[dict, TemplateDocument]:
             include_url=False, include_context=False, include_input=False)) from exc
 
 
-@router.post("", response_model=SaveResult, status_code=201)
+@router.post("", response_model=SaveResult, status_code=201,
+             summary="Upload a template (admin only)",
+             description=(
+                 "Admin only. Takes template_json (up to 2 MB) and an optional template_docx, plus allow_update. Answers 409 on a conflict or locked template, 413 for oversized files, 422 for invalid JSON, DOCX or failed validation checks, and 503 if storage is down."),
+             responses={409: {"description": "The template conflicts with a stored one or is locked"}, 413: {"description": "A file is too large"}, 422: {"description": "The template or DOCX is not valid"}, 503: {"description": "Template storage is unavailable"}})
 def upload_template(template_json: UploadFile = File(...), template_docx: UploadFile = File(None),
                     allow_update: bool = Form(False), session: Session = Depends(get_session),
                     user: dict = Depends(require_admin)) -> SaveResult:
@@ -70,7 +75,11 @@ def upload_template(template_json: UploadFile = File(...), template_docx: Upload
         raise HTTPException(status_code=503, detail="Template storage is unavailable") from exc
 
 
-@router.post("/select", response_model=SelectResponse, response_model_exclude_none=True)
+@router.post("/select", response_model=SelectResponse, response_model_exclude_none=True,
+             summary="Select a template by rules",
+             description=(
+                 "Rule-based choice among approved templates. No AI model is used. Any signed-in user may call it; answers 422 for an unknown petition type, jurisdiction or language and 503 if the service is unavailable."),
+             responses={422: {"description": "Unknown petition type, jurisdiction or language"}, 503: {"description": "Template service is temporarily unavailable"}})
 def select_template(request: SelectRequest, session: Session = Depends(get_session),
                     user: dict = Depends(current_user)) -> SelectResponse:
     """Rule-based choice among approved templates. No AI model is used."""
@@ -83,7 +92,11 @@ def select_template(request: SelectRequest, session: Session = Depends(get_sessi
         raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
 
 
-@router.post("/classify", response_model=ClassifyResult)
+@router.post("/classify", response_model=ClassifyResult,
+             summary="Classify a lawyer's request",
+             description=(
+                 "Reads a lawyer's request and reports petition type, jurisdiction, language and what is missing. It does not choose a template; call /select with its answers. Any signed-in user may call it; the request text is never logged."),
+             responses={503: {"description": "Template service is temporarily unavailable"}})
 def classify_request(request: ClassifyRequest, session: Session = Depends(get_session),
                      user: dict = Depends(current_user)) -> ClassifyResult:
     """Reads a lawyer's request and reports petition type, jurisdiction, language and what is missing.
@@ -102,7 +115,11 @@ def classify_request(request: ClassifyRequest, session: Session = Depends(get_se
     return result
 
 
-@router.get("/catalog", response_model=CatalogResponse)
+@router.get("/catalog", response_model=CatalogResponse,
+             summary="List usable template variants",
+             description=(
+                 "Every usable variant of a petition type with all its versions, newest first. Any signed-in user may call it; the petition_type, jurisdiction and language filters are optional and answer 422 if unknown."),
+             responses={422: {"description": "Unknown petition type, jurisdiction or language"}, 503: {"description": "Template service is temporarily unavailable"}})
 def catalog(petition_type: Optional[str] = Query(None, max_length=120), jurisdiction: Optional[str] = Query(None, max_length=120),
             language: Optional[str] = Query(None, max_length=30), session: Session = Depends(get_session),
             user: dict = Depends(current_user)) -> CatalogResponse:
@@ -120,7 +137,11 @@ def catalog(petition_type: Optional[str] = Query(None, max_length=120), jurisdic
         raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
 
 
-@router.get("/updates")
+@router.get("/updates",
+             summary="List drafts waiting for approval",
+             description=(
+                 "Admin only. Draft versions waiting for approval that follow an approved one (e.g. Claude's corrections), with the changed sections."),
+             responses={503: {"description": "Template service is temporarily unavailable"}})
 def template_updates(session: Session = Depends(get_session), user: dict = Depends(require_admin)) -> dict:
     """Draft versions waiting for approval that follow an approved one (e.g. Claude's corrections), with the changed sections."""
     try:
@@ -130,8 +151,12 @@ def template_updates(session: Session = Depends(get_session), user: dict = Depen
         raise HTTPException(status_code=503, detail="Template service is temporarily unavailable") from exc
 
 
-@router.post("/{template_id}/approve", response_model=VersionRef)
-def approve(template_id: int, request: ApproveRequest, session: Session = Depends(get_session),
+@router.post("/{template_id}/approve", response_model=VersionRef,
+             summary="Approve a template version",
+             description=(
+                 "Admin only. A lawyer's approval makes the template usable in production and is recorded in the audit log. Answers 404 if not found and 409 if it is already approved."),
+             responses={404: {"description": "Template not found"}, 409: {"description": "This template is already approved"}, 503: {"description": "Template service is temporarily unavailable"}})
+def approve(template_id: uuid.UUID, request: ApproveRequest, session: Session = Depends(get_session),
             user: dict = Depends(require_admin)) -> VersionRef:
     """A lawyer's approval makes the template usable in production. Admin only; recorded in the audit log."""
     try:

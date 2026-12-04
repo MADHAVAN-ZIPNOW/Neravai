@@ -12,6 +12,7 @@ from app.petition.services.template_catalog import (InvalidJurisdiction, Invalid
                                            normalize_jurisdiction, normalize_language, normalize_petition_type)
 from app.petition.services.template_selection_service import TemplateSelectionService, TemplateSelectionUnavailable, version_key
 from tests.petition.fakes import FakeSelectionRepo, rec
+from tests.petition.fakes import uid
 
 
 def run(records, petition_type="divorce_contested_cruelty", jurisdiction="Tamil Nadu", language="tamil"):
@@ -24,7 +25,7 @@ def test_exact_match_returns_the_template_in_the_documented_shape():
     out = run([rec(template_id=1)])
     assert out.status == "template_selected" and out.match_level == "exact"
     assert out.model_dump(exclude_none=True)["template"] == {
-        "template_id": 1, "template_name": "tn_divorce_contested_13_1_ia_tamil", "version": "1.2",
+        "template_id": uid(1), "template_name": "tn_divorce_contested_13_1_ia_tamil", "version": "1.2",
         "jurisdiction": "Tamil Nadu, India - Sub Court", "language": "Tamil",
         "file_path": "templates/tn_divorce_contested_13_1_ia_tamil/v1.2/tn_divorce_contested_13_1_ia_tamil_v1.2.docx"}
 
@@ -49,7 +50,7 @@ def test_petition_type_fallback_when_state_and_language_differ():
 
 def test_a_better_level_wins_over_a_looser_one():
     out = run([rec(1, "kerala_tpl", jurisdiction="Kerala, India - Sub Court"), rec(2, "tn_exact")])
-    assert out.template.template_id == 2 and out.match_level == "exact"
+    assert out.template.template_id == uid(2) and out.match_level == "exact"
 
 
 # 5 no match
@@ -64,7 +65,7 @@ def test_no_matching_template_uses_the_documented_answer():
 def test_several_templates_are_returned_for_the_lawyer_to_choose():
     out = run([rec(1, "tn_a", "1.0"), rec(2, "tn_b", "1.3")])
     assert out.status == "multiple_templates_found"
-    assert [t.template_id for t in out.templates] == [2, 1]  # newest version first
+    assert [t.template_id for t in out.templates] == [uid(2), uid(1)]  # newest version first
 
 
 def test_only_the_newest_version_of_one_template_is_offered():
@@ -92,7 +93,7 @@ def test_unapproved_templates_are_never_selected(status):
 
 def test_an_approved_template_wins_over_a_draft():
     out = run([rec(1, "tn_draft", "2.0", status="draft"), rec(2, "tn_live", "1.0")])
-    assert out.status == "template_selected" and out.template.template_id == 2
+    assert out.status == "template_selected" and out.template.template_id == uid(2)
 
 
 # 8-10 bad input

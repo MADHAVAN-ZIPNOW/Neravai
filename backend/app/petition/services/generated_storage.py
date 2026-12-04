@@ -1,5 +1,6 @@
 """Private local storage for generated DOCX drafts: <root>/<case_id>/<document_id>.docx.
 Only the relative path (generated/<case_id>/<document_id>.docx) is stored in the database."""
+import uuid
 import os
 import re
 import tempfile
@@ -10,17 +11,18 @@ from app.petition.core.ai_settings import generated_storage_root
 from app.petition.services.local_template_storage import (PRIVATE_DIR, PRIVATE_FILE, InvalidTemplatePath, StorageError,
                                                  TemplateFileMissing)
 
-RELATIVE_RE = re.compile(r"^(?P<root>[A-Za-z0-9_-]+)/(?P<case>[0-9]{1,18})/(?P<doc>[0-9]{1,18})\.(?P<ext>docx|pdf)$")
+RELATIVE_RE = re.compile(r"^(?P<root>[A-Za-z0-9_-]+)/(?P<case>[0-9a-f-]{36}|[0-9]{1,18})/(?P<doc>[0-9a-f-]{36}|[0-9]{1,18})\.(?P<ext>docx|pdf)$")
 
 
 class GeneratedStorage:
     def __init__(self, root: Optional[Path] = None) -> None:
         self.root = Path(root) if root is not None else generated_storage_root()
 
-    def relative_path(self, case_id: int, document_id: int) -> str:
-        """Built from two integers only; no user text can reach a path."""
-        if not isinstance(case_id, int) or not isinstance(document_id, int) or case_id < 1 or document_id < 1:
-            raise InvalidTemplatePath("case and document ids must be positive integers")
+    def relative_path(self, case_id: uuid.UUID, document_id: uuid.UUID) -> str:
+        """Built from two UUIDs only; no user text can reach a path. (Paths of files made before the UUID change contain
+        numbers; validate_path still accepts them.)"""
+        if not isinstance(case_id, uuid.UUID) or not isinstance(document_id, uuid.UUID):
+            raise InvalidTemplatePath("case and document ids must be UUIDs")
         return f"{self.root.name}/{case_id}/{document_id}.docx"
 
     def validate_path(self, path: object) -> Path:
@@ -34,7 +36,7 @@ class GeneratedStorage:
             raise InvalidTemplatePath("path resolves outside the storage root")
         return resolved
 
-    def write(self, case_id: int, document_id: int, data: bytes) -> str:
+    def write(self, case_id: uuid.UUID, document_id: uuid.UUID, data: bytes) -> str:
         """Stores the DOCX. Returns the relative path to keep in the database."""
         relative = self.relative_path(case_id, document_id)
         self._store(relative, data)

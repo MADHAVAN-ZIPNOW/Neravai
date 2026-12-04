@@ -1,5 +1,6 @@
 """Case operations: view, edit, choose a template, and generate the DOCX draft. Every function works only on the
 signed-in user's own case (another user's id is reported as 'not found'). Nothing here logs case data."""
+import uuid
 import copy
 import json
 import logging
@@ -51,7 +52,7 @@ class NoTemplateSelected(Exception):
     pass
 
 
-def own_case(repo: CaseRepository, user: str, case_id: int, lock: bool = False) -> Case:
+def own_case(repo: CaseRepository, user: str, case_id: uuid.UUID, lock: bool = False) -> Case:
     case = repo.get_case(user, case_id, lock=lock)
     if case is None:
         raise CaseNotFound()
@@ -90,7 +91,7 @@ def _apply_core(case: Case, data: dict, changes: dict, problems: list[str]) -> b
     return changed
 
 
-def edit_case(session: Session, user: str, case_id: int, changes: dict) -> CaseView:
+def edit_case(session: Session, user: str, case_id: uuid.UUID, changes: dict) -> CaseView:
     with session.begin():
         repo = CaseRepository(session)
         case = own_case(repo, user, case_id, lock=True)
@@ -124,7 +125,7 @@ def edit_case(session: Session, user: str, case_id: int, changes: dict) -> CaseV
         return load_view(session, case)
 
 
-def select_template(session: Session, user: str, case_id: int, template_id: int) -> CaseView:
+def select_template(session: Session, user: str, case_id: uuid.UUID, template_id: uuid.UUID) -> CaseView:
     with session.begin():
         case = own_case(CaseRepository(session), user, case_id, lock=True)
         record = TemplateSelectionRepository(session).get_record(template_id)
@@ -139,7 +140,7 @@ def select_template(session: Session, user: str, case_id: int, template_id: int)
         return load_view(session, case)
 
 
-def _draft_free_text(session: Session, user: str, case_id: int) -> dict:
+def _draft_free_text(session: Session, user: str, case_id: uuid.UUID) -> dict:
     """Claude's drafts of the free-text sections the lawyer left empty; {} when Claude is off, fails, or nothing is needed."""
     with session.begin():
         case = own_case(CaseRepository(session), user, case_id)
@@ -150,7 +151,7 @@ def _draft_free_text(session: Session, user: str, case_id: int) -> dict:
     return draft_sections(definition, values)
 
 
-def _proofread_first(session: Session, user: str, case_id: int, drafts: dict,
+def _proofread_first(session: Session, user: str, case_id: uuid.UUID, drafts: dict,
                      fix: Optional[dict] = None) -> tuple[Optional[list], list[str], str]:
     """Renders once without a lock, then Claude writes the petition from the stored template (petition_composer), or, if that
     fails its checks, proofreads the filled-in draft (petition_proofreader). Returns (Claude's blocks or None, notes,
@@ -180,7 +181,7 @@ def _proofread_first(session: Session, user: str, case_id: int, drafts: dict,
     return blocks, notes, snapshot
 
 
-def generate_document(session: Session, user: str, case_id: int, template_storage: Optional[LocalTemplateStorage] = None,
+def generate_document(session: Session, user: str, case_id: uuid.UUID, template_storage: Optional[LocalTemplateStorage] = None,
                       generated_storage: Optional[GeneratedStorage] = None) -> GenerateResponse:
     """Validates, renders, builds the DOCX and stores it, all in one transaction; the file is removed if the
     database step fails. Raises the renderer's errors for missing details, bad dates or leftover placeholders."""

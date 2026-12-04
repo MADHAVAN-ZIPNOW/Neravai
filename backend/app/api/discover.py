@@ -206,7 +206,11 @@ def _items() -> List[dict]:
         return _cache["items"]  # type: ignore[return-value]
 
 
-@router.get("/discover")
+@router.get("/discover", summary="List Discover news cards",
+    description=(
+        "Returns cached news cards on Indian and Tamil Nadu politics and the courts, for the mobile Discover tab. Any signed-in user; topic must be all, india, tn or courts (422 otherwise)."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 422: {"description": "topic must be all, india, tn or courts."}})
 def discover(topic: str = "all", _user: dict = Depends(current_user)) -> dict:
     if topic not in ("all", "india", "tn", "courts"):
         raise HTTPException(422, "topic must be all, india, tn or courts")

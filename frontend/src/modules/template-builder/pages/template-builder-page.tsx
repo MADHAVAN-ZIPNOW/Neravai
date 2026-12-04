@@ -18,7 +18,7 @@ export function TemplateBuilderPage() {
   const { canUpload } = useRole();
   const { data, error, loading, reload } = useBuilds();
   const limits = useLimits();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // One file: open its review at once. Many files: stay on the batch summary instead of picking one for the user.
   const handleFinished = useCallback((accepted: BuildSummary[], sentCount: number) => {

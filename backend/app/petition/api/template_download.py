@@ -1,5 +1,6 @@
 """GET /api/templates/{template_id}/download - the only way to read a template file.
 Files live outside any served web folder; nothing here mounts them as static files."""
+import uuid
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,8 +17,12 @@ log = logging.getLogger("app.template_download")
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
-@router.get("/{template_id}/download")
-def download_template(template_id: int, session: Session = Depends(get_session),
+@router.get("/{template_id}/download",
+             summary="Download a template DOCX file",
+             description=(
+                 "The only way to read a template file. Available to admins and uploaders; only admins may download templates that are not approved. Answers 404 if the template or its file is missing, 403 for a non-approved template and 503 if the database is down."),
+             responses={403: {"description": "Only approved templates can be downloaded, or the role is not allowed"}, 404: {"description": "Template or its file not found"}, 500: {"description": "The template file is unavailable"}, 503: {"description": "Template service is temporarily unavailable"}})
+def download_template(template_id: uuid.UUID, session: Session = Depends(get_session),
                       user: dict = Depends(require_template_reader)) -> FileResponse:
     try:
         record = TemplateSelectionRepository(session).get_record(template_id)

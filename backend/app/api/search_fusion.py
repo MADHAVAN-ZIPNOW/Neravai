@@ -22,7 +22,10 @@ def to_variations(request: FuseRequest) -> list:
         for item in variation.results]) for variation in request.query_variations]
 
 
-@router.post("/results/fuse", response_model=FuseResponse)
+@router.post("/results/fuse", response_model=FuseResponse,
+        summary="Fuse ranked search results",
+        description="Normalises, deduplicates, RRF-fuses, enforces access and selects the results of several searches and query variations into one list. Only what this user may see is ever returned. Any signed-in user may call it; answers 422 if the fusion input is invalid and 401 if not signed in.",
+        responses={"401": {"description": "Sign-in missing or invalid"}, "422": {"description": "Invalid fusion input"}})
 def fuse_results(request: FuseRequest, user: dict = Depends(current_user)) -> FuseResponse:
     """Normalise, deduplicate, RRF-fuse, enforce access and select. Only what this user may see is ever returned."""
     filters = request.filters.to_filters(scope_for_user(user))

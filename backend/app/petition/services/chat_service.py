@@ -1,6 +1,7 @@
 """Chat operations. A user message is saved first; the local model then extracts facts; the facts, the template
 choice and the assistant's reply are saved together. The reply is built from rules, not written by the model.
 Nothing here logs message text or case facts."""
+import uuid
 import copy
 import logging
 from datetime import datetime, timezone
@@ -43,7 +44,7 @@ def _message(message: ChatMessage) -> ChatMessageOut:
     return ChatMessageOut(id=message.id, role=message.role, content=message.content, created_at=message.created_at)
 
 
-def _own_chat(repo: CaseRepository, user: str, chat_id: int, lock: bool = False) -> ChatSession:
+def _own_chat(repo: CaseRepository, user: str, chat_id: uuid.UUID, lock: bool = False) -> ChatSession:
     chat = repo.get_chat(user, chat_id, lock=lock)
     if chat is None:
         raise ChatNotFound()
@@ -71,7 +72,7 @@ def list_chats(session: Session, user: str) -> list[ChatSummary]:
         return [_summary(c) for c in repo.list_chats(user) if c.id not in hidden]
 
 
-def get_chat_detail(session: Session, user: str, chat_id: int) -> ChatDetail:
+def get_chat_detail(session: Session, user: str, chat_id: uuid.UUID) -> ChatDetail:
     with session.begin():
         repo = CaseRepository(session)
         chat = _own_chat(repo, user, chat_id)
@@ -80,14 +81,14 @@ def get_chat_detail(session: Session, user: str, chat_id: int) -> ChatDetail:
                           case=load_view(session, case))
 
 
-def clear_chat(session: Session, user: str, chat_id: int) -> None:
+def clear_chat(session: Session, user: str, chat_id: uuid.UUID) -> None:
     """Removes the messages only; the case details stay."""
     with session.begin():
         repo = CaseRepository(session)
         repo.clear_messages(_own_chat(repo, user, chat_id, lock=True).id)
 
 
-def send_message(session: Session, llm: PetitionLlmClient, user: str, chat_id: int, content: str) -> SendMessageResponse:
+def send_message(session: Session, llm: PetitionLlmClient, user: str, chat_id: uuid.UUID, content: str) -> SendMessageResponse:
     with session.begin():  # step 1: the user's message is kept even if the model is down
         repo = CaseRepository(session)
         chat = _own_chat(repo, user, chat_id)
@@ -141,7 +142,7 @@ def send_message(session: Session, llm: PetitionLlmClient, user: str, chat_id: i
     return naturalize(session, user, chat_id, content, response)  # Claude words the reply when it is on
 
 
-def _fill_template_fields(session: Session, llm: PetitionLlmClient, user: str, chat_id: int, case_id: int, content: str,
+def _fill_template_fields(session: Session, llm: PetitionLlmClient, user: str, chat_id: uuid.UUID, case_id: uuid.UUID, content: str,
                           outcome: SelectionOutcome | None, response: SendMessageResponse) -> SendMessageResponse:
     """For any template: reads the typed facts into the template's own missing fields (labelled lines by rules, the rest by
     the model), then rewrites the reply with what is still missing."""
@@ -155,7 +156,7 @@ def _fill_template_fields(session: Session, llm: PetitionLlmClient, user: str, c
         fields = [f for f in askable if not f.key.endswith("_approved")]
         # The first time a template is filled, read everything the lawyer has said in this chat (facts typed before the template was
         # chosen must still reach its fields); after that, only the new message.
-        first_read = (case.case_data or {}).get(READ_FOR_TEMPLATE) != case.template_id
+        first_read = (case.case_data or {}).get(READ_FOR_TEMPLATE) != str(case.template_id)
         said = ("\n\n".join(m.content for m in repo.list_messages(chat_id) if m.role == "user")[-MAX_TEXT_CHARS:] if first_read
                 else content)
         template_id = case.template_id
@@ -175,7 +176,7 @@ def _fill_template_fields(session: Session, llm: PetitionLlmClient, user: str, c
         case = own_case(repo, user, case_id, lock=True)
         data = copy.deepcopy(case.case_data or {})
         data.setdefault("fields", {}).update(found)
-        data[READ_FOR_TEMPLATE] = template_id
+        data[READ_FOR_TEMPLATE] = str(template_id)  # JSON has no UUID type
         case.case_data = data
         view = load_view(session, case)
         text = build_reply(view, outcome, reply_language(content, case.language)) or FALLBACK_REPLY

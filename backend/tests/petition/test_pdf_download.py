@@ -7,6 +7,7 @@ import sys
 import zipfile
 from typing import Literal, get_args
 
+from tests.petition.fakes import uid
 import pytest
 
 pytest.importorskip("docx")
@@ -66,15 +67,15 @@ def test_only_a_real_a4_pdf_with_pages_is_accepted():
 def test_the_pdf_sits_next_to_the_docx_in_the_private_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("GENERATED_STORAGE_ROOT", str(tmp_path / "storage" / "generated"))
     storage = GeneratedStorage()
-    docx = storage.write(5, 9, b"docx")
-    assert docx == "generated/5/9.docx" and storage.pdf_relative(docx) == "generated/5/9.pdf"
+    docx = storage.write(uid(5), uid(9), b"docx")
+    assert docx == f"generated/{uid(5)}/{uid(9)}.docx" and storage.pdf_relative(docx) == f"generated/{uid(5)}/{uid(9)}.pdf"
     assert storage.existing_pdf(docx) is None
     path = storage.write_pdf(docx, pdf_bytes())
-    assert path.name == "9.pdf" and storage.existing_pdf(docx) == path
+    assert path.name == f"{uid(9)}.pdf" and storage.existing_pdf(docx) == path
     if sys.platform != "win32":
         assert stat.S_IMODE(path.stat().st_mode) == 0o600 and stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     storage.delete(docx)
-    assert not path.exists() and not (path.parent / "9.docx").exists()
+    assert not path.exists() and not (path.parent / f"{uid(9)}.docx").exists()
 
 
 @pytest.mark.parametrize("bad", ["../x.pdf", "generated/../x.pdf", "/etc/passwd", "generated/5/9.exe", "generated/5/9.pdf.docx",

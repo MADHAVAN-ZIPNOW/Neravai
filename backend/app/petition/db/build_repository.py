@@ -1,5 +1,6 @@
 """Database access for template builds. ORM bindings only. Each method is one short unit of work, so the background
 worker never holds a transaction open while the model thinks."""
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -21,7 +22,7 @@ class BuildRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def create(self, user: str, source_name: str, sha256: str, size: int, batch_id: Optional[int] = None) -> TemplateBuild:
+    def create(self, user: str, source_name: str, sha256: str, size: int, batch_id: Optional[uuid.UUID] = None) -> TemplateBuild:
         row = TemplateBuild(created_by=user, source_name=source_name, source_sha256=sha256, source_bytes=size,
                             batch_id=batch_id)
         self.session.add(row)
@@ -41,16 +42,16 @@ class BuildRepository:
                                            TemplateBuild.status != "discarded", TemplateBuild.id != (exclude_id or 0))
         return self.session.execute(stmt.order_by(TemplateBuild.id.desc())).scalars().first()
 
-    def find_other_by_text_hash(self, text_hash: str, build_id: int) -> Optional[TemplateBuild]:
+    def find_other_by_text_hash(self, text_hash: str, build_id: uuid.UUID) -> Optional[TemplateBuild]:
         """Another build with exactly the same text (a PDF and a DOCX of one petition), still wanted."""
         stmt = select(TemplateBuild).where(TemplateBuild.source_text_sha256 == text_hash, TemplateBuild.id != build_id,
                                            TemplateBuild.status.in_(ACTIVE_STATUSES + ("ready_for_review", "saved")))
         return self.session.execute(stmt.order_by(TemplateBuild.id)).scalars().first()
 
-    def set_text_hash(self, build_id: int, text_hash: str) -> None:
+    def set_text_hash(self, build_id: uuid.UUID, text_hash: str) -> None:
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(source_text_sha256=text_hash))
 
-    def set_fingerprints(self, build_id: int, fingerprints: list[str]) -> None:
+    def set_fingerprints(self, build_id: uuid.UUID, fingerprints: list[str]) -> None:
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(fingerprints=fingerprints))
 
     # batches -----------------------------------------------------------------------------------------------------
@@ -60,21 +61,21 @@ class BuildRepository:
         self.session.flush()
         return batch
 
-    def get_batch(self, batch_id: int) -> Optional[TemplateBuildBatch]:
+    def get_batch(self, batch_id: uuid.UUID) -> Optional[TemplateBuildBatch]:
         return self.session.get(TemplateBuildBatch, batch_id)
 
-    def batch_counts(self, batch_id: int) -> dict[str, int]:
+    def batch_counts(self, batch_id: uuid.UUID) -> dict[str, int]:
         rows = self.session.execute(select(TemplateBuild.status, func.count()).where(TemplateBuild.batch_id == batch_id)
                                     .group_by(TemplateBuild.status)).all()
         return {status: count for status, count in rows}
 
-    def set_zip(self, batch_id: int, zip_path: Optional[str], status: Optional[str] = None) -> None:
+    def set_zip(self, batch_id: uuid.UUID, zip_path: Optional[str], status: Optional[str] = None) -> None:
         values: dict = {"zip_path": zip_path}
         if status is not None:
             values["unpack_status"] = status
         self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(**values))
 
-    def set_unpack(self, batch_id: int, status: str, report: dict, error: Optional[str] = None) -> None:
+    def set_unpack(self, batch_id: uuid.UUID, status: str, report: dict, error: Optional[str] = None) -> None:
         self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(
             unpack_status=status, unpack_report=report, unpack_error=error))
 
@@ -84,27 +85,27 @@ class BuildRepository:
                                                    TemplateBuildBatch.zip_path.is_not(None))
         return list(self.session.execute(stmt.order_by(TemplateBuildBatch.id)).scalars().all())
 
-    def close_batch(self, batch_id: int) -> None:
+    def close_batch(self, batch_id: uuid.UUID) -> None:
         self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(closed=True))
 
-    def claim_refinement(self, batch_id: int) -> bool:
+    def claim_refinement(self, batch_id: uuid.UUID) -> bool:
         """True for exactly one caller: only the one that moves a closed batch from 'waiting' to 'running' may refine it."""
         stmt = update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id, TemplateBuildBatch.closed.is_(True),
                                                 TemplateBuildBatch.refine_status == "waiting").values(refine_status="running")
         return (self.session.execute(stmt).rowcount or 0) == 1
 
-    def finish_refinement(self, batch_id: int, status: str, report: list[dict]) -> None:
+    def finish_refinement(self, batch_id: uuid.UUID, status: str, report: list[dict]) -> None:
         self.session.execute(update(TemplateBuildBatch).where(TemplateBuildBatch.id == batch_id).values(
             refine_status=status, refine_report=report, refined_at=_now()))
 
-    def batch_ready_for_refinement(self, batch_id: int) -> bool:
+    def batch_ready_for_refinement(self, batch_id: uuid.UUID) -> bool:
         """The batch is closed, still waiting, and every one of its builds has finished."""
         batch = self.get_batch(batch_id)
         if batch is None or not batch.closed or batch.refine_status != "waiting":
             return False
         return not any(status in ACTIVE_STATUSES for status in self.batch_counts(batch_id))
 
-    def refinable_builds(self, batch_id: int) -> list[TemplateBuild]:
+    def refinable_builds(self, batch_id: uuid.UUID) -> list[TemplateBuild]:
         stmt = select(TemplateBuild).where(TemplateBuild.batch_id == batch_id, TemplateBuild.status == "ready_for_review")
         return list(self.session.execute(stmt.order_by(TemplateBuild.id)).scalars().all())
 
@@ -142,17 +143,8 @@ class BuildRepository:
                                                    TemplateBuildBatch.refine_status == "waiting")
         return list(self.session.execute(stmt).scalars().all())
 
-    def get(self, build_id: int) -> Optional[TemplateBuild]:
+    def get(self, build_id: uuid.UUID) -> Optional[TemplateBuild]:
         return self.session.get(TemplateBuild, build_id)
-
-    def get_for_update(self, build_id: int) -> Optional[TemplateBuild]:
-        return self.session.execute(select(TemplateBuild).where(TemplateBuild.id == build_id).with_for_update()).scalar_one_or_none()
-
-    def find_open_by_hash(self, sha256: str, user: str) -> Optional[TemplateBuild]:
-        """The same file already being built or waiting for review by this user: no second build is made."""
-        stmt = select(TemplateBuild).where(TemplateBuild.source_sha256 == sha256, TemplateBuild.created_by == user,
-                                           TemplateBuild.status.in_(ACTIVE_STATUSES + ("ready_for_review",)))
-        return self.session.execute(stmt.order_by(TemplateBuild.id.desc())).scalars().first()
 
     def list_builds(self, user: str, everyone: bool, limit: int, offset: int) -> tuple[list[TemplateBuild], int]:
         stmt = select(TemplateBuild).where(TemplateBuild.status != "discarded")
@@ -162,27 +154,27 @@ class BuildRepository:
         total = len(self.session.execute(stmt.with_only_columns(TemplateBuild.id)).all())
         return list(rows), total
 
-    def events(self, build_id: int) -> list[TemplateBuildEvent]:
+    def events(self, build_id: uuid.UUID) -> list[TemplateBuildEvent]:
         stmt = select(TemplateBuildEvent).where(TemplateBuildEvent.build_id == build_id).order_by(TemplateBuildEvent.id)
         return list(self.session.execute(stmt).scalars().all())
 
-    def add_event(self, build_id: int, stage: str, status: str, detail: str, duration_ms: int) -> None:
+    def add_event(self, build_id: uuid.UUID, stage: str, status: str, detail: str, duration_ms: int) -> None:
         self.session.add(TemplateBuildEvent(build_id=build_id, stage=stage, status=status, detail=detail[:500] or None,
                                             duration_ms=duration_ms))
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(stage=stage, updated_at=_now()))
 
-    def set_progress(self, build_id: int, status: str, progress: int, stage: Optional[str] = None) -> None:
+    def set_progress(self, build_id: uuid.UUID, status: str, progress: int, stage: Optional[str] = None) -> None:
         values: dict = {"status": status, "progress": progress, "updated_at": _now()}
         if stage is not None:
             values["stage"] = stage
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(**values))
 
-    def finish(self, build_id: int, draft: dict, report: dict) -> None:
+    def finish(self, build_id: uuid.UUID, draft: dict, report: dict) -> None:
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(
             status="ready_for_review", progress=100, stage="done", draft_json=draft, report=report, error_code=None,
             error_message=None, finished_at=_now(), updated_at=_now()))
 
-    def fail(self, build_id: int, code: str, message: str) -> None:
+    def fail(self, build_id: uuid.UUID, code: str, message: str) -> None:
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(
             status="failed", error_code=code, error_message=message[:300], finished_at=_now(), updated_at=_now()))
 
@@ -193,10 +185,10 @@ class BuildRepository:
             "Press Retry.", finished_at=_now())
         return self.session.execute(stmt).rowcount or 0
 
-    def set_decisions(self, build_id: int, decisions: dict) -> None:
+    def set_decisions(self, build_id: uuid.UUID, decisions: dict) -> None:
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(decisions=decisions, updated_at=_now()))
 
-    def mark(self, build_id: int, status: str, template_id: Optional[int] = None, source_path: Optional[str] = "keep") -> None:
+    def mark(self, build_id: uuid.UUID, status: str, template_id: Optional[uuid.UUID] = None, source_path: Optional[str] = "keep") -> None:
         values: dict = {"status": status, "updated_at": _now(), "finished_at": _now()}
         if status in ("saved", "discarded"):
             values["fingerprints"] = None  # nothing is kept about a petition once it is saved or discarded
@@ -206,10 +198,7 @@ class BuildRepository:
             values["source_path"] = source_path
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(**values))
 
-    def set_source_path(self, build_id: int, path: str) -> None:
-        self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(source_path=path))
-
-    def reset_for_retry(self, build_id: int) -> None:
+    def reset_for_retry(self, build_id: uuid.UUID) -> None:
         self.session.execute(update(TemplateBuild).where(TemplateBuild.id == build_id).values(
             status="queued", progress=0, stage=None, error_code=None, error_message=None, finished_at=None, updated_at=_now()))
 
@@ -233,7 +222,7 @@ class BuildRepository:
             out.append(Candidate(row.id, row.template_name, row.version, row.variant_label, [(s, t) for s, t in sections]))
         return out
 
-    def tag_template(self, template_id: int, label: Optional[str], description: Optional[str], fingerprint: str,
-                     build_id: int) -> None:
+    def tag_template(self, template_id: uuid.UUID, label: Optional[str], description: Optional[str], fingerprint: str,
+                     build_id: uuid.UUID) -> None:
         self.session.execute(update(Template).where(Template.id == template_id).values(
             variant_label=label, variant_description=description, content_fingerprint=fingerprint, build_id=build_id))

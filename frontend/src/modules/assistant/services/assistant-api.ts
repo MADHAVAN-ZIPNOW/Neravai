@@ -32,21 +32,21 @@ export const assistantApi = {
   modelStatus: () => apiRequest<ModelStatus>('/api/ai/status'),
   listChats: () => apiRequest<ChatSummary[]>('/api/chats'),
   createChat: () => apiRequest<ChatSummary>('/api/chats', json({})),
-  getChat: (chatId: number) => apiRequest<ChatDetail>(`/api/chats/${chatId}`),
-  sendMessage: (chatId: number, content: string, model?: string) =>
+  getChat: (chatId: string) => apiRequest<ChatDetail>(`/api/chats/${chatId}`),
+  sendMessage: (chatId: string, content: string, model?: string) =>
     apiRequest<SendMessageResponse>(`/api/chats/${chatId}/messages`, json(model ? { content, model } : { content })),
-  attachmentText: (chatId: number, file: File) => {
+  attachmentText: (chatId: string, file: File) => {
     const body = new FormData();
     body.append('file', file);
     return apiRequest<{ text: string; was_cut: boolean }>(`/api/chats/${chatId}/attachment-text`, { method: 'POST', body });
   },
-  clearChat: (chatId: number) => apiRequest<{ status: string }>(`/api/chats/${chatId}/messages`, { method: 'DELETE' }),
-  editCase: (caseId: number, changes: CaseChanges) =>
+  clearChat: (chatId: string) => apiRequest<{ status: string }>(`/api/chats/${chatId}/messages`, { method: 'DELETE' }),
+  editCase: (caseId: string, changes: CaseChanges) =>
     apiRequest<CaseView>(`/api/cases/${caseId}`, { method: 'PATCH', body: JSON.stringify({ changes }) }),
-  selectTemplate: (caseId: number, templateId: number) =>
+  selectTemplate: (caseId: string, templateId: string) =>
     apiRequest<CaseView>(`/api/cases/${caseId}/select-template`, json({ template_id: templateId })),
-  generate: (caseId: number) => apiRequest<GenerateResponse>(`/api/cases/${caseId}/generate`, json({})),
-  downloadDocument: async (documentId: number, format: 'docx' | 'pdf' = 'docx'): Promise<void> => {
+  generate: (caseId: string) => apiRequest<GenerateResponse>(`/api/cases/${caseId}/generate`, json({})),
+  downloadDocument: async (documentId: string, format: 'docx' | 'pdf' = 'docx'): Promise<void> => {
     saveBlob(await apiBlob(`/api/generated-documents/${documentId}/download?format=${format}`), `petition_${documentId}.${format}`);
   },
 };

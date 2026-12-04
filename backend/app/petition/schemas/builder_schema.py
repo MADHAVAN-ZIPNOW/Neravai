@@ -1,5 +1,6 @@
 """Pydantic v2 schemas for the template builder endpoints. Nothing here carries a client's facts: the draft template
 holds only variables, and the report holds only counts, types and a one-letter preview of each removed fact."""
+import uuid
 from datetime import datetime
 from typing import Any, Literal, Optional
 
@@ -9,7 +10,7 @@ Decision = Literal["new_template", "new_version", "new_variant"]
 
 
 class BuildSummary(BaseModel):
-    id: int
+    id: uuid.UUID
     source_name: str
     status: str
     stage: Optional[str]
@@ -22,8 +23,8 @@ class BuildSummary(BaseModel):
     recommendation: Optional[str]
     petition_type: Optional[str]
     decision: Optional[str]
-    template_id: Optional[int]
-    batch_id: Optional[int] = None
+    template_id: Optional[uuid.UUID]
+    batch_id: Optional[uuid.UUID] = None
 
 
 class BuildList(BaseModel):
@@ -71,7 +72,7 @@ class BuildEditRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     decision: Optional[Decision] = None
-    base_template_id: Optional[int] = Field(default=None, ge=1)
+    base_template_id: Optional[uuid.UUID] = None
     variant_label: Optional[str] = Field(default=None, max_length=80)
     variant_description: Optional[str] = Field(default=None, max_length=300)
     petition_type: Optional[str] = Field(default=None, max_length=80, pattern=r"^[a-z][a-z0-9_]{2,79}$")
@@ -90,7 +91,7 @@ class ApproveRequest(BaseModel):
 
 
 class VersionRef(BaseModel):
-    template_id: int
+    template_id: uuid.UUID
     version: str
     status: str
     created_at: Optional[datetime] = None
@@ -104,7 +105,7 @@ class VariantItem(BaseModel):
     petition_type: str
     jurisdiction: str
     language: str
-    latest_template_id: int
+    latest_template_id: uuid.UUID
     versions: list[VersionRef]
 
 
@@ -135,7 +136,7 @@ class BatchAccepted(BaseModel):
 
 class BatchDuplicate(BaseModel):
     file_name: str
-    existing_build_id: int
+    existing_build_id: uuid.UUID
     reason: str
 
 
@@ -145,7 +146,7 @@ class BatchRejected(BaseModel):
 
 
 class BatchUploadResult(BaseModel):
-    batch_id: int
+    batch_id: uuid.UUID
     accepted: list[BatchAccepted]
     duplicates: list[BatchDuplicate]
     rejected: list[BatchRejected]
@@ -169,12 +170,12 @@ class UnpackReport(BaseModel):
 
 
 class ZipAccepted(BaseModel):
-    batch_id: int
+    batch_id: uuid.UUID
     unpack_status: Literal["queued"]
 
 
 class BatchStatus(BaseModel):
-    batch_id: int
+    batch_id: uuid.UUID
     created_at: datetime
     closed: bool
     total: int

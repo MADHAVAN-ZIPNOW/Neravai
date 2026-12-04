@@ -54,7 +54,11 @@ class OwnPasswordIn(BaseModel):
 
 # ---------- Claude tokens ----------
 
-@router.get("/claude")
+@router.get("/claude", summary="Show Claude token status",
+    description=(
+        "Lists the saved Claude tokens (never their values), which one is active and whether a server default is set. Admin only."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}})
 def claude_status() -> dict:
     tokens = accounts.list_tokens()
     active = next((t for t in tokens if t["active"]), None)
@@ -63,7 +67,11 @@ def claude_status() -> dict:
             "server_default_set": bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip())}
 
 
-@router.post("/claude/tokens", status_code=201)
+@router.post("/claude/tokens", status_code=201, summary="Add a Claude token",
+    description=(
+        "Saves a new labelled Claude token for the team and returns its id. Admin only; the token must be a single string without spaces or newlines (422)."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 422: {"description": "The token must be a single string with no spaces."}})
 def add_token(body: TokenIn, admin: dict = Depends(current_user)) -> dict:
     token = body.token.strip()
     if " " in token or "\n" in token:
@@ -73,7 +81,11 @@ def add_token(body: TokenIn, admin: dict = Depends(current_user)) -> dict:
     return {"id": token_id}
 
 
-@router.post("/claude/tokens/{token_id}/activate")
+@router.post("/claude/tokens/{token_id}/activate", summary="Activate a Claude token",
+    description=(
+        "Makes the chosen saved token the one the whole app uses. Admin only; answers 404 if there is no such token."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 404: {"description": "No such token."}})
 def activate(token_id: int, admin: dict = Depends(current_user)) -> dict:
     if not accounts.activate_token(token_id):
         raise HTTPException(404, "No such token")
@@ -81,7 +93,11 @@ def activate(token_id: int, admin: dict = Depends(current_user)) -> dict:
     return {"status": "ok"}
 
 
-@router.post("/claude/use-default")
+@router.post("/claude/use-default", summary="Use the server default token",
+    description=(
+        "Switches the app back to the Claude token from the server settings (.env). Admin only."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}})
 def use_default(admin: dict = Depends(current_user)) -> dict:
     accounts.use_server_default()
     audit.info("admin.claude_token_default by=%s", admin["username"])
@@ -101,7 +117,11 @@ async def _ask_claude(token: str) -> str:
     raise RuntimeError("no_result")
 
 
-@router.post("/claude/tokens/{token_id}/test")
+@router.post("/claude/tokens/{token_id}/test", summary="Test a saved Claude token",
+    description=(
+        "Asks Claude a one-word question with the saved token and records whether it answered, within a one minute limit. Admin only; answers 404 if the token does not exist or can no longer be decrypted."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 404: {"description": "No such token, or it cannot be decrypted."}})
 def test_token(token_id: int, admin: dict = Depends(current_user)) -> dict:
     token = accounts.token_value(token_id)
     if token is None:
@@ -118,7 +138,11 @@ def test_token(token_id: int, admin: dict = Depends(current_user)) -> dict:
     return {"ok": ok, "note": note}
 
 
-@router.delete("/claude/tokens/{token_id}")
+@router.delete("/claude/tokens/{token_id}", summary="Delete a Claude token",
+    description=(
+        "Removes a saved Claude token. Admin only; answers 404 if there is no such token."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 404: {"description": "No such token."}})
 def delete_token(token_id: int, admin: dict = Depends(current_user)) -> dict:
     if not accounts.delete_token(token_id):
         raise HTTPException(404, "No such token")
@@ -128,7 +152,11 @@ def delete_token(token_id: int, admin: dict = Depends(current_user)) -> dict:
 
 # ---------- users ----------
 
-@router.get("/users")
+@router.get("/users", summary="List team logins",
+    description=(
+        "Lists the logins for the team, including those from server settings. Admin only."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}})
 def users() -> dict:
     return {"items": accounts.list_users(USERS)}
 
@@ -143,7 +171,11 @@ def _check_claude_fields(mode: Optional[str], token_id: Optional[int]) -> Option
     return None
 
 
-@router.post("/users", status_code=201)
+@router.post("/users", status_code=201, summary="Create a team login",
+    description=(
+        "Creates a login with a username, password, role (default uploader), optional email and Claude access mode. Admin only; invalid fields give 422, and a taken username, server-settings name or email gives 409."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 409: {"description": "Username or email already in use."}, 422: {"description": "Invalid username, password, role, email or Claude settings."}})
 def create_user(body: UserIn, admin: dict = Depends(current_user)) -> dict:
     username = body.username.strip()
     email = (body.email or "").strip() or None
@@ -162,7 +194,11 @@ def create_user(body: UserIn, admin: dict = Depends(current_user)) -> dict:
     return {"username": username, "role": body.role}
 
 
-@router.patch("/users/{username}")
+@router.patch("/users/{username}", summary="Update a team login",
+    description=(
+        "Changes any subset of email, role, Claude access, disabled flag or password (reset) of a login created in the app. Admin only; 404 if the login was not created here, 409 if you disable or demote yourself or the email is used, 422 for invalid values."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 404: {"description": "Only logins created here can be changed here."}, 409: {"description": "Cannot disable or demote your own login, or email already used."}, 422: {"description": "Invalid email, role, password or Claude settings."}})
 def update_user(username: str, body: UserPatch, admin: dict = Depends(current_user)) -> dict:
     stored = accounts.database_user(username)
     if stored is None or stored["username"] != username:
@@ -197,7 +233,11 @@ def update_user(username: str, body: UserPatch, admin: dict = Depends(current_us
     return {"status": "ok"}
 
 
-@router.delete("/users/{username}")
+@router.delete("/users/{username}", summary="Delete a team login",
+    description=(
+        "Deletes a login created in the app. Admin only; answers 409 if you try to delete your own login and 404 if the login was not created here."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}, 404: {"description": "Only logins created here can be deleted here."}, 409: {"description": "You cannot delete your own login."}})
 def remove_user(username: str, admin: dict = Depends(current_user)) -> dict:
     if username == admin["username"]:
         raise HTTPException(409, "You cannot delete your own login")
@@ -207,7 +247,11 @@ def remove_user(username: str, admin: dict = Depends(current_user)) -> dict:
     return {"status": "ok"}
 
 
-@router.post("/password")
+@router.post("/password", summary="Change own admin password",
+    description=(
+        "Lets the signed-in admin change their own password; the current password is asked again so a left-open browser cannot change it. Wrong current password gives 403 and a new password that fails the rules gives 422."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The current password is not right, or the user is not an admin."}, 422: {"description": "The new password does not meet the rules."}})
 def change_own_password(body: OwnPasswordIn, admin: dict = Depends(current_user)) -> dict:
     """The admin's own password. The current one is asked again, so a left-open browser cannot change it."""
     name = admin["username"]
