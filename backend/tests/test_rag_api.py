@@ -10,6 +10,7 @@ from app.api import rag_answers  # noqa: E402
 from app.api.auth import USERS  # noqa: E402
 from app.api.main import app  # noqa: E402
 from app.rag.metrics import METRICS  # noqa: E402
+from app.search.access import UNRESTRICTED  # noqa: E402
 from tests.asgi_client import Client  # noqa: E402
 from tests.rag_answer_helpers import GOOD_CLAIM, QUESTION, TWO_SOURCES, FakeLlm, model_json, service, settings  # noqa: E402
 
@@ -140,3 +141,68 @@ def test_a_picked_model_gets_its_own_service_and_an_unknown_one_is_rejected(clie
     assert haiku is not default and haiku.settings.claude_model == "claude-haiku-5-5" and rag_answers.service_for("haiku", default) is haiku
     assert post(client, {"question": QUESTION, "options": {"model": "gpt-9"}}).status_code == 422
     assert post(client, {"question": QUESTION, "options": {"model": "opus"}}).status_code == 200
+
+
+# ---- conversation context in the document answer path (Phase 1) -----------------------------------------------------------------------------
+PRIOR = [{"role": "user", "content": "Who opposed the refund petition?"}, {"role": "assistant", "content": "The first accused, Rajan, opposed it."}]
+STANDALONE = "Who opposed the refund petition, the second accused?"
+
+
+@pytest.fixture
+def spy(monkeypatch, enabled):
+    """Records what the pipeline received and what Answer History saved; the saved conversation is faked (its SQL has its own tests)."""
+    seen = {"questions": [], "histories": [], "saved": [], "context_calls": [], "rewrites": []}
+    real = enabled.answer
+
+    def answer(request, scope, **kwargs):
+        seen["questions"].append(request.question)
+        seen["histories"].append([turn.content for turn in request.history])
+        return real(request, scope, **kwargs)
+    monkeypatch.setattr(enabled, "answer", answer)
+    monkeypatch.setattr(rag_answers.answer_history, "record_turn", lambda user, cid, kind, question, *rest: seen["saved"].append((cid, kind, question)) or True)
+    monkeypatch.setattr(rag_answers.answer_history, "recent_context", lambda *args: seen["context_calls"].append(args) or PRIOR)
+    monkeypatch.setattr(rag_answers, "standalone_question", lambda question, context, model: seen["rewrites"].append((question, context)) or STANDALONE)
+    monkeypatch.delenv("CHAT_CONVERSATION_CONTEXT", raising=False)
+    return seen
+
+
+def test_a_follow_up_is_answered_as_a_standalone_question_but_saved_as_typed(client, spy):
+    body = {"question": "and the second accused?", "conversation_id": "12", "history": [{"role": "user", "content": "sent by the browser"}]}
+    assert post(client, body).status_code == 200
+    assert spy["questions"] == [STANDALONE] and spy["histories"] == [[]]  # the pipeline (and so the cache key) sees the standalone question alone
+    assert spy["saved"] == [("12", "ask", "and the second accused?")]  # Answer History keeps what the user typed
+    username, conversation_id, access, turns = spy["context_calls"][0]
+    assert username == ADMIN and conversation_id == "12" and turns == 6  # the caller's own saved chat, RagSettings.history_max_turns
+    assert spy["rewrites"] == [("and the second accused?", PRIOR)]  # earlier turns come from the server, never from the request
+
+
+def test_the_first_question_flow_is_unchanged(client, spy):
+    body = {"question": "and the second accused?", "history": [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}]}
+    assert post(client, body).status_code == 200  # no conversation_id: nothing is read, nothing is rewritten
+    assert spy["questions"] == ["and the second accused?"] and spy["histories"] == [["hello", "hi"]]
+    assert spy["context_calls"] == [] and spy["rewrites"] == [] and spy["saved"] == [(None, "ask", "and the second accused?")]
+
+
+def test_a_specific_question_is_never_rewritten(client, spy):
+    assert post(client, {"question": "When was the encroachment notice sent to the respondent?", "conversation_id": "12"}).status_code == 200
+    assert spy["questions"] == ["When was the encroachment notice sent to the respondent?"] and spy["context_calls"] == [] and spy["rewrites"] == []
+
+
+def test_with_the_flag_off_the_old_behaviour_is_kept(client, spy, monkeypatch):
+    monkeypatch.setenv("CHAT_CONVERSATION_CONTEXT", "false")
+    body = {"question": "and the second accused?", "conversation_id": "12", "history": [{"role": "user", "content": "hello"}]}
+    assert post(client, body).status_code == 200
+    assert spy["questions"] == ["and the second accused?"] and spy["histories"] == [["hello"]] and spy["context_calls"] == [] and spy["rewrites"] == []
+
+
+def test_a_failed_rewrite_or_an_empty_conversation_leaves_the_request_as_it_was(client, spy, monkeypatch):
+    monkeypatch.setattr(rag_answers, "standalone_question", lambda question, context, model: question)  # what a failed rewrite returns
+    body = {"question": "and the second accused?", "conversation_id": "12", "history": [{"role": "user", "content": "hello"}]}
+    assert post(client, body).status_code == 200 and spy["questions"] == ["and the second accused?"] and spy["histories"] == [["hello"]]
+    from app.services.general_chat import standalone_question as real  # the real one, with no saved turns: no Claude call at all
+    monkeypatch.setattr(rag_answers, "standalone_question", real)
+    monkeypatch.setattr(rag_answers.answer_history, "recent_context", lambda *args: [])
+    monkeypatch.setattr("app.services.general_chat.sdk_query", lambda *args, **kwargs: pytest.fail("Claude must not be called without context"))
+    request = rag_answers.RagRequest(question="and the second accused?", conversation_id="12")
+    scope = rag_answers.UserScope(username=ADMIN, role="admin", access=UNRESTRICTED)
+    assert rag_answers.standalone_request(request, {"username": ADMIN}, scope, settings()) is request

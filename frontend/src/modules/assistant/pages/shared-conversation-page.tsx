@@ -4,6 +4,7 @@ import { apiRequest } from '../../../lib/api-client';
 import { MsLogo } from '../../../ui/ms-logo';
 import { Spinner } from '../../../ui/view-states';
 import { text } from '../../ask/labels';
+import { SharedViewProvider } from '../components/artifact-card';
 import { Timeline } from '../components/timeline';
 import { H } from '../history-labels';
 import type { SharedConversation, StoredTurn } from '../history-types';
@@ -72,7 +73,9 @@ export function SharedConversationPage({ token }: { token: string }) {
               <p className="mt-1 text-xs text-[#605e5c]">{text(H.sharedOn)} {when(data.sharedAt)}</p>
               <p className="mt-2 rounded-md bg-[#faf9f8] px-3 py-2 text-xs text-[#605e5c]">{text(H.sharedNote)}</p>
               <div className="mt-5">
-                <Timeline messages={timeline.messages} askTurns={timeline.askTurns} working={null} follow={false} />
+                <SharedViewProvider>
+                  <Timeline messages={timeline.messages} askTurns={timeline.askTurns} working={null} follow={false} />
+                </SharedViewProvider>
               </div>
             </>
           )}

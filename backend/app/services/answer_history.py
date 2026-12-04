@@ -22,7 +22,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db.connection import db
@@ -360,6 +360,60 @@ def get_conversation(session: Session, user: str, chat_id: int, scope: AccessSco
     summary["kinds"] = [kind for kind in ("draft", "ask", "chat") if any(t["kind"] == kind for t in turns)]
     summary["turns"] = turns
     return summary
+
+
+# ---- conversation context (what Claude may be told about the earlier turns of this chat) -------------------------------------------------------
+
+CONTEXT_QUESTION_CHARS = 400
+CONTEXT_ANSWER_CHARS = 800
+ARTIFACT_FENCE = "```artifact"  # a page, tool, code, diagram, slides, document or email Claude made (see general_chat.ARTIFACT_RULES)
+ARTIFACT_CONTEXT_CHARS = 24000  # the newest one is kept whole in the context, so a follow-up can change it
+
+
+def context_from_turns(turns: Sequence[dict], max_turns: int) -> List[Dict[str, str]]:
+    """The last `max_turns` turns as plain user / assistant lines, oldest first. A turn whose answer is hidden (a source is no longer open to the
+    user) or was refused keeps only its question: no answer text it could carry is ever passed on."""
+    lines: List[Dict[str, str]] = []
+    kept = list(turns)[-max_turns:] if max_turns > 0 else []
+    newest = max((i for i, turn in enumerate(kept) if ARTIFACT_FENCE in str(turn.get("reply") or "")), default=-1)
+    for i, turn in enumerate(kept):
+        question = str(turn.get("question") or "").strip()
+        answer = turn.get("answer")
+        text = answer.get("answer") if turn["kind"] == "ask" and isinstance(answer, dict) else turn.get("reply")
+        if question:
+            lines.append({"role": "user", "content": question[:CONTEXT_QUESTION_CHARS]})
+        if isinstance(text, str) and text.strip():
+            lines.append({"role": "assistant", "content": text.strip()[:ARTIFACT_CONTEXT_CHARS if i == newest else CONTEXT_ANSWER_CHARS]})
+    return lines
+
+
+def load_context(session: Session, user: str, chat_id: int, scope: AccessScope, max_turns: int) -> List[Dict[str, str]]:
+    """The context of one of the user's own chats ([] for a chat that is not theirs). Reads only the newest rows that can hold a turn (a drafting
+    message or an ask / chat record, never a pin, share or read marker) and applies the same document-access recheck as the history screen."""
+    with session.begin():
+        chat = CaseRepository(session).get_chat(user, chat_id)
+        if chat is None:
+            return []
+        rows = session.execute(select(ChatMessage).where(
+            ChatMessage.chat_session_id == chat.id,
+            or_(ChatMessage.role != "system", ChatMessage.content.like(ASK_LIKE), ChatMessage.content.like(CHAT_LIKE)),
+        ).order_by(ChatMessage.id.desc()).limit(max_turns * 2 + 2)).scalars().all()
+    return context_from_turns(apply_access(build_turns(list(reversed(rows))), scope), max_turns)
+
+
+def recent_context(user: str, conversation_id: Optional[str], scope: AccessScope, max_turns: int) -> List[Dict[str, str]]:
+    """The call the answer endpoints make. It NEVER raises (no context just means the question is handled as it is) and logs the kind of failure
+    only, never a question or an answer."""
+    chat_id = parse_id(conversation_id)
+    if chat_id is None or max_turns <= 0:
+        return []
+    try:
+        from app.petition.api.template_deps import session_factory  # the shared SQLAlchemy session factory
+        with session_factory()() as session:
+            return load_context(session, user, chat_id, scope, max_turns)
+    except Exception as error:  # noqa: BLE001
+        log.warning("history.context failed error=%s", type(error).__name__)
+        return []
 
 
 # ---- sharing (a read-only link to a snapshot, like the share links of other AI chats) -------------------------------------------------------

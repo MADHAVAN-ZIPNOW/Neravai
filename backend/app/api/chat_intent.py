@@ -1,18 +1,27 @@
 """The single Lawyer AI chat:
 - POST /api/chat/intent  what one message wants: draft a petition, ask the documents, or general conversation (no mode switch);
-- POST /api/chat/reply   a general reply from Claude that sees the recent conversation (greetings, follow-ups, legal knowledge).
+- POST /api/chat/reply   a general reply from Claude that sees the recent conversation (greetings, follow-ups, legal knowledge);
+- POST /api/chat/export  a .pptx or .docx made locally from the text of a slides or document artifact Claude wrote in that reply.
 """
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.api.auth import current_user
 from app.petition.services.claude_petition_client import use_model
 from app.petition.services.petition_llm_client import PetitionLlmError
+from app.search.access import scope_for_user
 from app.services import answer_history
+from app.services import artifact_export
 from app.services.chat_intent import claude_router, classify
-from app.services.general_chat import reply
+from app.services.general_chat import conversation_context_enabled, reply
+
+INTENT_CONTEXT_TURNS = 2  # the router only needs to know what the last exchange was about
+REPLY_CONTEXT_TURNS = 6  # turns, so at most 12 lines: what general_chat.transcript keeps
+EXPORT_MAX_CHARS = 200_000
+EXPORT_TYPES = {"pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -21,6 +30,7 @@ class IntentRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=20000)
     drafting: bool = Field(False, description="a petition is in progress in this chat")
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
+    conversation_id: Optional[str] = Field(None, max_length=64, description="one of the caller's own conversations: its last turns help to route a short follow-up")
 
 
 class IntentResponse(BaseModel):
@@ -45,19 +55,47 @@ class ReplyResponse(BaseModel):
     reply: str
 
 
+def server_context(user: dict, conversation_id: Optional[str], max_turns: int) -> List[dict]:
+    """The last turns of the caller's own saved conversation (ownership and document access are checked in answer_history); [] without a
+    conversation id, for a chat that is not theirs, on any failure, or with CHAT_CONVERSATION_CONTEXT=false."""
+    if conversation_id is None or not conversation_context_enabled():
+        return []
+    return answer_history.recent_context(user["username"], conversation_id, scope_for_user(user), max_turns)
+
+
 @router.post("/intent", response_model=IntentResponse)
-def chat_intent(request: IntentRequest, _user: dict = Depends(current_user)) -> IntentResponse:
+def chat_intent(request: IntentRequest, user: dict = Depends(current_user)) -> IntentResponse:
     use_model(request.model)
-    intent, source = classify(request.message, request.drafting, claude_router())
+    context = server_context(user, request.conversation_id, INTENT_CONTEXT_TURNS)
+    intent, source = classify(request.message, request.drafting, claude_router(), context)
     return IntentResponse(intent=intent, source=source)
 
 
 @router.post("/reply", response_model=ReplyResponse)
 def chat_reply(request: ReplyRequest, user: dict = Depends(current_user)) -> ReplyResponse:
     use_model(request.model)
+    # the saved conversation is the authority when there is one; the history the browser sent is only the fallback (no saved turns yet)
+    history = server_context(user, request.conversation_id, REPLY_CONTEXT_TURNS) or [t.model_dump() for t in request.history]
     try:
-        answer = reply(request.message, [t.model_dump() for t in request.history], request.petition)
+        answer = reply(request.message, history, request.petition)
     except PetitionLlmError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
         raise HTTPException(503, str(error)) from None
     answer_history.record_turn(user["username"], request.conversation_id, "chat", request.message, answer)  # Answer History; never raises
     return ReplyResponse(reply=answer)
+
+
+class ExportRequest(BaseModel):
+    kind: Literal["pptx", "docx"]
+    title: str = Field("", max_length=200)
+    content: str = Field(..., min_length=1, max_length=EXPORT_MAX_CHARS, description="the Markdown text of a slides or document artifact")
+
+
+@router.post("/export")
+def chat_export(request: ExportRequest, _user: dict = Depends(current_user)) -> Response:
+    """The file for the Download button of a slides or document artifact. The text is only written into the file (escaped); nothing is stored or logged."""
+    try:
+        data = (artifact_export.build_pptx if request.kind == "pptx" else artifact_export.build_docx)(request.title, request.content)
+    except ValueError:
+        raise HTTPException(422, "There is nothing in this text to put in a file") from None
+    return Response(content=data, media_type=EXPORT_TYPES[request.kind],
+                    headers={"Content-Disposition": f'attachment; filename="export.{request.kind}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})

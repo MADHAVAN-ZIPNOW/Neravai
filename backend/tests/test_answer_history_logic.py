@@ -162,3 +162,65 @@ def test_the_check_asks_the_database_with_the_same_rule_every_search_uses(monkey
     assert h.allowed_document_ids(AccessScope(document_ids=(31, 32)), [31, 99]) == {31}
     assert "FROM document_chunks c" in seen["sql"] and "c.document_id = ANY(%(a_documents)s)" in seen["sql"]
     assert seen["params"]["ids"] == [31, 99]
+
+
+# ---- conversation context for Claude (Phase 1) -----------------------------------------------------------------------------------------------
+
+def test_the_context_is_the_last_turns_as_plain_lines_oldest_first():
+    rows = [row(1, "user", "I need a divorce petition"), row(2, "assistant", "Please give the names."), ask_row(3, "What is the rent?", answer_with(31), 1),
+            row(4, "system", h.envelope("chat", q="Limitation for a cheque complaint?", a="One month."), 2)]
+    turns = h.build_turns(rows)
+    assert h.context_from_turns(turns, 6) == [
+        {"role": "user", "content": "I need a divorce petition"}, {"role": "assistant", "content": "Please give the names."},
+        {"role": "user", "content": "What is the rent?"}, {"role": "assistant", "content": "The rent is Rs. 18,500. [1]"},
+        {"role": "user", "content": "Limitation for a cheque complaint?"}, {"role": "assistant", "content": "One month."}]
+    assert [line["content"] for line in h.context_from_turns(turns, 1)] == ["Limitation for a cheque complaint?", "One month."]
+    assert h.context_from_turns(turns, 0) == []
+
+
+def test_pin_share_and_read_markers_never_become_context():
+    rows = [ask_row(1, "What is the rent?", answer_with(31)), row(2, "system", h.PIN_EVENT), row(3, "system", h.envelope("seen", upto=1)),
+            row(4, "system", h.envelope("share", token="abc", shared=True)), row(5, "system", "not an envelope at all")]
+    lines = h.context_from_turns(h.build_turns(rows), 6)
+    assert lines == [{"role": "user", "content": "What is the rent?"}, {"role": "assistant", "content": "The rent is Rs. 18,500. [1]"}]
+
+
+def test_an_answer_whose_source_was_revoked_keeps_only_its_question(monkeypatch):
+    monkeypatch.setattr(h, "allowed_document_ids", lambda scope, ids: {31})  # document 32 is no longer open to this user
+    rows = [ask_row(1, "What is the rent?", answer_with(31)), ask_row(2, "Who signed the lease?", {**answer_with(32), "answer": "SECRET-LEASE-TEXT [1]"}, 1)]
+    lines = h.context_from_turns(h.apply_access(h.build_turns(rows), AccessScope(document_ids=(31,))), 6)
+    assert {"role": "user", "content": "Who signed the lease?"} in lines and "SECRET-LEASE-TEXT" not in str(lines) and "32" not in str(lines)
+    assert {"role": "assistant", "content": "The rent is Rs. 18,500. [1]"} in lines
+
+
+def test_a_refused_answer_and_long_text_are_handled():
+    refusal = {**answer_with(), "answer": None, "status": "insufficient", "refusal": {"reason": "no source", "next_steps": []}}
+    lines = h.context_from_turns(h.build_turns([ask_row(1, "q" * 900, refusal)]), 6)
+    assert lines == [{"role": "user", "content": "q" * h.CONTEXT_QUESTION_CHARS}]
+    long_answer = h.context_from_turns(h.build_turns([ask_row(2, "q", {**answer_with(31), "answer": "a" * 3000})]), 6)
+    assert len(long_answer[1]["content"]) == h.CONTEXT_ANSWER_CHARS
+
+
+def test_recent_context_never_raises_and_never_touches_the_database_for_a_bad_id(monkeypatch):
+    from app.petition.api import template_deps
+
+    def broken():
+        raise RuntimeError("database down: SECRET-TEXT")
+    monkeypatch.setattr(template_deps, "session_factory", broken)
+    for bad in (None, "", "p-3", "-1", "abc"):
+        assert h.recent_context("alice", bad, UNRESTRICTED, 6) == []
+    assert h.recent_context("alice", "5", UNRESTRICTED, 0) == []
+    assert h.recent_context("alice", "5", UNRESTRICTED, 6) == []  # a database failure is "no context", not an error
+
+
+def test_the_newest_artifact_stays_whole_in_the_context_and_other_answers_are_cut_as_before():
+    page = '```artifact page "Tip"\n' + "<p>x</p>" * 1500 + "\n```"
+    older = '```artifact page "Old"\n' + "y" * 3000 + "\n```"
+    rows = [row(1, "system", h.envelope("chat", q="make an old page", a=older)), row(2, "system", h.envelope("chat", q="make a tip page", a=page), 1),
+            row(3, "system", h.envelope("chat", q="and a long chat", a="w" * 3000), 2)]
+    lines = h.context_from_turns(h.build_turns(rows), 6)
+    assistant = [line["content"] for line in lines if line["role"] == "assistant"]
+    assert len(assistant[0]) == h.CONTEXT_ANSWER_CHARS and len(assistant[2]) == h.CONTEXT_ANSWER_CHARS  # not the newest artifact: the Phase 1 cut
+    assert assistant[1] == page.strip()  # the newest artifact is complete
+    only_text = h.context_from_turns(h.build_turns([rows[2]]), 6)
+    assert len(only_text[1]["content"]) == h.CONTEXT_ANSWER_CHARS

@@ -252,3 +252,28 @@ def test_clearing_or_deleting_the_conversation_ends_the_share(session, open_docu
     for token in tokens:
         with pytest.raises(ChatNotFound):
             h.get_shared(session, token)
+
+
+# ---- Claude Ability: what Claude made is shared with the conversation, snapshot and token rules unchanged ------------------------------------
+ARTIFACT_REPLY = 'Here is a small page.\n```artifact tool "Tip calculator"\n<html><body><script>document.title="x"</script></body></html>\n```'
+
+
+@needs_database
+def test_an_artifact_is_shared_as_the_saved_text_in_the_same_snapshot_and_a_later_change_waits_for_a_new_link(session, open_documents):
+    chat = make_chat(session, title="Made-up tools")
+    talk(session, chat, question="make a tip calculator", reply=ARTIFACT_REPLY)
+    link = h.create_share(session, ALICE, chat)
+    view = h.get_shared(session, link["token"])
+    assert view["turns"][0]["reply"] == ARTIFACT_REPLY  # the visitor's screen turns this text into a card that only runs when they choose (artifact-card.tsx)
+    assert ALICE not in str(view) and "user_id" not in str(view)
+    talk(session, chat, question="make it blue", reply=ARTIFACT_REPLY.replace("Tip", "Blue tip"))
+    assert "Blue tip" not in str(h.get_shared(session, link["token"]))  # an edit is a new turn: the old link still shows what was shared
+
+
+@needs_database
+def test_the_context_for_a_follow_up_includes_the_newest_artifact_whole_for_its_owner_only(session):
+    chat = make_chat(session)
+    big = ARTIFACT_REPLY.replace("<body>", "<body>" + "<p>x</p>" * 1500)
+    talk(session, chat, question="make a page", reply=big)
+    assert h.load_context(session, ALICE, chat, UNRESTRICTED, 6)[1]["content"] == big.strip()
+    assert h.load_context(session, BOB, chat, UNRESTRICTED, 6) == []

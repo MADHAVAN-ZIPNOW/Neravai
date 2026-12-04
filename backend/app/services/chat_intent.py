@@ -9,7 +9,7 @@ is not available. Only the intent and the deciding source are logged: never the 
 """
 import logging
 import re
-from typing import Callable, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 log = logging.getLogger("app.chat_intent")
 Intent = str  # "draft" | "ask" | "chat"
@@ -38,12 +38,36 @@ ANSWERING = re.compile(r"\b(name is|aged|age is|resid\w*|address is|married on|b
 CLASSIFY_SYSTEM = ("You route messages in a legal assistant for advocates. Reply with exactly one word. DRAFT: the user wants to draft, "
                    "prepare or continue a petition (including giving case facts or details for it). ASK: the user asks about the facts of, or wants a view on, "
                    "their own case or client files, to be answered from the uploaded case documents. CHAT: anything else, such as "
-                   "greetings, thanks, small talk, opinions, or general and legal-knowledge questions not about their own files.")
+                   "greetings, thanks, small talk, opinions, or general and legal-knowledge questions not about their own files. "
+                   "When a recent conversation is shown, a short follow-up that leans on a previous answer about their own files "
+                   "(for example \"and the second accused?\") is ASK. Requests to create or change a web page, tool, calculator, code, "
+                   "presentation, diagram, chart, document, report or email, and requests to research or compare papers, are CHAT "
+                   "(including a short change request after something was generated, such as \"make it blue\").")
+CONTEXT_LINE_CHARS = 300
+ARTIFACT_TYPE = re.compile(r"```artifact\s+(\w+)")  # a turn that holds a generated artifact is shown to the router by its type, not by its code
+MAKE_SOMETHING = re.compile(
+    r"\b(create|make|build|generate|design|write|prepare|draft|draw|plot|sketch|compose)\b.{0,60}\b(web ?page|website|landing page|dashboard|calculator|converter|tool|app|prototype|"
+    r"code|script|snippet|function|presentation|ppt|slides?|deck|diagram|flow ?chart|chart|graph|architecture|report|summary|email|e-mail|mail|letter|"
+    r"document)\b|\b(research|compare|summari[sz]e)\b.{0,40}\b(papers?|publications?|studies)\b", re.I)
+
+
+def with_context(prompt: str, context: Optional[List[Dict[str, str]]]) -> str:
+    """The router prompt, led by the last turns of the conversation when there are any (each cut short; used only to read a follow-up)."""
+    if not context:
+        return prompt
+    lines = []
+    for turn in context[-4:]:
+        content = str(turn.get("content", ""))
+        made = ARTIFACT_TYPE.search(content)
+        lines.append(f"{'User' if turn.get('role') == 'user' else 'Assistant'}: " + (f"[generated a {made.group(1)}]" if made else content[:CONTEXT_LINE_CHARS]))
+    return "Recent conversation:\n" + "\n".join(lines) + "\n\n" + prompt
 
 
 def by_rules(message: str, drafting: bool) -> Tuple[Optional[Intent], Intent]:
     """(decided intent or None when unclear, the rules' leaning)."""
     if SMALL_TALK.search(message):
+        return "chat", "chat"
+    if MAKE_SOMETHING.search(message) and not re.search(r"\bpetition\b|மனு", message, re.I):  # Claude makes these itself; only the fixed fallback needs this rule
         return "chat", "chat"
     if DRAFT_REQUEST.search(message):
         return "draft", "draft"
@@ -61,12 +85,14 @@ def by_rules(message: str, drafting: bool) -> Tuple[Optional[Intent], Intent]:
     return None, "draft" if len(message.split()) > 25 else "chat"  # a long statement reads like case facts
 
 
-def classify(message: str, drafting: bool, ask_model: Optional[Callable[[str], str]] = None) -> Tuple[Intent, str]:
+def classify(message: str, drafting: bool, ask_model: Optional[Callable[[str], str]] = None,
+             context: Optional[List[Dict[str, str]]] = None) -> Tuple[Intent, str]:
     """(intent, source) where source is "model", "rules" or "default". Claude decides every message when it is available; the
-    fixed rules are only the fallback when it is not (or gives no usable word)."""
+    fixed rules are only the fallback when it is not (or gives no usable word). `context` (the last turns of the conversation) is shown to Claude
+    only, so a short follow-up is read in context; the fixed rules never use it."""
     if ask_model is not None:
         try:
-            word = ask_model(f"Petition in progress: {'yes' if drafting else 'no'}.\nMessage:\n{message}").strip().upper()
+            word = ask_model(with_context(f"Petition in progress: {'yes' if drafting else 'no'}.\nMessage:\n{message}", context)).strip().upper()
             for intent in ("DRAFT", "ASK", "CHAT"):
                 if word.startswith(intent):
                     log.info("chat_intent intent=%s source=model drafting=%s", intent.lower(), drafting)

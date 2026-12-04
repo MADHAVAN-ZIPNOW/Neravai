@@ -357,3 +357,38 @@ def test_the_recorder_saves_through_the_real_function(session, monkeypatch):
     assert h.record_turn(BOB, str(chat), "chat", "Question?", "Reply.") is False  # not bob's chat
     assert h.record_turn(ALICE, None, "chat", "Question?", "Reply.") is False
     assert len(h.get_conversation(session, ALICE, chat, UNRESTRICTED)["turns"]) == 1
+
+
+# ---- conversation context: ownership, access and the rows that may be read (Phase 1) ---------------------------------------------------------
+
+def test_the_context_of_a_conversation_is_only_given_to_its_owner(session):
+    chat = make_chat(session)
+    ask(session, chat)
+    assert h.load_context(session, ALICE, chat, UNRESTRICTED, 6)[0] == {"role": "user", "content": "What is the rent?"}
+    assert h.load_context(session, BOB, chat, UNRESTRICTED, 6) == []  # someone else's chat, and a chat that does not exist
+    assert h.load_context(session, ALICE, chat + 10_000, UNRESTRICTED, 6) == []
+
+
+def test_a_mixed_conversation_gives_draft_ask_and_chat_turns_but_no_marker_rows(session):
+    chat = make_chat(session)
+    draft(session, chat)
+    ask(session, chat)
+    talk(session, chat)
+    h.set_pinned(session, ALICE, chat, True)  # opens its own transaction
+    with session.begin():
+        repo = CaseRepository(session)
+        repo.add_message(chat, "system", h.envelope("seen", upto=1))
+        repo.add_message(chat, "system", h.envelope("share", token="t", shared=True))
+    context = h.load_context(session, ALICE, chat, UNRESTRICTED, 6)
+    assert [line["content"] for line in context if line["role"] == "user"] == ["I need a divorce petition", "What is the rent?", "Limitation for a cheque complaint?"]
+    assert all('"k":' not in line["content"] for line in context)  # no envelope text
+    assert [line["content"] for line in h.load_context(session, ALICE, chat, UNRESTRICTED, 1)] == ["Limitation for a cheque complaint?", "One month from the cause of action."]
+
+
+def test_a_revoked_document_removes_the_answer_text_from_the_context_but_not_the_question(session):
+    chat = make_chat(session)
+    ask(session, chat, question="Who signed the lease?", answer="SECRET-LEASE-TEXT [1]", document=31)
+    visible = h.load_context(session, ALICE, chat, UNRESTRICTED, 6)
+    assert [line["role"] for line in visible] == ["user", "assistant"] and "SECRET-LEASE-TEXT" in visible[1]["content"]
+    revoked = h.load_context(session, ALICE, chat, RESTRICTED, 6)  # RESTRICTED allows document 1 only
+    assert revoked == [{"role": "user", "content": "Who signed the lease?"}]

@@ -41,8 +41,10 @@ function recentHistory(messages: { role: string; content: string; created_at: st
   return [...stored, ...local].sort((a, b) => a.at.localeCompare(b.at)).flatMap((s) => s.turns).filter((t) => t.content.trim()).slice(-HISTORY_TURNS);
 }
 
-function routeMessage(message: string, drafting: boolean, model: string): Promise<{ intent: Intent }> {
-  return apiRequest<{ intent: Intent }>('/api/chat/intent', { method: 'POST', body: JSON.stringify({ message, drafting, model }) });
+function routeMessage(message: string, drafting: boolean, model: string, conversationId: number | null): Promise<{ intent: Intent }> {
+  return apiRequest<{ intent: Intent }>('/api/chat/intent', {
+    method: 'POST', body: JSON.stringify({ message, drafting, model, ...(conversationId ? { conversation_id: String(conversationId) } : {}) }),
+  });
 }
 
 /** A saved question and answer as the timeline shows them. */
@@ -115,7 +117,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: numb
     let chatId = activeId;
     try {
       try {
-        intent = (await routeMessage(text, drafting, model)).intent;
+        intent = (await routeMessage(text, drafting, model, chatId)).intent;
       } catch {
         /* routing failed: keep the obvious default for this chat */
       }
