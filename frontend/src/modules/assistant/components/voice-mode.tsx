@@ -18,7 +18,7 @@ const CAPTIONS = {
 const TAMIL = /[\u0B80-\u0BFF]/;
 const SPEECH_ON = 0.045;      // loudness that counts as speech (adjusted to the room's noise)
 const START_MS = 120;         // this long above it = you started
-const END_MS = 850;           // this long below it after you spoke = you finished: the quick end that makes the reply fast
+const END_MS = 700;           // this long below it after you spoke = you finished: the quick end that makes the reply fast
 const NOBODY_MS = 9000;       // nobody spoke at all: stop listening
 const MAX_MS = 30000;
 const SENTENCE = /^([\s\S]*?[.?!\u0964]+["')\]]*)\s+/;

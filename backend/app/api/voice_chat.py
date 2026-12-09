@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from app.api.auth import current_user
 from app.db.usage_repo import record_event
 from app.core.claude_subscription import ClaudeCallError, final_result, run_sync, sdk_query, subscription_options
-from app.services.voice_session import get_session
+from app.services.voice_session import ask_voice, get_session
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -78,14 +78,13 @@ async def voice_stream(request: VoiceStreamRequest, user: dict = Depends(current
     """The spoken-style answer streamed as server-sent events: `data: {"t": "words"}` per piece, then `data: {"done": true}` (or `{"error": "..."}`).
     Uses the user's warm session, so the first words arrive in about a second after the first question."""
     record_event(user["username"], "voice_session")   # one spoken question on the web voice screen counts as a voice interaction
-    session = get_session(user["username"], reset=request.reset)
 
     def event(payload: dict) -> str:
         return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
 
     async def events():
         try:
-            async for piece in session.ask(request.message):
+            async for piece in ask_voice(user["username"], request.message, request.reset):
                 yield event({"t": piece})
             yield event({"done": True})
         except Exception as error:  # noqa: BLE001 - the app shows a plain message; only the type goes out

@@ -137,3 +137,71 @@ def get_session(username: str, reset: bool = False) -> VoiceSession:
     if key not in _sessions:
         _sessions[key] = VoiceSession(key)
     return _sessions[key]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# The fast path: the Messages API called directly with the user's Claude login. The first words arrive in well under a second (the Claude
+# program takes about 3 s even to say hello), and the model may search the web once when the answer needs it. If anything goes wrong
+# before the first word, the slower Claude-program session above answers instead, so the user always gets an answer.
+# ---------------------------------------------------------------------------------------------------------------------------
+import json  # noqa: E402
+
+API_URL = "https://api.anthropic.com/v1/messages"
+DIRECT_MODEL = os.environ.get("VOICE_DIRECT_MODEL", "claude-haiku-4-5")
+MAX_TURNS_KEPT = 8
+_history: Dict[str, list] = {}
+
+
+async def _direct(username: str, text: str, reset: bool) -> AsyncIterator[str]:
+    import httpx
+    token = effective_claude_token()
+    if not token:
+        raise RuntimeError("no token")
+    key = _key(username)
+    if reset:
+        _history.pop(key, None)
+    turns = _history.setdefault(key, [])
+    messages = [*turns[-2 * MAX_TURNS_KEPT:], {"role": "user", "content": text}]
+    body = {"model": DIRECT_MODEL, "max_tokens": 400, "stream": True, "messages": messages,
+            "system": [{"type": "text", "text": "You are Claude Code, Anthropic's official CLI for Claude."}, {"type": "text", "text": SYSTEM}],
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}]}
+    headers = {"Authorization": f"Bearer {token}", "anthropic-beta": "oauth-2025-04-20", "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    said = ""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=10.0)) as client:
+        async with client.stream("POST", API_URL, headers=headers, json=body) as res:
+            if res.status_code != 200:
+                raise RuntimeError(f"api {res.status_code}")
+            async for line in res.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    event = json.loads(line[5:])
+                except ValueError:
+                    continue
+                delta = event.get("delta") or {}
+                if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                    piece = str(delta.get("text", ""))
+                    said += piece
+                    yield piece
+    if not said.strip():
+        raise RuntimeError("empty")
+    turns.extend([{"role": "user", "content": text}, {"role": "assistant", "content": said}])
+    del turns[:-2 * MAX_TURNS_KEPT]
+    while len(_history) > 50:
+        _history.pop(next(iter(_history)))
+
+
+async def ask_voice(username: str, text: str, reset: bool = False) -> AsyncIterator[str]:
+    """The spoken-style answer, streamed: the fast direct call first, the warm Claude-program session if that fails before any word."""
+    started = False
+    try:
+        async for piece in _direct(username, text, reset):
+            started = True
+            yield piece
+        return
+    except Exception as error:  # noqa: BLE001 - only the type is kept
+        if started:
+            return   # part of the answer was already spoken: end it there
+        log.warning("direct voice failed (%s); using the Claude session", type(error).__name__)
+    async for piece in get_session(username, reset=reset).ask(text):
+        yield piece
