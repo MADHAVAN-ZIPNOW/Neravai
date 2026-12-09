@@ -73,6 +73,8 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
   documentChatId: string | null = null) {
   const [askTurns, setAskTurns] = useState<Record<string, AskTurn[]>>({});
   const [routing, setRouting] = useState(false);
+  /** The message being routed: shown at once as the user's bubble, so the question never disappears while Claude decides what to do with it. */
+  const [routingQuestion, setRoutingQuestion] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [loadingSaved, setLoadingSaved] = useState(false);
   const agent = useProjectAgent(desktopBridge());
@@ -160,6 +162,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
       return;
     }
     setRouting(true);
+    setRoutingQuestion(text);
     let intent: Intent = drafting ? 'draft' : 'ask';
     let chatId = activeId;
     try {
@@ -173,21 +176,26 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     } finally {
       setRouting(false);
     }
+    // the turn (with its question) is added by ask() or chat.send() below; keep the bubble until that has happened
+    const clearQuestion = () => setRoutingQuestion(null);
     if (intent === 'ask' || intent === 'chat') {
       const turnKey = chatId !== null ? String(chatId) : key;
+      clearQuestion();
       void ask(text, turnKey, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, chatId, fast, documentChatId);
       return;
     }
     if (activeId !== null) {
+      clearQuestion();
       void chat.send(text);
       return;
     }
     const created = await createChat();
+    clearQuestion();
     if (created !== null) setPending(text);
   }, [routing, loadingSaved, chat, drafting, ask, work, key, activeId, createChat, askTurns, view, model, documentChatId]);
 
   const turns = askTurns[key] ?? [];
   const asking = turns.some((t) => t.answer === null && t.reply === null && t.error === null);
-  return { submit, permission: agent.permission, decidePermission: agent.decide, finding: agent.finding, choose: agent.choose, askTurns: turns, busy: routing || asking || loadingSaved || chat.busy !== 'idle' || pending !== null, routing, drafting,
+  return { submit, routingQuestion, permission: agent.permission, decidePermission: agent.decide, finding: agent.finding, choose: agent.choose, askTurns: turns, busy: routing || asking || loadingSaved || chat.busy !== 'idle' || pending !== null, routing, drafting,
     clearAsk: () => setAskTurns((all) => ({ ...all, [key]: [] })) };
 }

@@ -63,8 +63,8 @@ function Working({ label }: { label: string }) {
 }
 
 /** Petition messages (stored) and document answers (this tab) in one timeline, oldest first, newest scrolled into view. */
-export function Timeline({ messages, askTurns, working, follow = true, onFollowUp, followUpDisabled = false, documentNames }:
-  { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; follow?: boolean; onFollowUp?: (question: string) => void; followUpDisabled?: boolean; documentNames?: Record<number, string> }) {
+export function Timeline({ messages, askTurns, working, follow = true, onFollowUp, followUpDisabled = false, documentNames, pendingQuestion = null }:
+  { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; follow?: boolean; onFollowUp?: (question: string) => void; followUpDisabled?: boolean; documentNames?: Record<number, string>; pendingQuestion?: string | null }) {
   const end = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...messages.map((message): Item => ({ kind: 'message', at: message.created_at, message })),
@@ -100,6 +100,7 @@ export function Timeline({ messages, askTurns, working, follow = true, onFollowU
           </div>
         ),
       )}
+      {pendingQuestion && <UserBubble content={pendingQuestion} />}
       {working && <Working label={working} />}
       <div ref={end} />
     </div>

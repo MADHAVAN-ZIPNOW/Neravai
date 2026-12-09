@@ -178,7 +178,7 @@ export function AssistantPage() {
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {hasConversation || working ? (
-              <Timeline messages={draft.messages} askTurns={talk.askTurns} working={working} onFollowUp={(q) => void talk.submit(q)}
+              <Timeline messages={draft.messages} askTurns={talk.askTurns} working={working} pendingQuestion={talk.routingQuestion} onFollowUp={(q) => void talk.submit(q)}
                 followUpDisabled={talk.busy || !connected} />
             ) : (
               <EmptyState name={credentials?.username ?? ''} disabled={talk.busy || !connected} onAsk={(q) => void talk.submit(q)}
