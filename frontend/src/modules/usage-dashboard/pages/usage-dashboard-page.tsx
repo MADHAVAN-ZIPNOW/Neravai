@@ -27,7 +27,7 @@ export function UsageDashboardPage() {
   const hasData = !!data && data.features.length > 0;
 
   return (
-    <div className="mx-auto flex h-full min-h-0 max-w-7xl flex-col gap-4 overflow-y-auto pr-1">
+    <div className="mx-auto flex h-full min-h-0 max-w-7xl flex-col gap-4">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[#242424]">
@@ -44,7 +44,7 @@ export function UsageDashboardPage() {
         <EmptyView title="No activity in this period" hint="Try another date range, or ask a question or draft a petition." />
       )}
       {!error && data && hasData && (
-        <div className={`grid grid-cols-1 gap-4 lg:grid-cols-3 ${loading ? 'opacity-60 transition-opacity' : ''}`} aria-busy={loading}>
+        <div className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto pb-2 pr-1 lg:grid-cols-3 ${loading ? 'opacity-60 transition-opacity' : ''}`} aria-busy={loading}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-3">
             {data.kpis.map((kpi) => (
               <KpiCard key={kpi.key} kpi={kpi} />

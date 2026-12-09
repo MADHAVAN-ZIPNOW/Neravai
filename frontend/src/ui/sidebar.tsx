@@ -65,9 +65,9 @@ export function Sidebar({ activeId }: { activeId: string }) {
           })}
         </ul>
       </nav>
-      <div className="relative mt-auto hidden overflow-hidden rounded-xl bg-[#04123a] lg:block">
+      <div className="mt-auto hidden overflow-hidden rounded-xl bg-[#04123a] lg:block">
         <img src="/lady-justice.png" alt="Lady Justice" className="block w-full" />
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#04123a] via-[#04123acc] to-transparent px-3 pb-3 pt-10">
+        <div className="px-3 pb-3 pt-1">
           <p className="text-base font-semibold leading-tight text-white">Smarter Legal Answers</p>
           <p className="text-xs text-[#b9c6e8]">Powered by Your Knowledge</p>
         </div>
