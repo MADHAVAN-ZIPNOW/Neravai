@@ -24,6 +24,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 # e.g. en-GB-SoniaNeural, if you prefer. Tamil uses the Tamil neural voice, so Claude's Tamil answers are spoken in Tamil.
 VOICES = {"ta": os.environ.get("VOICE_TA", "ta-IN-PallaviNeural"), "en": os.environ.get("VOICE_EN", "en-US-AvaMultilingualNeural")}
 FALLBACK = {"en": "en-US-AriaNeural", "ta": "ta-IN-PallaviNeural"}
+ACCENTS = {"us": [os.environ.get("VOICE_EN", "en-US-AvaMultilingualNeural"), "en-US-AriaNeural"], "uk": ["en-GB-SoniaNeural", "en-GB-LibbyNeural"]}
 MAX_AUDIO_BYTES = 6 * 1024 * 1024
 HINT = "Neravai, Lawyer AI, petition, High Court, Madras, bail, section, advocate."
 _cache: "OrderedDict[tuple[str, str], bytes]" = OrderedDict()
@@ -90,6 +91,7 @@ async def transcribe(request: Request, _user: dict = Depends(current_user)) -> d
 class SpeakRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=600)
     lang: str = Field("en", max_length=4, description="ta or en")
+    accent: str = Field("us", max_length=2, description="English accent: us (American) or uk (British)")
 
 
 @router.post("/speak", summary="Text to speech",
@@ -102,7 +104,8 @@ async def speak(body: SpeakRequest, _user: dict = Depends(current_user)) -> Resp
         raise HTTPException(503, "Text to speech is not installed on this server.") from None
     text = " ".join(body.text.split())
     lang = "ta" if body.lang == "ta" else "en"
-    key = (lang, text)
+    accent = "uk" if body.accent == "uk" else "us"
+    key = (lang if lang == "ta" else f"en-{accent}", text)
     audio: Any = _cache.get(key)
     if audio is None:
         async def run(voice: str) -> bytes:
@@ -112,7 +115,7 @@ async def speak(body: SpeakRequest, _user: dict = Depends(current_user)) -> Resp
                     data += chunk["data"]
             return data
         chunks = b""
-        for voice in dict.fromkeys((VOICES[lang], FALLBACK[lang])):
+        for voice in dict.fromkeys([VOICES["ta"], FALLBACK["ta"]] if lang == "ta" else ACCENTS[accent]):
             try:
                 chunks = await asyncio.wait_for(run(voice), timeout=15)
             except Exception as error:  # noqa: BLE001

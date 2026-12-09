@@ -34,6 +34,8 @@ export function VoiceMode({ onClose }: { onClose: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [lang, setLang] = useState<'en' | 'ta'>(() => (document.documentElement.lang === 'ta' ? 'ta' : 'en'));
   const words = CAPTIONS[lang];
+  const [accent, setAccent] = useState<'us' | 'uk'>(() => (localStorage.getItem('voiceAccent') === 'uk' ? 'uk' : 'us'));
+  const pickAccent = (next: 'us' | 'uk') => { localStorage.setItem('voiceAccent', next); setAccent(next); };
   const level = useRef(0);
   const alive = useRef(true);
   const phaseRef = useRef<OrbPhase>('idle');
@@ -85,7 +87,7 @@ export function VoiceMode({ onClose }: { onClose: () => void }) {
     if (!text) return Promise.resolve(null);
     return fetch(`${API_BASE_URL}/api/voice/speak`, {
       method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang: TAMIL.test(text) ? 'ta' : 'en' }),
+      body: JSON.stringify({ text, lang: TAMIL.test(text) ? 'ta' : 'en', accent: localStorage.getItem('voiceAccent') === 'uk' ? 'uk' : 'us' }),
     }).then(async (response) => (response.ok ? URL.createObjectURL(await response.blob()) : null)).catch(() => null);
   }, []);
 
@@ -271,7 +273,12 @@ export function VoiceMode({ onClose }: { onClose: () => void }) {
       <div className="flex w-full items-center justify-between px-5 pt-4">
         <button onClick={onClose} aria-label={words.end} className="flex h-10 w-10 items-center justify-center rounded-full border border-[#d8d6d3] bg-white text-lg text-[#605e5c] hover:bg-[#f3f2f1]">✕</button>
         <span className="text-[15px] font-semibold text-[#201f1e]">Neravai</span>
-        <span className="h-10 w-10" />
+        <div role="radiogroup" aria-label="English voice" className="flex h-9 items-center rounded-full border border-[#d8d6d3] bg-white p-0.5 text-xs">
+          {(['us', 'uk'] as const).map((id) => (
+            <button key={id} role="radio" aria-checked={accent === id} onClick={() => pickAccent(id)}
+              className={`h-full rounded-full px-3 font-semibold ${accent === id ? 'bg-[#20808D] text-white' : 'text-[#605e5c]'}`}>{id === 'us' ? 'US' : 'UK'}</button>
+          ))}
+        </div>
       </div>
       <div className="flex flex-1 flex-col items-center justify-center">
         <SandOrb phase={phase} level={level} size={Math.min(360, Math.round(window.innerWidth * 0.8))} onTap={tap} />
