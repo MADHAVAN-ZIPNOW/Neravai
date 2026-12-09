@@ -27,6 +27,13 @@ def load_users() -> Dict[str, dict]:
 USERS = load_users()
 
 
+def _log_failed_sign_in(credentials, known: bool) -> None:
+    """Which name was tried, whether it exists, and how long the password was (never the password): to tell a typo from a mismatch."""
+    import logging
+    name = credentials.username if credentials else None
+    logging.getLogger("auth").warning("sign-in rejected user=%r known=%s password_length=%s", name, known, len(credentials.password) if credentials else None)
+
+
 def current_user(credentials: HTTPBasicCredentials = Depends(basic)) -> dict:
     # A sign-in the admin created in the app (table app_users) wins over a same-named one in .env: that is how the admin's own password is changed.
     stored = accounts.database_user(credentials.username) if credentials else None
@@ -38,6 +45,7 @@ def current_user(credentials: HTTPBasicCredentials = Depends(basic)) -> dict:
     if not user or not secrets.compare_digest(user["password"].encode(), credentials.password.encode()):
         # No "WWW-Authenticate: Basic" challenge on purpose: it makes browsers open their own sign-in pop-up over the app's login page.
         # The dashboard and the mobile app send the credentials themselves and show their own sign-in screen on a 401.
+        _log_failed_sign_in(credentials, known=user is not None)
         raise HTTPException(status_code=401, detail="Invalid credentials")
     return {"username": credentials.username, "role": user["role"]}
 
