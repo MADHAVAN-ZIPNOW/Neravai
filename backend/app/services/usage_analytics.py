@@ -7,8 +7,8 @@ SPARK_POINTS = 12
 
 KPI_LABELS = {
     "questions": "Questions Asked",
-    "petitions": "Petitions Generated",
-    "voice": "Voice Interactions",
+    "petitions": "Petition Generation",
+    "voice": "Voice Speak",
     "documents": "Documents Used",
 }
 KPI_EVENT = {

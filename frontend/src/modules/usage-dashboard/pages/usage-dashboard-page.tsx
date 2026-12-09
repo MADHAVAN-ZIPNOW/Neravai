@@ -23,6 +23,7 @@ export function UsageDashboardPage() {
   const { data, error, loading, reload } = useUsageDashboard(applied);
   // Any counted event gives a feature share, so a petition-only or voice-only filter still counts as data.
   const hasData = !!data && data.features.length > 0;
+  const totals = (data?.kpis ?? []).reduce((sum, kpi) => sum + (Number(kpi.value) || 0), 0);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-3">
@@ -44,10 +45,10 @@ export function UsageDashboardPage() {
       {!error && data && hasData && (
         <div className={`grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1.15fr)_minmax(0,1fr)] gap-3 ${loading ? 'opacity-60 transition-opacity' : ''}`} aria-busy={loading}>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {data.kpis.map((kpi) => <KpiCard key={kpi.key} kpi={kpi} />)}
+            {data.kpis.map((kpi) => <KpiCard key={kpi.key} kpi={kpi} share={totals ? Math.round((Number(kpi.value) / totals) * 100) : 0} />)}
           </div>
           <div className="grid min-h-0 grid-cols-1 gap-3 lg:grid-cols-[2fr_1fr]">
-            <Card title="📊 Usage Trend Overview" fill><TrendBars points={data.timeseries} /></Card>
+            <Card title="Usage Trend Overview" fill><TrendBars points={data.timeseries} /></Card>
             <Card title="Question Sources" fill><FeaturesDonut features={data.features} /></Card>
           </div>
           <div className="grid min-h-0 grid-cols-1 gap-3 lg:grid-cols-[1fr_2fr]">
