@@ -20,7 +20,10 @@ log = logging.getLogger("voice.audio")
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
 GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-VOICES = {"ta": "ta-IN-PallaviNeural", "en": "en-IN-NeerjaNeural"}
+# One warm, conversational voice per language (female in both). English is an American voice by default; set VOICE_EN to a British one,
+# e.g. en-GB-SoniaNeural, if you prefer. Tamil uses the Tamil neural voice, so Claude's Tamil answers are spoken in Tamil.
+VOICES = {"ta": os.environ.get("VOICE_TA", "ta-IN-PallaviNeural"), "en": os.environ.get("VOICE_EN", "en-US-AvaMultilingualNeural")}
+FALLBACK = {"en": "en-US-AriaNeural", "ta": "ta-IN-PallaviNeural"}
 MAX_AUDIO_BYTES = 6 * 1024 * 1024
 HINT = "Neravai, Lawyer AI, petition, High Court, Madras, bail, section, advocate."
 _cache: "OrderedDict[tuple[str, str], bytes]" = OrderedDict()
@@ -63,7 +66,7 @@ def _transcribe(data: bytes) -> dict:
     if text.lower().strip(" .!") in ("thank you", "thanks for watching", "you", "bye"):  # what Whisper invents from silence
         text = ""
     language = str(body.get("language", "")).lower()
-    return {"text": text, "language": "ta" if language in ("ta", "tamil") else "en"}
+    return {"text": text, "language": "ta" if (language in ("ta", "tamil") or re.search(r"[஀-௿]", text)) else "en"}
 
 
 @router.post("/transcribe", summary="Speech to text",
@@ -102,20 +105,23 @@ async def speak(body: SpeakRequest, _user: dict = Depends(current_user)) -> Resp
     key = (lang, text)
     audio: Any = _cache.get(key)
     if audio is None:
-        try:
-            chunks = b""
-            async def run() -> bytes:
-                data = b""
-                async for chunk in edge_tts.Communicate(text, VOICES[lang], rate="+8%").stream():
-                    if chunk["type"] == "audio":
-                        data += chunk["data"]
-                return data
-            chunks = await asyncio.wait_for(run(), timeout=20)
-        except Exception as error:  # noqa: BLE001
-            log.warning("speak failed error=%s", type(error).__name__)
-            raise HTTPException(502, "Could not make the voice just now.") from None
+        async def run(voice: str) -> bytes:
+            data = b""
+            async for chunk in edge_tts.Communicate(text, voice, rate="+4%").stream():
+                if chunk["type"] == "audio":
+                    data += chunk["data"]
+            return data
+        chunks = b""
+        for voice in dict.fromkeys((VOICES[lang], FALLBACK[lang])):
+            try:
+                chunks = await asyncio.wait_for(run(voice), timeout=15)
+            except Exception as error:  # noqa: BLE001
+                log.warning("speak failed voice=%s error=%s", voice, type(error).__name__)
+                continue
+            if chunks:
+                break
         if not chunks:
-            raise HTTPException(502, "The voice service returned no sound.")
+            raise HTTPException(502, "Could not make the voice just now.")
         audio = chunks
         _cache[key] = audio
         while len(_cache) > 60:

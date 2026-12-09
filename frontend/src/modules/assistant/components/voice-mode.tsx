@@ -124,6 +124,8 @@ export function VoiceMode({ onClose }: { onClose: () => void }) {
     first.current = false;
     let full = '';
     let pending = '';
+    let held = '';
+    let started = false;
     try {
       const response = await fetch(`${API_BASE_URL}/api/chat/voice/stream`, {
         method: 'POST', signal: controller.signal, headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: said, reset }),
@@ -148,16 +150,18 @@ export function VoiceMode({ onClose }: { onClose: () => void }) {
           full += event.t;
           pending += event.t;
           setReply(full);
-          for (;;) {   // every finished sentence goes to the voice at once
+          for (;;) {   // phrases go to the voice as they finish: the first one early, the rest in longer, smoother pieces
             const match = SENTENCE.exec(pending);
             if (!match) break;
-            q.urls.push(voiceFor(match[1]));
+            const phrase = match[1];
+            if (!started) { started = true; q.urls.push(voiceFor(phrase)); }   // the very first sentence starts the voice at once
+            else { held = `${held} ${phrase}`.trim(); if (held.length >= 70) { q.urls.push(voiceFor(held)); held = ''; } }
             pending = pending.slice(match[0].length);
             pump();
           }
         }
       }
-      if (pending.trim()) { q.urls.push(voiceFor(pending)); pump(); }
+      if (held || pending.trim()) { q.urls.push(voiceFor(`${held} ${pending}`.trim())); pump(); }
       q.done = true;
       if (!full.trim()) throw new Error('empty');
       pump();
