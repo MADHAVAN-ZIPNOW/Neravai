@@ -15,6 +15,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.auth import current_user, require_admin
+from app.db.usage_repo import record_event
 from app.rag.generation.providers import is_claude, model_name
 from app.rag.metrics import METRICS
 from app.rag.models import RagAnswer, RagRequest, UserScope, new_trace_id
@@ -169,7 +170,8 @@ def create_answer(request: RagRequest, user: dict = Depends(current_user), servi
                        answer.trace_id, user["username"], user["role"], filter_names(request), answer.status, answer.confidence,
                        len(answer.citations), answer.retrieval.degraded, request.conversation_id, (time.perf_counter() - started) * 1000)
         root.set(http__response__status_code=200, rag__answer__status=answer.status)
-        return answer
+    record_event(user["username"], "question_asked")
+    return answer
 
 
 @router.get("/ready",

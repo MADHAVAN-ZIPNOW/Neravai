@@ -41,8 +41,10 @@ def scratch_dir() -> str:
 
 
 def subscription_options(model: str, system: str, effort: str, output_format: Optional[Dict[str, Any]] = None, tools: Sequence[str] = (),
-                         max_turns: int = MAX_TURNS) -> Any:
-    """No tools unless the caller names them; only WebSearch / WebFetch can ever be enabled (the general chat), never files or a shell."""
+                         max_turns: int = MAX_TURNS, mcp_servers: Optional[Dict[str, Any]] = None, mcp_tools: Sequence[str] = (), hooks: Optional[Dict[str, Any]] = None) -> Any:
+    """No tools unless the caller names them; the built-in tools that can be enabled are only WebSearch / WebFetch, never Claude Code's own
+    files or shell. The project agent (app/services/project_agent.py) adds its OWN tools through `mcp_servers`: they only relay a request to the
+    user's desktop app, which asks the user and does the work there. `mcp_tools` names them (mcp__<server>__<tool>)."""
     from claude_agent_sdk import ClaudeAgentOptions
 
     allowed = [t for t in tools if t in WEB_TOOLS]
@@ -52,7 +54,9 @@ def subscription_options(model: str, system: str, effort: str, output_format: Op
     if token:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     extra = {"output_format": output_format} if output_format else {}
-    return ClaudeAgentOptions(model=model, system_prompt=system, tools=allowed, allowed_tools=allowed, setting_sources=[],
+    extra.update({"mcp_servers": mcp_servers} if mcp_servers else {})
+    extra.update({"hooks": hooks} if hooks else {})  # the project agent gates WebSearch / WebFetch with a hook that asks the user
+    return ClaudeAgentOptions(model=model, system_prompt=system, tools=allowed, allowed_tools=allowed + list(mcp_tools), setting_sources=[],
                               permission_mode="dontAsk", max_turns=max_turns, cwd=scratch_dir(), env=env, effort=effort, **extra)
 
 

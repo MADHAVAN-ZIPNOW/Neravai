@@ -21,11 +21,11 @@ function toTimeline(conversation: Pick<SharedConversation, 'turns'>): { messages
   const askTurns: AskTurn[] = [];
   conversation.turns.forEach((turn, index) => {
     if (turn.kind === 'draft') {
-      messages.push({ id: index * 2, role: 'user', content: turn.question, created_at: turn.at });
-      if (turn.reply) messages.push({ id: index * 2 + 1, role: 'assistant', content: turn.reply, created_at: new Date(new Date(turn.at).getTime() + 1).toISOString() });
+      messages.push({ id: String(index * 2), role: 'user', content: turn.question, created_at: turn.at });
+      if (turn.reply) messages.push({ id: String(index * 2 + 1), role: 'assistant', content: turn.reply, created_at: new Date(new Date(turn.at).getTime() + 1).toISOString() });
       return;
     }
-    askTurns.push({ id: turn.id, kind: turn.kind, question: turn.question, at: turn.at, answer: turn.answer, reply: turn.reply, error: turn.error });
+    askTurns.push({ id: turn.id, kind: turn.kind, question: turn.question, at: turn.at, answer: turn.answer, reply: turn.reply, source: null, error: turn.error });
   });
   return { messages, askTurns };
 }

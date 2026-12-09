@@ -18,6 +18,11 @@ import { MenuIcon } from '../components/history-icons';
 import { HistoryPanel } from '../components/history-panel';
 import { HistoryDrawer, HistoryRail } from '../components/history-rail';
 import { SearchDialog } from '../components/search-dialog';
+import { desktopBridge } from '../../../lib/desktop-bridge';
+import { FindResultDialog } from '../components/find-result-dialog';
+import { PermissionDialog } from '../components/permission-dialog';
+import { VoiceMode } from '../components/voice-mode';
+import { buildVoiceTurns } from '../lib/voice-turns';
 import { Timeline } from '../components/timeline';
 import { CHAT, MIXED_SUGGESTIONS } from '../chat-labels';
 import { H } from '../history-labels';
@@ -71,6 +76,7 @@ export function AssistantPage() {
   const [searching, setSearching] = useState<{ filter: KindFilter } | null>(null);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [historyNotice, setHistoryNotice] = useState<Notice | null>(null);
+  const [voiceSince, setVoiceSince] = useState<string | null>(null);
   const draftBusy = draft.busy !== 'idle';
   const connected = model.state === 'ready';
 
@@ -91,6 +97,7 @@ export function AssistantPage() {
 
   const hasConversation = draft.messages.length > 0 || talk.askTurns.length > 0;
   const showCase = view !== null && (talk.drafting || view.template !== null || view.status === 'template_choice_needed');
+  const voiceTurns = voiceSince ? buildVoiceTurns(talk.askTurns, draft.messages, voiceSince) : [];
   const working = talk.routing ? text(CHAT.thinking) : draft.busy === 'sending' ? text(CHAT.working) : draft.busy === 'generating' ? 'Building the petition…' : null;
 
   const startNew = () => {
@@ -98,7 +105,7 @@ export function AssistantPage() {
     void createChat();
   };
   /** Every conversation is a chat of the user: it opens through the ?chat= flow, which also loads its saved questions and answers. */
-  const select = (item: ConversationSummary) => open(Number(item.id));
+  const select = (item: ConversationSummary) => open(item.id);
   const onAction = (item: ConversationSummary, action: 'rename' | 'share' | 'pin' | 'delete') => {
     if (action !== 'pin') {
       setDialog({ kind: action, item });
@@ -115,7 +122,7 @@ export function AssistantPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-[#e1dfdd] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
         <HistoryRail {...panel} busy={talk.busy} onNew={startNew} />
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex shrink-0 items-center gap-3 border-b border-[#edebe9] px-5 py-2.5">
             <button type="button" onClick={() => setDrawerOpen(true)} aria-label={text(H.openChats)} title={text(H.openChats)}
               className="-ml-2 flex h-9 w-9 items-center justify-center rounded-md text-[#605e5c] hover:bg-[#edebe9] lg:hidden">
@@ -162,10 +169,11 @@ export function AssistantPage() {
           </div>
 
           <div className="shrink-0 px-5 pb-4 pt-2">
-            <Composer busy={talk.busy || !connected} onSend={(q) => void talk.submit(q)}
+            <Composer busy={talk.busy || !connected} onSend={(q) => void talk.submit(q)} onVoiceMode={() => setVoiceSince(new Date().toISOString())}
               placeholder={CHAT.placeholder} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined}
               footer={<ModelPicker value={chosenModel} onChange={setModel} disabled={talk.busy} />} />
           </div>
+          {voiceSince && <VoiceMode busy={talk.busy} turns={voiceTurns} onSend={(q) => void talk.submit(q, true)} onClose={() => setVoiceSince(null)} />}
         </main>
       </div>
 
@@ -191,6 +199,8 @@ export function AssistantPage() {
           }} />
       )}
 
+      {talk.finding && desktopBridge() && <FindResultDialog bridge={desktopBridge()!} query={talk.finding.query} files={talk.finding.files} onChoose={talk.choose} />}
+      {talk.permission && <PermissionDialog request={talk.permission} onDecide={talk.decidePermission} />}
       {editing && view && (
         <EditCaseDialog view={view} saving={draft.busy === 'saving'} error={draft.notice?.kind === 'error' ? draft.notice.text : null}
           onSave={draft.edit} onClose={() => setEditing(false)} />

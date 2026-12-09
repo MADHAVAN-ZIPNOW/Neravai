@@ -4,6 +4,7 @@ import { adminModule } from './admin';
 import { assistantModule } from './assistant';
 import { ingestionModule } from './ingestion';
 import { templateBuilderModule } from './template-builder';
+import { usageDashboardModule } from './usage-dashboard';
 
 /** One big colourful button in the module's top row. */
 export interface ModulePage {
@@ -39,7 +40,7 @@ export interface DashboardModule {
  * The sidebar lists these. To add a module (Search, Chat, ...): create modules/<name>/index.tsx exporting a
  * DashboardModule with its own pages and routes (give it its own URL prefix), and add it here.
  */
-export const MODULES: DashboardModule[] = [ingestionModule, templateBuilderModule, assistantModule, adminModule];
+export const MODULES: DashboardModule[] = [ingestionModule, templateBuilderModule, assistantModule, adminModule, usageDashboardModule];
 
 /** A page button is active for its own path and for nested paths (e.g. /documents/5 keeps Documents lit). */
 export function isPageActive(page: ModulePage, pathname: string): boolean {

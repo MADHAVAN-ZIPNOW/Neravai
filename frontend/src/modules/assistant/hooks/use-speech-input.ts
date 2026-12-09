@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { desktopBridge } from '../../../lib/desktop-bridge';
 
 /**
  * Voice input with the browser's own speech recognition (Chrome and Edge).
@@ -24,6 +25,7 @@ interface Recognition {
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onspeechstart: (() => void) | null;
   start: () => void;
   stop: () => void;
 }
@@ -39,15 +41,32 @@ const ERRORS: Record<string, string> = {
 };
 
 function recognitionClass(): RecognitionConstructor | null {
+  // The desktop app (Electron) has no speech service behind this API: report "not supported" instead of a misleading network error.
+  if (desktopBridge()) return null;
   const speechWindow = window as SpeechWindow;
   return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition ?? null;
 }
+
+/** What was heard: `final` is confirmed text, `interim` is the live guess for the words still being spoken. */
+export interface SpeechParts {
+  final: string;
+  interim: string;
+}
+
+/** Errors that mean listening cannot simply be restarted (blocked, no microphone, offline). */
+const FATAL = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'network']);
 
 interface UseSpeechInput {
   supported: boolean;
   listening: boolean;
   error: string | null;
-  start: (language: SpeechLanguage, onText: (text: string) => void) => void;
+  /** True when the error is one a restart cannot fix. 'no-speech' is not: the caller may just listen again. */
+  fatal: boolean;
+  /** True once the browser's recogniser has detected a voice in this listening round. */
+  hearing: boolean;
+  /** How many listening rounds in a row ended with no speech (the microphone hears nothing). */
+  silentRounds: number;
+  start: (language: SpeechLanguage, onText: (text: string, parts: SpeechParts) => void) => void;
   stop: () => void;
 }
 
@@ -55,12 +74,15 @@ interface UseSpeechInput {
 export function useSpeechInput(): UseSpeechInput {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fatal, setFatal] = useState(false);
+  const [hearing, setHearing] = useState(false);
+  const [silentRounds, setSilentRounds] = useState(0);
   const recognition = useRef<Recognition | null>(null);
   const supported = recognitionClass() !== null;
 
   const stop = useCallback(() => recognition.current?.stop(), []);
 
-  const start = useCallback((language: SpeechLanguage, onText: (text: string) => void) => {
+  const start = useCallback((language: SpeechLanguage, onText: (text: string, parts: SpeechParts) => void) => {
     const Recognizer = recognitionClass();
     if (!Recognizer) return;
     recognition.current?.stop();
@@ -68,14 +90,29 @@ export function useSpeechInput(): UseSpeechInput {
     instance.lang = language;
     instance.continuous = true;
     instance.interimResults = true;
+    instance.onspeechstart = () => setHearing(true);
     instance.onresult = (event) => {
-      let heard = '';
-      for (let i = 0; i < event.results.length; i += 1) heard += event.results[i][0].transcript;
-      onText(heard.trim());
+      setSilentRounds(0);
+      setHearing(true);
+      let confirmed = '';
+      let guess = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        if (event.results[i].isFinal) confirmed += event.results[i][0].transcript;
+        else guess += event.results[i][0].transcript;
+      }
+      onText(`${confirmed}${guess}`.trim(), { final: confirmed.trim(), interim: guess.trim() });
     };
-    instance.onerror = (event) => setError(ERRORS[event.error] ?? 'Voice input stopped.');
-    instance.onend = () => setListening(false);
+    instance.onerror = (event) => {
+      if (event.error === 'aborted') return; // we stopped it ourselves
+      if (event.error === 'no-speech') setSilentRounds((rounds) => rounds + 1);
+      setError(ERRORS[event.error] ?? 'Voice input stopped.');
+      setFatal(FATAL.has(event.error));
+    };
+    // A late 'end' from an instance we already replaced must not switch the new one off.
+    instance.onend = () => { if (recognition.current === instance) setListening(false); };
     setError(null);
+    setFatal(false);
+    setHearing(false);
     recognition.current = instance;
     instance.start();
     setListening(true);
@@ -83,5 +120,5 @@ export function useSpeechInput(): UseSpeechInput {
 
   useEffect(() => () => recognition.current?.stop(), []);
 
-  return { supported, listening, error, start, stop };
+  return { supported, listening, error, fatal, hearing, silentRounds, start, stop };
 }

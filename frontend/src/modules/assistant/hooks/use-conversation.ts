@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest, ApiError } from '../../../lib/api-client';
+import { desktopBridge } from '../../../lib/desktop-bridge';
+import { asksForLocalFile, asksForWebSearch } from '../../../lib/desktop-intent';
+import { fileName, folderOf, getFocusFile } from '../../../lib/focus-file';
+import { getProjectFolder } from '../../../lib/project-folder';
 import { askDocuments } from '../../ask/services/rag-answers-api';
 import type { RagAnswer } from '../../ask/types';
 import type { StoredTurn } from '../history-types';
 import { historyApi } from '../services/history-api';
 import type { useChat } from './use-chat';
+import { useProjectAgent, type Scope } from './use-project-agent';
 
 /**
  * A question answered from the documents ('ask') or a free reply from Claude ('chat'). The server saves each one in the chat's history
@@ -17,7 +22,13 @@ export interface AskTurn {
   at: string;
   answer: RagAnswer | null;
   reply: string | null;
+  /** For a 'chat' reply: 'web' = Claude searched the web for it, 'model' = Claude's own knowledge. */
+  source: 'web' | 'model' | null;
   error: string | null;
+  /** Working in the project folder: what the AI did, one line each (looked in, read, edited...). */
+  activity?: string[];
+  /** A slow step in progress, e.g. "Reading page 3 of 8 with OCR…". */
+  status?: string;
 }
 
 type Intent = 'draft' | 'ask' | 'chat';
@@ -25,9 +36,9 @@ interface Turn { role: 'user' | 'assistant'; content: string }
 interface Stamped { at: string; turns: Turn[] }
 const HISTORY_TURNS = 12;
 
-function replyToChat(message: string, history: Turn[], petition: string | null, model: string, conversationId: number | null): Promise<{ reply: string }> {
-  return apiRequest<{ reply: string }>('/api/chat/reply', {
-    method: 'POST', body: JSON.stringify({ message, history, petition, model, ...(conversationId ? { conversation_id: String(conversationId) } : {}) }),
+function replyToChat(message: string, history: Turn[], petition: string | null, model: string, conversationId: string | null, fast: boolean): Promise<{ reply: string; source?: 'web' | 'model' }> {
+  return apiRequest<{ reply: string; source?: 'web' | 'model' }>('/api/chat/reply', {
+    method: 'POST', body: JSON.stringify({ message, history, petition, model, fast, ...(conversationId ? { conversation_id: String(conversationId) } : {}) }),
   });
 }
 
@@ -41,15 +52,15 @@ function recentHistory(messages: { role: string; content: string; created_at: st
   return [...stored, ...local].sort((a, b) => a.at.localeCompare(b.at)).flatMap((s) => s.turns).filter((t) => t.content.trim()).slice(-HISTORY_TURNS);
 }
 
-function routeMessage(message: string, drafting: boolean, model: string, conversationId: number | null): Promise<{ intent: Intent }> {
+function routeMessage(message: string, drafting: boolean, model: string, conversationId: string | null, fast: boolean): Promise<{ intent: Intent }> {
   return apiRequest<{ intent: Intent }>('/api/chat/intent', {
-    method: 'POST', body: JSON.stringify({ message, drafting, model, ...(conversationId ? { conversation_id: String(conversationId) } : {}) }),
+    method: 'POST', body: JSON.stringify({ message, drafting, model, fast, ...(conversationId ? { conversation_id: String(conversationId) } : {}) }),
   });
 }
 
 /** A saved question and answer as the timeline shows them. */
 function toAskTurn(turn: StoredTurn): AskTurn {
-  return { id: turn.id, kind: turn.kind === 'chat' ? 'chat' : 'ask', question: turn.question, at: turn.at, answer: turn.answer, reply: turn.reply, error: turn.error };
+  return { id: turn.id, kind: turn.kind === 'chat' ? 'chat' : 'ask', question: turn.question, at: turn.at, answer: turn.answer, reply: turn.reply, source: null, error: turn.error };
 }
 
 /**
@@ -61,6 +72,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
   const [routing, setRouting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [loadingSaved, setLoadingSaved] = useState(false);
+  const agent = useProjectAgent(desktopBridge());
   const key = String(activeId ?? 'none');
   const view = chat.detail?.case ?? null;
   const drafting = Boolean(view && (view.petition_type || view.template) && chat.messages.length > 0);
@@ -94,14 +106,18 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     };
   }, [activeId]);
 
-  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null, chosen: string, chatId: number | null) => {
+  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null, chosen: string, chatId: string | null, fast: boolean) => {
     const id = `${Date.now()}`;
-    const turn: AskTurn = { id, kind, question, at: new Date().toISOString(), answer: null, reply: null, error: null };
+    const turn: AskTurn = { id, kind, question, at: new Date().toISOString(), answer: null, reply: null, source: null, error: null };
     setAskTurns((all) => ({ ...all, [chatKey]: [...(all[chatKey] ?? []), turn] }));
         let done: AskTurn;
     try {
-      done = kind === 'chat' ? { ...turn, reply: (await replyToChat(question, history, petition, chosen, chatId)).reply }
-        : { ...turn, answer: await askDocuments(question, chosen, chatId) };
+      if (kind === 'chat') {
+        const result = await replyToChat(question, history, petition, chosen, chatId, fast);
+        done = { ...turn, reply: result.reply, source: result.source ?? 'model' };
+      } else {
+        done = { ...turn, answer: await askDocuments(question, chosen, chatId) };
+      }
     } catch (error) {
       const message = error instanceof ApiError && error.status === 404 ? 'not_enabled' : error instanceof Error ? error.message : 'failed';
       done = { ...turn, error: message };
@@ -109,15 +125,41 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     setAskTurns((all) => ({ ...all, [chatKey]: (all[chatKey] ?? []).map((t) => (t.id === id ? done : t)) }));
   }, []);
 
-  const submit = useCallback(async (message: string) => {
+  /** A message about files on this PC: Claude works on the chosen folder or confirmed file (or first finds the file), asking the user before it changes anything. */
+  const work = useCallback(async (question: string, chatKey: string, scope: Scope, history: Turn[], chosen: string) => {
+    const id = `${Date.now()}`;
+    const turn: AskTurn = { id, kind: 'chat', question, at: new Date().toISOString(), answer: null, reply: null, source: null, error: null, activity: [] };
+    const patch = (changes: Partial<AskTurn>) => setAskTurns((all) => ({ ...all, [chatKey]: (all[chatKey] ?? []).map((t) => (t.id === id ? { ...t, ...changes } : t)) }));
+    setAskTurns((all) => ({ ...all, [chatKey]: [...(all[chatKey] ?? []), turn] }));
+    const lines: string[] = [];
+    try {
+      const name = scope.only ? `one file, ${fileName(scope.only)}` : scope.root ? `a folder named ${fileName(scope.root)}` : '';
+      const reply = await agent.run(scope, name, question, history, chosen, (line) => { lines.push(line); patch({ activity: [...lines], status: undefined }); },
+        (status) => patch({ status }));
+      patch({ reply, activity: [...lines], status: undefined });
+    } catch (error) {
+      patch({ error: error instanceof Error ? error.message : 'failed', activity: [...lines], status: undefined });
+    }
+  }, [agent]);
+
+  /** `fast` is for the voice mode: shorter spoken-style replies and a quicker routing step. */
+  const submit = useCallback(async (message: string, fast = false) => {
     const text = message.trim();
     if (!text || routing || loadingSaved || chat.busy !== 'idle') return;
+    const file = fast ? null : getFocusFile();
+    const folder = fast ? null : getProjectFolder();
+    // A chosen folder or confirmed file, or a request to find a file on this PC, goes to Claude working on the PC (not to documents / petitions).
+    if (!fast && desktopBridge() && (file || folder || asksForLocalFile(text) || asksForWebSearch(text))) {
+      const scope: Scope = file ? { root: folderOf(file), only: file } : { root: folder, only: null };
+      void work(text, key, scope, recentHistory(chat.messages, askTurns[key] ?? []), model);
+      return;
+    }
     setRouting(true);
     let intent: Intent = drafting ? 'draft' : 'ask';
     let chatId = activeId;
     try {
       try {
-        intent = (await routeMessage(text, drafting, model, chatId)).intent;
+        intent = (await routeMessage(text, drafting, model, chatId, fast)).intent;
       } catch {
         /* routing failed: keep the obvious default for this chat */
       }
@@ -128,7 +170,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     }
     if (intent === 'ask' || intent === 'chat') {
       const turnKey = chatId !== null ? String(chatId) : key;
-      void ask(text, turnKey, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, chatId);
+      void ask(text, turnKey, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, chatId, fast);
       return;
     }
     if (activeId !== null) {
@@ -137,10 +179,10 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     }
     const created = await createChat();
     if (created !== null) setPending(text);
-  }, [routing, loadingSaved, chat, drafting, ask, key, activeId, createChat, askTurns, view, model]);
+  }, [routing, loadingSaved, chat, drafting, ask, work, key, activeId, createChat, askTurns, view, model]);
 
   const turns = askTurns[key] ?? [];
   const asking = turns.some((t) => t.answer === null && t.reply === null && t.error === null);
-  return { submit, askTurns: turns, busy: routing || asking || loadingSaved || chat.busy !== 'idle' || pending !== null, routing, drafting,
+  return { submit, permission: agent.permission, decidePermission: agent.decide, finding: agent.finding, choose: agent.choose, askTurns: turns, busy: routing || asking || loadingSaved || chat.busy !== 'idle' || pending !== null, routing, drafting,
     clearAsk: () => setAskTurns((all) => ({ ...all, [key]: [] })) };
 }

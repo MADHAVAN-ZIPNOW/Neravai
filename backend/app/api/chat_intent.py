@@ -9,13 +9,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.api.auth import current_user
+from app.db.usage_repo import record_event
 from app.petition.services.claude_petition_client import use_model
 from app.petition.services.petition_llm_client import PetitionLlmError
 from app.search.access import scope_for_user
 from app.services import answer_history
 from app.services import artifact_export
 from app.services.chat_intent import claude_router, classify
-from app.services.general_chat import conversation_context_enabled, reply_with_sources
+from app.services.general_chat import conversation_context_enabled, reply_full
 
 INTENT_CONTEXT_TURNS = 2  # the router only needs to know what the last exchange was about
 REPLY_CONTEXT_TURNS = 6  # turns, so at most 12 lines: what general_chat.transcript keeps
@@ -31,6 +32,7 @@ class IntentRequest(BaseModel):
     drafting: bool = Field(False, description="a petition is in progress in this chat")
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
     conversation_id: Optional[str] = Field(None, max_length=64, description="one of the caller's own conversations: its last turns help to route a short follow-up")
+    fast: bool = Field(False, description="voice mode: clear messages are decided by the rules, with no Claude call")
 
 
 class IntentResponse(BaseModel):
@@ -49,6 +51,7 @@ class ReplyRequest(BaseModel):
     petition: Optional[str] = Field(None, max_length=300, description="the petition in progress, e.g. 'divorce, Family Court Chennai'")
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
     conversation_id: Optional[str] = Field(None, max_length=64, description="one of the caller's own conversations (see /api/v1/history): the reply is saved in it")
+    fast: bool = Field(False, description="voice mode: a short spoken-style reply with low effort and fewer web steps")
 
 
 class Source(BaseModel):
@@ -62,6 +65,7 @@ class Source(BaseModel):
 class ReplyResponse(BaseModel):
     reply: str
     sources: List[Source] = Field(default_factory=list, description="the pages behind the [n] markers in the reply, in order")
+    source: Literal["web", "model"] = Field("model", description="web: Claude searched the web for this reply; model: Claude's own knowledge")
 
 
 def server_context(user: dict, conversation_id: Optional[str], max_turns: int) -> List[dict]:
@@ -79,6 +83,11 @@ def server_context(user: dict, conversation_id: Optional[str], max_turns: int) -
     responses={401: {"description": "Missing or invalid credentials."}, 422: {"description": "Invalid request body."}})
 def chat_intent(request: IntentRequest, user: dict = Depends(current_user)) -> IntentResponse:
     use_model(request.model)
+    if request.fast:  # only the voice mode sends fast=true: one voice message
+        record_event(user["username"], "voice_session")
+        # voice: the rules alone decide (an unclear message takes their leaning), so no Claude round trip is spent on routing
+        intent, source = classify(request.message, request.drafting, None, fast=True)
+        return IntentResponse(intent=intent, source=source)
     context = server_context(user, request.conversation_id, INTENT_CONTEXT_TURNS)
     intent, source = classify(request.message, request.drafting, claude_router(), context)
     return IntentResponse(intent=intent, source=source)
@@ -86,7 +95,7 @@ def chat_intent(request: IntentRequest, user: dict = Depends(current_user)) -> I
 
 @router.post("/reply", response_model=ReplyResponse, summary="Get a general chat reply",
     description=(
-        "Returns a general reply from Claude that sees the recent conversation, with numbered sources for the [n] markers. Any signed-in user; answers 503 when Claude cannot be reached."
+        "Returns a general reply from Claude that sees the recent conversation, with numbered sources for the [n] markers, and whether it came from the web or Claude's own knowledge. Any signed-in user; answers 503 when Claude cannot be reached."
     ),
     responses={401: {"description": "Missing or invalid credentials."}, 422: {"description": "Invalid request body."}, 503: {"description": "Claude is unavailable."}})
 def chat_reply(request: ReplyRequest, user: dict = Depends(current_user)) -> ReplyResponse:
@@ -94,11 +103,12 @@ def chat_reply(request: ReplyRequest, user: dict = Depends(current_user)) -> Rep
     # the saved conversation is the authority when there is one; the history the browser sent is only the fallback (no saved turns yet)
     history = server_context(user, request.conversation_id, REPLY_CONTEXT_TURNS) or [t.model_dump() for t in request.history]
     try:
-        answer, sources = reply_with_sources(request.message, history, request.petition)
+        answer, sources, source = reply_full(request.message, history, request.petition, fast=request.fast)
     except PetitionLlmError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
         raise HTTPException(503, str(error)) from None
+    record_event(user["username"], "question_asked")
     answer_history.record_turn(user["username"], request.conversation_id, "chat", request.message, answer)  # Answer History; never raises
-    return ReplyResponse(reply=answer, sources=[Source(**x) for x in sources])
+    return ReplyResponse(reply=answer, sources=[Source(**x) for x in sources], source=source)
 
 
 class ExportRequest(BaseModel):

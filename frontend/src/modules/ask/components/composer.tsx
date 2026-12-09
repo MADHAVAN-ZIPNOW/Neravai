@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUiLanguage } from '../../../hooks/ui-language';
+import { desktopBridge, readDesktopFile } from '../../../lib/desktop-bridge';
+import { DesktopFiles } from '../../assistant/components/desktop-files';
+import { ProjectFolder } from '../../assistant/components/project-folder';
 import { useSpeechInput } from '../../assistant/hooks/use-speech-input';
+import { VOICE } from '../../assistant/voice-labels';
 import { LABELS, text, type Label } from '../labels';
 
 const MAX_LENGTH = 2000;
@@ -13,6 +17,8 @@ interface ComposerProps {
   onAttach?: (file: File) => Promise<{ text: string; was_cut: boolean }>;
   /** Shown under the message box, left of the hint (the model picker). */
   footer?: ReactNode;
+  /** When set, an empty message box shows a voice-mode button (like ChatGPT) in place of Send. */
+  onVoiceMode?: () => void;
 }
 
 function ClipIcon() {
@@ -32,7 +38,7 @@ function MicIcon() {
 }
 
 /** The message box: grows with the text, Enter sends, Shift+Enter adds a line. Voice uses the browser's speech service (Chrome/Edge). */
-export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer }: ComposerProps) {
+export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAttach, footer, onVoiceMode }: ComposerProps) {
   const language = useUiLanguage();
   const [input, setInput] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -40,6 +46,18 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const mic = useSpeechInput();
+  const desktop = desktopBridge();
+  const [browsing, setBrowsing] = useState(false);
+  const [searchFor, setSearchFor] = useState<string | undefined>();
+
+  async function attachFromPc(path: string) {
+    if (!desktop) return;
+    try {
+      await attach(await readDesktopFile(desktop, path));
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : text(LABELS.failed));
+    }
+  }
 
   async function attach(picked: File) {
     if (!onAttach) return;
@@ -87,6 +105,12 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c8c6c4] text-[#605e5c] hover:bg-[#f3f2f1] disabled:opacity-40">
               <ClipIcon />
             </button>
+            {desktop && (
+              <button type="button" disabled={busy || reading} onClick={() => { setSearchFor(undefined); setBrowsing(true); }} aria-label="Files on this computer"
+                title="Files on this computer" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#c8c6c4] text-[#605e5c] hover:bg-[#f3f2f1] disabled:opacity-40">
+                <span aria-hidden>📁</span>
+              </button>
+            )}
           </>
         )}
         <label htmlFor="ask-input" className="sr-only">{text(placeholder)}</label>
@@ -117,23 +141,34 @@ export function Composer({ busy, onSend, placeholder = LABELS.placeholder, onAtt
             <MicIcon />
           </button>
         )}
-        <button
-          type="submit"
-          disabled={busy || !input.trim()}
-          aria-label={text(LABELS.send)}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M12 19V5M5 12l7-7 7 7" />
-          </svg>
-        </button>
+        {onVoiceMode && !input.trim() && !(desktop && !mic.supported) ? (
+          <button type="button" disabled={busy} onClick={onVoiceMode} aria-label={text(VOICE.open)} title={text(VOICE.open)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={busy || !input.trim()}
+            aria-label={text(LABELS.send)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0078d4] text-white transition hover:bg-[#106ebe] disabled:bg-[#c8c6c4]"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+          </button>
+        )}
       </div>
       <div className="mt-1.5 flex items-center gap-3">
+        {desktop && <ProjectFolder bridge={desktop} disabled={busy} />}
         {footer}
         <p className="flex-1 text-center text-[11px] text-[#a19f9d]">{text(mic.listening ? LABELS.listening : LABELS.hint)}</p>
       </div>
       {mic.error && <p className="mt-1 text-xs text-[#d13438]" role="alert">{mic.error}</p>}
       {note && <p className="mt-1 text-xs text-[#605e5c]" role="status">{note}</p>}
+      {browsing && desktop && <DesktopFiles bridge={desktop} initialQuery={searchFor} onPick={(path) => void attachFromPc(path)} onClose={() => setBrowsing(false)} />}
     </form>
   );
 }

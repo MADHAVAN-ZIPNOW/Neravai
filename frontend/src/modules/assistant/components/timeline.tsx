@@ -29,12 +29,24 @@ function Assistant({ children }: { children: ReactNode }) {
   );
 }
 
+/** What the AI did in the project folder, one line each. */
+function Activity({ lines }: { lines?: string[] }) {
+  if (!lines?.length) return null;
+  return (
+    <ul className="mb-2 space-y-0.5 text-xs text-[#605e5c]">
+      {lines.map((line, index) => <li key={index}><span aria-hidden>📁 </span>{line}</li>)}
+    </ul>
+  );
+}
+
 /** A free Claude reply in Claude's own format, marked as not coming from the user's documents. */
-function ChatReply({ content }: { content: string }) {
+function ChatReply({ content, source, activity }: { content: string; source: AskTurn['source']; activity?: string[] }) {
+  const label = source === 'web' ? CHAT.sourceWeb : source === 'model' ? CHAT.sourceModel : CHAT.generalAnswer;
   return (
     <div>
+      <Activity lines={activity} />
       <RichText text={content} />
-      <p className="mt-1.5 text-xs text-[#8a8886]">{text(CHAT.generalAnswer)}</p>
+      <p className="mt-1.5 text-xs text-[#8a8886]" data-source={source ?? 'model'}>{text(label)}</p>
     </div>
   );
 }
@@ -61,7 +73,7 @@ export function Timeline({ messages, askTurns, working, follow = true, onFollowU
 
   useEffect(() => {
     if (follow) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); // a read-only shared page starts at the top instead
-  }, [items.length, working, askTurns.map((t) => (t.answer || t.reply || t.error ? 1 : 0)).join('')]);
+  }, [items.length, working, askTurns.map((t) => `${t.answer || t.reply || t.error ? 1 : 0}${t.activity?.length ?? 0}${t.status ?? ''}`).join('')]);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 py-2" aria-live="polite">
@@ -76,14 +88,15 @@ export function Timeline({ messages, askTurns, working, follow = true, onFollowU
           <div key={`a${item.turn.id}`} className="space-y-6">
             <UserBubble content={item.turn.question} />
             {item.turn.reply !== null ? (
-              <Assistant><ChatReply content={item.turn.reply} /></Assistant>
+              <Assistant><ChatReply content={item.turn.reply} source={item.turn.source} activity={item.turn.activity} /></Assistant>
             ) : item.turn.answer || item.turn.error ? (
               <Assistant>
+                <Activity lines={item.turn.activity} />
                 {/* suggestions only under the newest turn: older ones are history */}
                 <AnswerCard answer={item.turn.answer} error={item.turn.error} followUpDisabled={followUpDisabled}
                   onFollowUp={item.turn === askTurns[askTurns.length - 1] ? onFollowUp : undefined} />
               </Assistant>
-            ) : <Working label={text(CHAT.thinking)} />}
+            ) : <Working label={item.turn.status ?? (item.turn.activity?.length ? `${item.turn.activity[item.turn.activity.length - 1]}…` : text(CHAT.thinking))} />}
           </div>
         ),
       )}

@@ -52,3 +52,15 @@ export function PetitionsIcon() {
     </Icon>
   );
 }
+
+/** Usage Dashboard: blue bars over an orange trend line. */
+export function UsageIcon() {
+  return (
+    <Icon>
+      <rect x="3.5" y="10" width="3" height="6.5" rx="0.8" fill="#deecf9" stroke="#0f6cbd" />
+      <rect x="8.5" y="6.5" width="3" height="10" rx="0.8" fill="#deecf9" stroke="#0f6cbd" />
+      <rect x="13.5" y="3.5" width="3" height="13" rx="0.8" fill="#d6f3f1" stroke="#038387" />
+      <path d="m3.5 6.5 4-2.5 4 1.5 5-3" stroke="#ca5010" strokeWidth="1.6" />
+    </Icon>
+  );
+}

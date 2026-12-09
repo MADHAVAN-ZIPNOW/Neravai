@@ -1,0 +1,96 @@
+# Render Blueprint - CORE deploy: dashboard (public) + api (private) + Postgres + Redis.
+# Ingestion (watcher / OCR / embed workers / RabbitMQ) is NOT deployed here: they share one /data folder, which Render
+# cannot do across services. Ingest locally against this Render database (see docs/render-deploy.md).
+#
+# Fields marked `sync: false` are asked for in the Render dashboard on first deploy. Never put real secrets in this file.
+
+databases:
+  - name: lawyer-ai-db
+    plan: basic-1gb          # raise for production data volume
+    postgresMajorVersion: "16"
+    databaseName: lawyerai
+    user: lawyerai
+
+services:
+  # In-memory cache. Private network only.
+  - type: keyvalue
+    name: lawyer-ai-redis
+    plan: starter
+    ipAllowList: []          # empty = private network only
+
+  # Backend API. Private: only the dashboard can reach it (the dashboard proxies /api).
+  - type: pserv
+    name: lawyer-ai-api
+    runtime: docker
+    plan: standard           # 2 GB RAM: the embedding model is loaded here to embed questions
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: uvicorn app.api.main:app --host 0.0.0.0 --port 8000
+    disk:
+      name: lawyer-ai-data
+      mountPath: /data
+      sizeGB: 20
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: APP_ENV
+        value: production      # only APPROVED petition templates can be used. Use "development" to allow drafts.
+      - key: DATABASE_URL
+        fromDatabase: {name: lawyer-ai-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: lawyer-ai-redis, property: connectionString}
+      - key: RABBITMQ_URL
+        value: ""              # no RabbitMQ in core deploy: uploads that need ingestion are queued locally instead
+      - key: DATA_ROOT
+        value: /data
+      - key: HF_HOME           # embedding model is downloaded once to the disk
+        value: /data/models
+      - key: TEMPLATE_STORAGE_ROOT
+        value: /data/storage/templates
+      - key: GENERATED_STORAGE_ROOT
+        value: /data/storage/generated
+      - key: BUILDER_STORAGE_ROOT
+        value: /data/storage/builds
+      - key: EMBEDDING_MODEL
+        value: intfloat/multilingual-e5-base
+      - key: EMBEDDING_DIM
+        value: "768"
+      - key: OCR_LANGUAGES
+        value: eng+tam
+      - key: PETITION_LLM_PROVIDER
+        value: claude
+      - key: RAG_LLM_PROVIDER
+        value: claude
+      - key: RAG_ENDPOINT_ENABLED
+        value: "true"
+      - key: RAG_CACHE_KEY_SECRET
+        generateValue: true
+      - key: DASHBOARD_USER
+        value: admin
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: UPLOADER_USER
+        sync: false
+      - key: UPLOADER_PASSWORD
+        sync: false
+      - key: VIEWER_USER
+        sync: false
+      - key: VIEWER_PASSWORD
+        sync: false
+      - key: CLAUDE_CODE_OAUTH_TOKEN
+        sync: false
+
+  # Dashboard: the only public service. Serves the built React app and proxies /api to the private API.
+  - type: web
+    name: lawyer-ai-dashboard
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    # Dockerfile's last stage is "prod" (built bundle, not the vite dev server), which is what Render builds by default.
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "5173"
+      - key: API_PROXY_TARGET
+        value: http://lawyer-ai-api:8000   # private-network hostname = service name

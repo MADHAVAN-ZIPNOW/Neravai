@@ -16,7 +16,7 @@ import os
 import re
 from typing import Dict, List, Optional, Tuple
 
-from app.core.claude_subscription import ClaudeCallError, RunQuery, final_result, run_sync, sdk_query, subscription_options
+from app.core.claude_subscription import WEB_TOOLS, ClaudeCallError, RunQuery, final_result, run_sync, sdk_query, subscription_options
 from app.petition.services.claude_petition_client import current_model
 from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmError, PetitionLlmUnavailable
 from app.services.web_sources import consulted_pages, number_citations
@@ -27,6 +27,9 @@ MAX_TURNS = 12
 MAX_TURN_CHARS = 2000
 TIMEOUT_S = 180.0
 WEB_TURNS = 20
+VOICE_WEB_TURNS = 6
+VOICE_RULES = (" The answer is read aloud: reply in two to four short plain sentences, no lists, no markdown. "
+               "Reply in the language the user spoke: Tamil script for Tamil, English for English.")
 # Context only, no scripted behaviour: Claude decides how to talk and what to do.
 SYSTEM = ("You are Claude, the assistant inside Lawyer AI, an app used by advocates in Tamil Nadu, India. Below is the recent "
           "conversation. The app separately answers questions about the user's own case files from their documents and drafts petitions. "
@@ -83,12 +86,26 @@ def transcript(history: List[Dict[str, str]], message: str, petition: Optional[s
     return "\n\n".join(lines)
 
 
-def reply_with_sources(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None) -> Tuple[str, List[dict]]:
-    """The answer, with its links turned into [n] markers, and the ordered list of pages behind them (empty when Claude did not search)."""
-    web = web_search_enabled()
+def used_web(received: list) -> bool:
+    """True when Claude actually called WebSearch or WebFetch for this reply (not merely was allowed to)."""
+    for message in received:
+        content = getattr(message, "content", None)
+        if isinstance(content, list) and any(getattr(block, "name", None) in WEB_TOOLS for block in content):
+            return True
+    return False
+
+
+def reply_full(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None,
+               fast: bool = False) -> Tuple[str, List[dict], str]:
+    """(answer with its links turned into [n] markers, the ordered pages behind them, "web" or "model"): "web" when Claude really searched or read the
+    web. Answers from the user's documents never come from here; they are the RAG route.
+    fast (voice): a short spoken-style answer, low effort and no web steps, so the voice starts sooner."""
+    web = web_search_enabled() and not fast  # voice: no web steps, they cost seconds; the answer comes from Claude's own knowledge
     model = current_model()
-    options = subscription_options(model, SYSTEM + ARTIFACT_RULES + (WEB_RULES if web else ""), os.environ.get("PETITION_CLAUDE_EFFORT") or "medium",
-                                   tools=("WebSearch", "WebFetch") if web else (), max_turns=WEB_TURNS if web else 2)
+    effort = "low" if fast else (os.environ.get("PETITION_CLAUDE_EFFORT") or "medium")
+    system = SYSTEM + ARTIFACT_RULES + (WEB_RULES if web else "") + (VOICE_RULES if fast else "")
+    options = subscription_options(model, system, effort, tools=("WebSearch", "WebFetch") if web else (),
+                                   max_turns=(VOICE_WEB_TURNS if fast else WEB_TURNS) if web else 2)
     try:
         received = run_sync(run_query or sdk_query, transcript(history, message, petition), options, TIMEOUT_S)
         result = final_result(received)
@@ -99,12 +116,27 @@ def reply_with_sources(message: str, history: List[Dict[str, str]], petition: Op
     text = result.result if isinstance(result.result, str) else ""
     if getattr(result, "stop_reason", None) == "refusal" or not text.strip():
         raise PetitionLlmBadResponse("Claude did not give an answer to that")
-    return number_citations(text.strip(), consulted_pages(received))
+    numbered, sources = number_citations(text.strip(), consulted_pages(received))
+    return numbered, sources, "web" if web and used_web(received) else "model"
+
+
+def reply_with_sources(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None,
+                       fast: bool = False) -> Tuple[str, List[dict]]:
+    """The answer, with its links turned into [n] markers, and the ordered list of pages behind them (empty when Claude did not search)."""
+    answer, sources, _ = reply_full(message, history, petition, run_query, fast)
+    return answer, sources
+
+
+def reply_with_source(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None,
+                      fast: bool = False) -> Tuple[str, str]:
+    """(reply text, source): "web" when Claude searched or read the web for it, otherwise "model" (Claude's own knowledge)."""
+    answer, _, source = reply_full(message, history, petition, run_query, fast)
+    return answer, source
 
 
 def reply(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None) -> str:
     """Just the answer text (links kept as [n] markers); callers that need the sources use reply_with_sources."""
-    return reply_with_sources(message, history, petition, run_query)[0]
+    return reply_full(message, history, petition, run_query)[0]
 
 
 # ---- follow-up questions: make a short, context-dependent message stand on its own ---------------------------------------------------------------

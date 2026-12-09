@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import (actions, admin, archive, chat_intent, chunk_vectors, discover, document_files, documents, events, followups, history, images, jobs, kg, metrics, mobile_update, notifications, pipeline_control, quality, rag_answers, rag_ops, search, search_fusion, validation, voice_chat)
+from app.api import (actions, admin, analytics, archive, chat_intent, chunk_vectors, desktop_files, discover, document_files, documents, events, followups, history, images, jobs, kg, metrics, mobile_update, notifications, pipeline_control, project_agent, quality, rag_answers, rag_ops, search, search_fusion, validation, voice_chat)
 from app.petition.api import cases, chats, template_builds, template_download, templates
 from app.core.fsutil import ensure_data_dirs
 from app.core.request_context import RequestUserMiddleware
@@ -49,6 +49,6 @@ def start_kg_auto_ingest() -> None:
 
 
 for module in (admin, discover, followups, voice_chat, metrics, documents, document_files, chunk_vectors, validation, jobs, events, actions, pipeline_control, quality,
-               images, archive, search, search_fusion, rag_answers, rag_ops, kg, chat_intent, mobile_update, history, notifications, templates, template_download, chats, cases, template_builds):
+               images, archive, analytics, search, search_fusion, rag_answers, rag_ops, kg, chat_intent, mobile_update, project_agent, desktop_files, history, notifications, templates, template_download, chats, cases, template_builds):
     app.include_router(module.router)
 app.include_router(history.shared_router)  # the public, read-only link of a shared conversation
