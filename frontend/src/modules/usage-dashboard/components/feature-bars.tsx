@@ -1,7 +1,7 @@
 import type { FeatureShare } from '../types';
 
-const COLORS = ['#60a5fa', '#f87171', '#facc15', '#4ade80', '#60a5fa'];
-const ENDS = ['#2563eb', '#dc2626', '#f59e0b', '#16a34a', '#2563eb'];
+const COLORS = ['#c4b5fd', '#f9a8d4', '#fdba74', '#5eead4', '#c4b5fd'];
+const ENDS = ['#7c3aed', '#db2777', '#ea580c', '#0d9488', '#7c3aed'];
 const ICONS: Record<string, JSX.Element> = {
   qa: <path d="M4 5h16v10H9l-5 4z" />,
   petition: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,

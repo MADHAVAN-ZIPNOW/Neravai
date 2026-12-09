@@ -1,8 +1,8 @@
 import type { TimeseriesPoint } from '../types';
 
 const SERIES = [
-  { key: 'questions', label: 'Questions', color: '#60a5fa', to: '#2563eb' },
-  { key: 'documents', label: 'Documents', color: '#facc15', to: '#f59e0b' },
+  { key: 'questions', label: 'Questions', color: '#c4b5fd', to: '#7c3aed' },
+  { key: 'documents', label: 'Documents', color: '#5eead4', to: '#0d9488' },
 ] as const;
 const MAX_GROUPS = 14;
 

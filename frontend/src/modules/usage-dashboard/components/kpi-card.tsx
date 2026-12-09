@@ -3,19 +3,19 @@ import type { Kpi, KpiKey } from '../types';
 
 const STYLE: Record<KpiKey, { color: string; chip: string; icon: ReactNode }> = {
   questions: {
-    color: '#3b82f6', chip: 'bg-[#dbeafe]',
+    color: '#8b5cf6', chip: 'bg-[#ede9fe]',
     icon: <path d="M4 5h16v10H9l-5 4z" />,
   },
   petitions: {
-    color: '#22c55e', chip: 'bg-[#dcfce7]',
+    color: '#14b8a6', chip: 'bg-[#ccfbf1]',
     icon: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,
   },
   voice: {
-    color: '#ef4444', chip: 'bg-[#fee2e2]',
+    color: '#ec4899', chip: 'bg-[#fce7f3]',
     icon: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
   },
   documents: {
-    color: '#eab308', chip: 'bg-[#fef9c3]',
+    color: '#f97316', chip: 'bg-[#ffedd5]',
     icon: <path d="M3 6h7l2 2h9v11H3z" />,
   },
 };

@@ -1,6 +1,6 @@
 import type { FeatureShare } from '../types';
 
-const COLORS = ['#3b82f6', '#ef4444', '#facc15', '#22c55e', '#3b82f6'];
+const COLORS = ['#8b5cf6', '#ec4899', '#f97316', '#14b8a6', '#8b5cf6'];
 
 export function FeaturesDonut({ features }: { features: FeatureShare[] }) {
   const radius = 62;
