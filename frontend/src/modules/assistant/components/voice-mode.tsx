@@ -1,243 +1,287 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useUiLanguage } from '../../../hooks/ui-language';
-import { text } from '../../ask/labels';
-import { useMicLevel } from '../hooks/use-mic-level';
-import { useMicPermission } from '../hooks/use-mic-permission';
-import { useSpeechOutput } from '../hooks/use-speech-output';
-import { useSpeechInput, type SpeechLanguage, type SpeechParts } from '../hooks/use-speech-input';
-import type { VoiceTurn } from '../lib/voice-turns';
-import { VOICE } from '../voice-labels';
-import { VoiceOrb, type OrbState } from './voice-orb';
-
-const SILENCE_MS = 700; // only grey (unconfirmed) words heard: send after this much silence
-const FINAL_MS = 100; // all words confirmed (black): send almost immediately
-const SOURCE_LABEL = { docs: VOICE.sourceDocs, web: VOICE.sourceWeb, model: VOICE.sourceModel } as const;
-
-interface VoiceModeProps {
-  /** True while the question is being answered. */
-  busy: boolean;
-  /** The questions and answers of this voice session, oldest first. */
-  turns: VoiceTurn[];
-  onSend: (question: string) => void;
-  onClose: () => void;
-}
-
-const LANGUAGES: { value: SpeechLanguage; label: string }[] = [{ value: 'en-IN', label: 'English' }, { value: 'ta-IN', label: 'தமிழ்' }];
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { API_BASE_URL, apiRequest, authHeaders } from '../../../lib/api-client';
+import { SandOrb, type OrbPhase } from './sand-orb';
 
 /**
- * Full-screen, hands-free voice conversation: speak, and as soon as the words are confirmed the question is sent, the answer shows as text and is read aloud,
- * then the microphone listens again. The microphone is off while the AI speaks (so it never hears itself); Interrupt cuts the voice short.
+ * Full-screen live voice, like the Neravai mobile app and Team Pulse: the sand orb, no menus. It listens by itself (it hears when you stop speaking),
+ * the server reads the speech (Whisper: Tamil and English, the language is found from the sound), Claude answers in a few spoken sentences and may
+ * search the web first, and one clear voice reads the answer sentence by sentence while the rest is still arriving. Tap the orb to interrupt or to talk.
  */
-export function VoiceMode({ busy, turns, onSend, onClose }: VoiceModeProps) {
-  const uiLanguage = useUiLanguage();
-  const mic = useSpeechInput();
-  const permission = useMicPermission();
-  const tts = useSpeechOutput();
-  const [spoken, setSpoken] = useState<ReadonlySet<string>>(new Set());
-  const [language, setLanguage] = useState<SpeechLanguage>(uiLanguage === 'ta' ? 'ta-IN' : 'en-IN');
-  const [muted, setMuted] = useState(false);
-  const [parts, setParts] = useState<SpeechParts>({ final: '', interim: '' });
-  const silence = useRef<ReturnType<typeof setTimeout>>();
-  const heard = useRef('');
-  // After we stop the recogniser, the browser still delivers one last result with the same words. It must not be sent a second time.
-  const ignoreResults = useRef(false);
-  const { supported, listening, error, fatal, hearing, silentRounds, start, stop } = mic;
-  const { status: micStatus, request: requestMic } = permission;
-  const micReady = micStatus === 'granted';
-  const { level, device } = useMicLevel(micReady && !muted);
-  const blocked = micStatus !== 'granted' && micStatus !== 'checking';
-  const transcript = `${parts.final} ${parts.interim}`.trim();
-  const end = useRef<HTMLDivElement>(null);
-  const [stalled, setStalled] = useState(false);
-  const [gotText, setGotText] = useState(false); // words have arrived at least once, so the speech service demonstrably works
 
-  const halt = useCallback(() => {
-    ignoreResults.current = true;
-    clearTimeout(silence.current);
-    heard.current = '';
-    stop();
-  }, [stop]);
+const CAPTIONS = {
+  en: { idle: 'Tap to talk', listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…', tapInterrupt: 'Tap to interrupt', tapDone: 'Tap when you are done', end: 'End',
+    micDenied: 'Microphone access is blocked. Allow the microphone for this site, then tap the orb.', noSpeech: 'Speech recognition is not available right now. Please try again in a moment.', failed: 'I could not answer that. Please try again.' },
+  ta: { idle: 'பேச தட்டவும்', listening: 'கேட்கிறேன்…', thinking: 'யோசிக்கிறேன்…', speaking: 'பேசுகிறேன்…', tapInterrupt: 'நிறுத்த தட்டவும்', tapDone: 'முடிந்ததும் தட்டவும்', end: 'முடி',
+    micDenied: 'மைக்ரோஃபோன் அனுமதி தடுக்கப்பட்டுள்ளது. இந்த தளத்திற்கு அனுமதித்து, பின்னர் தட்டவும்.', noSpeech: 'பேச்சு அறிதல் இப்போது கிடைக்கவில்லை. சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும்.', failed: 'அதற்கு பதில் சொல்ல முடியவில்லை. மீண்டும் முயற்சிக்கவும்.' },
+} as const;
 
-  const submitHeard = useCallback(() => {
-    const question = heard.current.trim();
-    if (!question) return;
-    halt();
-    setParts({ final: '', interim: '' }); // the question moves into the conversation list below
-    onSend(question);
-  }, [halt, onSend]);
+const TAMIL = /[\u0B80-\u0BFF]/;
+const SPEECH_ON = 0.045;      // loudness that counts as speech (adjusted to the room's noise)
+const START_MS = 120;         // this long above it = you started
+const END_MS = 850;           // this long below it after you spoke = you finished: the quick end that makes the reply fast
+const NOBODY_MS = 9000;       // nobody spoke at all: stop listening
+const MAX_MS = 30000;
+const SENTENCE = /^([\s\S]*?[.?!\u0964]+["')\]]*)\s+/;
 
-  const onText = useCallback((value: string, next: SpeechParts) => {
-    if (ignoreResults.current) return;
-    heard.current = value;
-    if (value.trim()) setGotText(true);
-    setParts(next);
-    clearTimeout(silence.current);
-    if (!value.trim()) return;
-    // Everything is confirmed (the text turned black): send at once. Otherwise wait only a short moment of silence.
-    silence.current = setTimeout(submitHeard, next.interim ? SILENCE_MS : FINAL_MS);
-  }, [submitHeard]);
+function spokenText(value: string): string {
+  return value.replace(/https?:\/\/\S+/g, '').replace(/[*_`#>|~]/g, '').replace(/\[(\d+)\]/g, '').replace(/\s+/g, ' ').trim();
+}
 
-  // Answers that have arrived but not been read aloud yet. The mic stays off until they are read (or skipped).
-  const unspoken = useMemo(() => turns.filter((turn) => turn.role === 'ai' && !turn.pending && !spoken.has(turn.id)), [turns, spoken]);
-  const unspokenKey = unspoken.map((turn) => turn.id).join(',');
-  const { speak, cancel: stopVoice } = tts;
+export function VoiceMode({ onClose }: { onClose: () => void }) {
+  const [phase, setPhase] = useState<OrbPhase>('idle');
+  const [heard, setHeard] = useState('');
+  const [reply, setReply] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [lang, setLang] = useState<'en' | 'ta'>(() => (document.documentElement.lang === 'ta' ? 'ta' : 'en'));
+  const words = CAPTIONS[lang];
+  const level = useRef(0);
+  const alive = useRef(true);
+  const phaseRef = useRef<OrbPhase>('idle');
+  const first = useRef(true);
+  const stream = useRef<MediaStream | null>(null);
+  const ctx = useRef<AudioContext | null>(null);
+  const analyser = useRef<AnalyserNode | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const loop = useRef(0);
+  const abort = useRef<AbortController | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const queue = useRef<{ urls: Promise<string | null>[]; playing: boolean; done: boolean }>({ urls: [], playing: false, done: false });
+  const silentRuns = useRef(0);
+  const listenRef = useRef<() => void>(() => undefined);
+
+  const setPhaseBoth = useCallback((next: OrbPhase) => { phaseRef.current = next; setPhase(next); }, []);
+
+  const stopMic = useCallback(() => {
+    cancelAnimationFrame(loop.current);
+    if (recorder.current && recorder.current.state !== 'inactive') { recorder.current.ondataavailable = null; recorder.current.onstop = null; try { recorder.current.stop(); } catch { /* already stopped */ } }
+    recorder.current = null;
+    level.current = 0;
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    queue.current = { urls: [], playing: false, done: true };
+    if (audio.current) { audio.current.pause(); audio.current.src = ''; audio.current = null; }
+  }, []);
+
+  const ensureMic = useCallback(async (): Promise<boolean> => {
+    if (stream.current && analyser.current) return true;
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch {
+      setNotice(words.micDenied);
+      return false;
+    }
+    ctx.current = new AudioContext();
+    const source = ctx.current.createMediaStreamSource(stream.current);
+    analyser.current = ctx.current.createAnalyser();
+    analyser.current.fftSize = 1024;
+    source.connect(analyser.current);
+    return true;
+  }, [words.micDenied]);
+
+  /** Fetches the voice of one sentence at once, so it is ready by the time the one before has been spoken. */
+  const voiceFor = useCallback((sentence: string): Promise<string | null> => {
+    const text = spokenText(sentence);
+    if (!text) return Promise.resolve(null);
+    return fetch(`${API_BASE_URL}/api/voice/speak`, {
+      method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang: TAMIL.test(text) ? 'ta' : 'en' }),
+    }).then(async (response) => (response.ok ? URL.createObjectURL(await response.blob()) : null)).catch(() => null);
+  }, []);
+
+  const pump = useCallback(() => {
+    const q = queue.current;
+    if (q.playing || !alive.current) return;
+    const next = q.urls.shift();
+    if (next === undefined) {
+      if (q.done && phaseRef.current === 'speaking') listenRef.current();
+      return;
+    }
+    q.playing = true;
+    setPhaseBoth('speaking');
+    void next.then((url) => {
+      if (!alive.current || queue.current !== q) return;
+      if (!url) { q.playing = false; pump(); return; }
+      const player = new Audio(url);
+      audio.current = player;
+      const finish = () => { URL.revokeObjectURL(url); if (queue.current === q) { q.playing = false; pump(); } };
+      player.onended = finish;
+      player.onerror = finish;
+      void player.play().catch(finish);
+    });
+  }, [setPhaseBoth]);
+
+  const answer = useCallback(async (said: string) => {
+    setHeard(said);
+    setReply('');
+    setPhaseBoth('thinking');
+    stopSpeaking();
+    const q: { urls: Promise<string | null>[]; playing: boolean; done: boolean } = { urls: [], playing: false, done: false };
+    queue.current = q;
+    const controller = new AbortController();
+    abort.current = controller;
+    const reset = first.current;
+    first.current = false;
+    let full = '';
+    let pending = '';
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/chat/voice/stream`, {
+        method: 'POST', signal: controller.signal, headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: said, reset }),
+      });
+      if (!response.ok || !response.body) throw new Error('stream');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let cut = buffer.indexOf('\n\n');
+        while (cut >= 0) {
+          const line = buffer.slice(0, cut).trim();
+          buffer = buffer.slice(cut + 2);
+          cut = buffer.indexOf('\n\n');
+          if (!line.startsWith('data:')) continue;
+          const event = JSON.parse(line.slice(5)) as { t?: string; done?: boolean; error?: string };
+          if (event.error) throw new Error(event.error);
+          if (!event.t) continue;
+          full += event.t;
+          pending += event.t;
+          setReply(full);
+          for (;;) {   // every finished sentence goes to the voice at once
+            const match = SENTENCE.exec(pending);
+            if (!match) break;
+            q.urls.push(voiceFor(match[1]));
+            pending = pending.slice(match[0].length);
+            pump();
+          }
+        }
+      }
+      if (pending.trim()) { q.urls.push(voiceFor(pending)); pump(); }
+      q.done = true;
+      if (!full.trim()) throw new Error('empty');
+      pump();
+    } catch {
+      if (controller.signal.aborted || !alive.current) return;
+      q.done = true;
+      if (!full.trim()) { setNotice(words.failed); setPhaseBoth('idle'); }
+      else pump();
+    }
+  }, [pump, setPhaseBoth, stopSpeaking, voiceFor, words.failed]);
+
+  const listen = useCallback(async () => {
+    if (!alive.current) return;
+    stopMic();
+    if (!(await ensureMic()) || !alive.current || !stream.current || !analyser.current) { setPhaseBoth('idle'); return; }
+    if (ctx.current?.state === 'suspended') await ctx.current.resume();
+    setNotice(null);
+    setPhaseBoth('listening');
+    const chunks: Blob[] = [];
+    const rec = new MediaRecorder(stream.current, MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : undefined);
+    recorder.current = rec;
+    rec.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    const buf = new Float32Array(analyser.current.fftSize);
+    const begun = performance.now();
+    let spoke = false;
+    let above = 0;
+    let quietSince = 0;
+    let floor = 0.01;
+    let calibrated = 0;
+    let finished = false;
+    rec.onstop = async () => {
+      if (!alive.current || recorder.current !== rec) return;
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      if (!spoke) {
+        if (silentRuns.current < 2 && alive.current) { silentRuns.current += 1; setTimeout(() => listenRef.current(), 200); } else setPhaseBoth('idle');
+        return;
+      }
+      silentRuns.current = 0;
+      setPhaseBoth('thinking');
+      try {
+        const result = await fetch(`${API_BASE_URL}/api/voice/transcribe`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/octet-stream' }, body: blob });
+        if (!result.ok) throw new Error(String(result.status));
+        const body = (await result.json()) as { text: string; language: 'ta' | 'en' };
+        if (!alive.current) return;
+        setLang(body.language);
+        if (!body.text.trim()) { setTimeout(() => listenRef.current(), 100); return; }
+        void answer(body.text.trim());
+      } catch {
+        setNotice(words.noSpeech);
+        setPhaseBoth('idle');
+      }
+    };
+    rec.start(250);
+    const finish = () => { if (finished) return; finished = true; cancelAnimationFrame(loop.current); if (rec.state !== 'inactive') rec.stop(); level.current = 0; };
+    const tick = () => {
+      if (finished || !analyser.current) return;
+      analyser.current.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      level.current = Math.min(1, rms * 9);
+      const now = performance.now();
+      if (now - begun < 400) { floor = Math.max(floor, rms); calibrated = now; }   // the room's own noise, measured at the start
+      const threshold = Math.max(SPEECH_ON, floor * 2.6);
+      if (rms > threshold) {
+        above += 16;
+        if (above >= START_MS) { spoke = true; quietSince = 0; }
+      } else {
+        above = 0;
+        if (spoke) { if (!quietSince) quietSince = now; else if (now - quietSince >= END_MS) { finish(); return; } }
+      }
+      if ((!spoke && now - begun > NOBODY_MS) || now - begun > MAX_MS) { finish(); return; }
+      void calibrated;
+      loop.current = requestAnimationFrame(tick);
+    };
+    loop.current = requestAnimationFrame(tick);
+    (rec as MediaRecorder & { finishNow?: () => void }).finishNow = finish;
+  }, [answer, ensureMic, setPhaseBoth, stopMic, words.noSpeech]);
+  listenRef.current = () => { void listen(); };
+
   useEffect(() => {
-    if (unspoken.length === 0) return;
-    setSpoken((previous) => new Set([...previous, ...unspoken.map((turn) => turn.id)]));
-    const latest = unspoken[unspoken.length - 1];
-    if (!latest.failed && latest.text) speak(latest.text); // only the newest answer is read; failures are shown, never read
-  }, [unspokenKey, speak]); // eslint-disable-line react-hooks/exhaustive-deps
+    alive.current = true;
+    void apiRequest('/api/chat/voice/warm', { method: 'POST' }).catch(() => undefined);   // starts the fast Claude session while the screen opens
+    void listen();
+    return () => {
+      alive.current = false;
+      abort.current?.abort();
+      stopMic();
+      stopSpeaking();
+      stream.current?.getTracks().forEach((track) => track.stop());
+      void ctx.current?.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const voiceBusy = tts.speaking || unspoken.length > 0;
+  const tap = () => {
+    if (phaseRef.current === 'speaking') { abort.current?.abort(); stopSpeaking(); void listen(); }
+    else if (phaseRef.current === 'listening') (recorder.current as (MediaRecorder & { finishNow?: () => void }) | null)?.finishNow?.();
+    else if (phaseRef.current === 'idle') { silentRuns.current = 0; void listen(); }
+  };
 
-  // Ask for the microphone as soon as the voice mode opens.
-  useEffect(() => { void requestMic(); }, [requestMic]);
-
-  // Listen whenever the mic is free: allowed, not muted, not waiting for an answer, and not stopped by a real error.
-  // A quiet moment ('no-speech') is not a real error: listening simply starts again.
-  useEffect(() => {
-    if (!supported || !micReady || muted || busy || voiceBusy || listening || fatal) return;
-    ignoreResults.current = false; // a fresh listening round: its words count again
-    start(language, onText);
-  }, [supported, micReady, muted, busy, voiceBusy, listening, fatal, language, onText, start]);
-
-  useEffect(() => {
-    if (muted || busy || voiceBusy) halt();
-  }, [muted, busy, voiceBusy, halt]);
-
-  // A new language applies to the next listening round.
-  // (Skipped on first render: halting then would make the first listening round ignore everything you say.)
-  const lastLanguage = useRef(language);
-  useEffect(() => {
-    if (lastLanguage.current === language) return;
-    lastLanguage.current = language;
-    halt();
-  }, [language, halt]);
-
-  // The browser detected a voice but its speech service sent back no words for 6 s: say so instead of waiting silently.
-  useEffect(() => {
-    setStalled(false);
-    if (!hearing || transcript || gotText) return undefined;
-    const timer = setTimeout(() => setStalled(true), 6000);
-    return () => clearTimeout(timer);
-  }, [hearing, transcript, gotText, listening]);
-
-  useEffect(() => { end.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' }); }, [turns, transcript]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); clearTimeout(silence.current); };
-  }, [onClose]);
-
-  const state: OrbState = blocked ? 'muted' : tts.speaking ? 'speaking' : busy ? 'thinking' : muted ? 'muted' : listening ? 'listening' : 'idle';
-  const status = blocked ? VOICE.muted : micStatus === 'checking' ? VOICE.checking : tts.speaking ? VOICE.speaking : muted ? VOICE.muted : busy ? VOICE.thinking : listening ? (hearing ? VOICE.hearing : VOICE.listening) : VOICE.speakPrompt;
+  const caption = words[phase === 'error' ? 'idle' : phase];
+  const hint = phase === 'speaking' ? words.tapInterrupt : phase === 'listening' ? words.tapDone : null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={text(VOICE.title)}
-      className="absolute inset-0 z-40 flex flex-col items-center bg-gradient-to-b from-white via-[#f3f9ff] to-[#dcebf9] px-6 py-5">
-      <header className="flex w-full items-center justify-between">
-        <span className="text-sm font-semibold text-[#201f1e]">{text(VOICE.title)}</span>
-        <select value={language} onChange={(event) => setLanguage(event.target.value as SpeechLanguage)} aria-label={text(VOICE.language)}
-          className="rounded-full border border-[#c8c6c4] bg-white px-3 py-1 text-xs text-[#201f1e]">
-          {LANGUAGES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select>
-      </header>
-
-      <div className="flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center gap-4 overflow-y-auto py-2">
-        <div className="my-auto flex w-full flex-col items-center gap-4">
-          <button type="button" onClick={stopVoice} disabled={!tts.speaking} aria-label={text(VOICE.interrupt)} title={tts.speaking ? text(VOICE.interrupt) : undefined}
-            className="rounded-full disabled:cursor-default">
-            <VoiceOrb state={state} />
-          </button>
-          <p className="text-base font-medium text-[#323130]" aria-live="polite">{text(status)}</p>
-
-          {micReady && !muted && !blocked && (
-            <div className="flex w-56 flex-col items-center gap-1" aria-hidden>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e1dfdd]">
-                <div className="h-full rounded-full bg-[#107c10] transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
-              </div>
-              {device && <span className="max-w-full truncate text-[11px] text-[#605e5c]">🎙 {device}</span>}
-            </div>
-          )}
-          {micReady && !muted && listening && silentRounds >= 2 && !transcript && (
-            <p className="max-w-md text-center text-xs text-[#835b00]" role="status">{text(level < 0.03 ? VOICE.noSound : VOICE.noWords)}</p>
-          )}
-          {stalled && !transcript && (
-            <p className="max-w-md text-center text-xs text-[#a4262c]" role="alert">{text(VOICE.noResult)}</p>
-          )}
-          {tts.note && <p className="max-w-md text-center text-xs text-[#835b00]" role="status">{tts.note}</p>}
-          {!supported && <p className="text-sm text-[#a4262c]" role="alert">{text(VOICE.unsupported)}</p>}
-          {blocked && (
-            <div className="flex flex-col items-center gap-3 text-center" role="alert">
-              <p className="max-w-md text-sm text-[#a4262c]">{text(VOICE[micStatus as 'denied' | 'nomic' | 'busy' | 'insecure'])}</p>
-              {micStatus !== 'insecure' && (
-                <button type="button" onClick={() => void requestMic()} className="rounded-full bg-[#0078d4] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#106ebe]">
-                  {text(VOICE.retry)}
-                </button>
-              )}
-            </div>
-          )}
-          {fatal && error && !blocked && (
-            <div className="flex flex-col items-center gap-2 text-center" role="alert">
-              <p className="text-sm text-[#a4262c]">{error}</p>
-              <button type="button" onClick={() => start(language, onText)} className="rounded-full bg-[#0078d4] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#106ebe]">
-                {text(VOICE.retry)}
-              </button>
-            </div>
-          )}
-
-          {turns.map((turn) => turn.role === 'user' ? (
-            <section key={turn.id} className="w-full rounded-xl border border-[#e1dfdd] bg-white/80 p-4 text-left">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#605e5c]">{text(VOICE.you)}</p>
-              <p className="mt-1 whitespace-pre-wrap text-[15px] text-[#201f1e]">{turn.text}</p>
-            </section>
-          ) : (
-            <section key={turn.id} className="w-full rounded-xl border border-[#bcd8f0] bg-white p-4 text-left shadow-sm">
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0078d4]">{text(VOICE.ai)}</p>
-                {!turn.pending && !turn.failed && turn.text && (
-                  <button type="button" onClick={() => speak(turn.text)} aria-label={text(VOICE.replay)} title={text(VOICE.replay)}
-                    className="rounded-full p-1 text-[#0078d4] hover:bg-[#eff6fc]">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-              <p className="mt-1 whitespace-pre-wrap text-[15px] text-[#201f1e]">{turn.pending ? text(VOICE.thinking) : turn.text}</p>
-              {turn.source && <p className="mt-1.5 text-xs text-[#8a8886]" data-source={turn.source}>{text(SOURCE_LABEL[turn.source])}</p>}
-            </section>
-          ))}
-          {transcript && (
-            <section className="w-full rounded-xl border border-dashed border-[#c8c6c4] bg-white/60 p-4 text-left">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#605e5c]">{text(VOICE.live)}</p>
-              <p className="mt-1 text-[15px]">
-                <span className="text-[#201f1e]">{parts.final}</span>{parts.final && parts.interim ? ' ' : ''}
-                <span className="text-[#8a8886]">{parts.interim}</span>
-              </p>
-            </section>
-          )}
-          <div ref={end} />
-        </div>
+    <div className="fixed inset-0 z-50 flex flex-col items-center bg-gradient-to-b from-white to-[#e8f4f6]" role="dialog" aria-label="Voice">
+      <div className="flex w-full items-center justify-between px-5 pt-4">
+        <button onClick={onClose} aria-label={words.end} className="flex h-10 w-10 items-center justify-center rounded-full border border-[#d8d6d3] bg-white text-lg text-[#605e5c] hover:bg-[#f3f2f1]">✕</button>
+        <span className="text-[15px] font-semibold text-[#201f1e]">Neravai</span>
+        <span className="h-10 w-10" />
       </div>
-
-      <footer className="flex flex-col items-center gap-3">
-        <div className="flex items-center gap-6">
-          <button type="button" onClick={() => setMuted((value) => !value)} aria-pressed={muted}
-            aria-label={text(muted ? VOICE.unmute : VOICE.mute)} title={text(muted ? VOICE.unmute : VOICE.mute)}
-            className={`flex h-14 w-14 items-center justify-center rounded-full border shadow-sm transition ${muted ? 'border-[#605e5c] bg-[#605e5c] text-white' : 'border-[#c8c6c4] bg-white text-[#201f1e] hover:bg-[#f3f2f1]'}`}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" />{muted && <path d="M3 3l18 18" />}
-            </svg>
-          </button>
-          <button type="button" onClick={onClose} aria-label={text(VOICE.end)} title={text(VOICE.end)}
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-[#d13438] text-white shadow-sm transition hover:bg-[#a4262c]">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        </div>
-        <p className="text-[11px] text-[#605e5c]">{text(VOICE.privacy)}</p>
-      </footer>
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <SandOrb phase={phase} level={level} size={Math.min(360, Math.round(window.innerWidth * 0.8))} onTap={tap} />
+        <p className="mt-2 text-xl text-[#201f1e]">{caption}</p>
+        <p className="mt-1 h-4 text-xs text-[#20808D]">{hint ?? ''}</p>
+        {notice && <p className="mt-3 max-w-sm px-4 text-center text-sm text-[#a4262c]">{notice}</p>}
+      </div>
+      <div className="max-h-[32%] w-full max-w-2xl space-y-2 overflow-y-auto px-6 pb-3 text-center">
+        {heard && <p className="text-base text-[#605e5c]">{heard}</p>}
+        {reply && phase !== 'listening' && <p className="text-base leading-relaxed text-[#201f1e]">{reply}</p>}
+      </div>
+      <div className="pb-6">
+        <button onClick={onClose} className="rounded-full bg-[#20808D] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1a6a75]">{words.end}</button>
+      </div>
     </div>
   );
 }

@@ -20,13 +20,16 @@ log = logging.getLogger("voice.session")
 MODEL = "claude-haiku-5-5"
 IDLE_S = float(os.environ.get("VOICE_SESSION_IDLE_S", "600"))
 MAX_SESSIONS = int(os.environ.get("VOICE_SESSION_MAX", "4"))
-ANSWER_TIMEOUT_S = 45.0
+ANSWER_TIMEOUT_S = 60.0
 SYSTEM = (
     "You are the voice of Neravai, a legal assistant for advocates in Tamil Nadu, India, talking out loud. Your answer is read aloud, so: reply in one or "
     "two short, plain sentences (never more than 45 words), no lists, headings, markdown, links or citations; say numbers and section names the way a "
     "person would say them. Reply in the language the user spoke: Tamil if they spoke Tamil, otherwise English. Be direct and warm. "
-    "If a question needs their own case files or a drafted petition, say in one sentence to ask it in the chat screen. "
-    "If you are not sure of a legal point, say so briefly instead of guessing."
+    "You CAN search the web, and you must: for anything about news, sport, today, recent events, prices, people, places, laws, judgments or any fact you are "
+    "not certain of, search first (one quick search), then answer from what you found. Never say you cannot look things up or that you have no live "
+    "information. Skip the search only for greetings, thanks and help with wording. After a search, give the answer directly, without saying you searched "
+    "and without reading out web addresses. "
+    "If a question needs their own case files or a drafted petition, say in one sentence to ask it in the chat screen."
 )
 
 
@@ -50,7 +53,7 @@ class VoiceSession:
 
     async def _run(self) -> None:
         from claude_agent_sdk import ClaudeSDKClient
-        options = subscription_options(MODEL, SYSTEM, "low", tools=(), max_turns=1)
+        options = subscription_options(MODEL, SYSTEM, "low", tools=("WebSearch", "WebFetch"), max_turns=6)
         options.include_partial_messages = True
         client = ClaudeSDKClient(options=options)
         try:

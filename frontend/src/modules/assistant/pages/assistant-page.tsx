@@ -21,11 +21,7 @@ import { SearchDialog } from '../components/search-dialog';
 import { desktopBridge } from '../../../lib/desktop-bridge';
 import { FindResultDialog } from '../components/find-result-dialog';
 import { PermissionDialog } from '../components/permission-dialog';
-import { ExportDialog } from '../components/export-dialog';
-import { ShareMenu } from '../components/share-menu';
-import { buildExportTurns, buildTranscript } from '../lib/export-chat';
 import { VoiceMode } from '../components/voice-mode';
-import { buildVoiceTurns } from '../lib/voice-turns';
 import { DocumentStrip } from '../components/document-strip';
 import { Timeline } from '../components/timeline';
 import { useChatDocuments } from '../hooks/use-chat-documents';
@@ -83,13 +79,6 @@ export function AssistantPage() {
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [historyNotice, setHistoryNotice] = useState<Notice | null>(null);
   const [voiceSince, setVoiceSince] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [shareNote, setShareNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!shareNote) return;
-    const t = window.setTimeout(() => setShareNote(null), 4000);
-    return () => window.clearTimeout(t);
-  }, [shareNote]);
   const draftBusy = draft.busy !== 'idle';
   const connected = model.state === 'ready';
 
@@ -110,8 +99,6 @@ export function AssistantPage() {
 
   const hasConversation = draft.messages.length > 0 || talk.askTurns.length > 0;
   const showCase = view !== null && (talk.drafting || view.template !== null || view.status === 'template_choice_needed');
-  const voiceTurns = voiceSince ? buildVoiceTurns(talk.askTurns, draft.messages, voiceSince) : [];
-  const transcript = buildTranscript(text(CHAT.title), talk.askTurns, draft.messages);
   const working = talk.routing ? text(CHAT.thinking) : draft.busy === 'sending' ? text(CHAT.working) : draft.busy === 'generating' ? 'Building the petition…' : null;
 
   const startNew = () => {
@@ -148,11 +135,7 @@ export function AssistantPage() {
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-[#107c10]' : 'bg-[#a4262c]'}`} aria-hidden />
               Claude · {text(connected ? CHAT.connected : CHAT.notConnected)}
             </span>
-            <ShareMenu title={text(CHAT.title)} transcript={transcript} disabled={transcript === '' || talk.busy} onDone={setShareNote} onExport={() => setExporting(true)} />
           </header>
-          {shareNote && (
-            <div role="status" className="absolute right-5 top-14 z-20 rounded-lg border border-[#9fd89f] bg-[#dff6dd] px-3 py-1.5 text-sm text-[#0e700e] shadow">{shareNote}</div>
-          )}
 
           {showCase && view && (
             <div className="shrink-0 px-5 pt-4">
@@ -193,7 +176,7 @@ export function AssistantPage() {
               documentAccept={docs.rules?.extensions.join(',')} onAttach={activeId ? (file) => assistantApi.attachmentText(activeId, file) : undefined}
               footer={<ModelPicker value={chosenModel} onChange={setModel} disabled={talk.busy} />} />
           </div>
-          {voiceSince && <VoiceMode busy={talk.busy} turns={voiceTurns} onSend={(q) => void talk.submit(q, true)} onClose={() => setVoiceSince(null)} />}
+          {voiceSince && <VoiceMode onClose={() => setVoiceSince(null)} />}
         </main>
       </div>
 
@@ -221,7 +204,6 @@ export function AssistantPage() {
 
       {talk.finding && desktopBridge() && <FindResultDialog bridge={desktopBridge()!} query={talk.finding.query} files={talk.finding.files} onChoose={talk.choose} />}
       {talk.permission && <PermissionDialog request={talk.permission} onDecide={talk.decidePermission} />}
-      {exporting && <ExportDialog title={text(CHAT.title)} turns={buildExportTurns(talk.askTurns, draft.messages)} onClose={() => setExporting(false)} onDone={setShareNote} />}
       {editing && view && (
         <EditCaseDialog view={view} saving={draft.busy === 'saving'} error={draft.notice?.kind === 'error' ? draft.notice.text : null}
           onSave={draft.edit} onClose={() => setEditing(false)} />
