@@ -31,14 +31,13 @@ const ClaudeGlyph = () => (
 /** Admin-only: which person's Claude the app uses, team logins, the admin's own password. Hidden from everyone else (and refused by the server). */
 export const adminModule: DashboardModule = {
   id: 'admin',
-  title: 'Admin',
+  title: 'Monitor',
   icon: <AdminIcon />,
-  homePath: '/admin/claude',
-  pagesInSidebar: true,
+  homePath: '/admin/monitor',
   adminOnly: true,
   pages: [
+    { path: '/admin/monitor', label: 'Claude Monitor', color: 'cyan', icon: <ClaudeGlyph />, exact: true },
     { path: '/admin/claude', label: 'Claude access', color: 'violet', icon: <ClaudeGlyph />, exact: true },
-    { path: '/admin/monitor', label: 'Claude Monitor', color: 'cyan', icon: <ClaudeGlyph /> },
     { path: '/admin/users', label: 'Users', color: 'indigo', icon: <UsersGlyph /> },
   ],
   routes: [
