@@ -1,5 +1,4 @@
 import type { DashboardModule } from '../registry';
-import { ClaudeAccessPage } from './pages/claude-access-page';
 import { ClaudeMonitorPage } from './pages/claude-monitor-page';
 import { UsersPage } from './pages/users-page';
 
@@ -37,11 +36,9 @@ export const adminModule: DashboardModule = {
   adminOnly: true,
   pages: [
     { path: '/admin/monitor', label: 'Claude Monitor', color: 'cyan', icon: <ClaudeGlyph />, exact: true },
-    { path: '/admin/claude', label: 'Claude access', color: 'violet', icon: <ClaudeGlyph />, exact: true },
     { path: '/admin/users', label: 'Users', color: 'indigo', icon: <UsersGlyph /> },
   ],
   routes: [
-    { path: '/admin/claude', element: <ClaudeAccessPage /> },
     { path: '/admin/monitor', element: <ClaudeMonitorPage /> },
     { path: '/admin/users', element: <UsersPage /> },
   ],
