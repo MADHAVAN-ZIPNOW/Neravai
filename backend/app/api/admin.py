@@ -67,6 +67,38 @@ def claude_status() -> dict:
             "server_default_set": bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip())}
 
 
+@router.get("/claude/monitor", summary="Claude account monitor",
+    description=(
+        "Read-only view of every Claude account the app knows (the saved tokens and the server default): which one is in use, how full its 5-hour and "
+        "weekly windows are, a health status, and which account has the most room to move to. It changes nothing; the choice of account is made elsewhere. Admin only."
+    ),
+    responses={401: {"description": "Missing or invalid credentials."}, 403: {"description": "The signed-in user is not an admin."}})
+async def claude_monitor(refresh: bool = False) -> dict:
+    from app.core import claude_limits
+    tokens = await asyncio.to_thread(accounts.list_tokens)
+    rows = []
+    default = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
+    sources = [{"id": t["id"], "label": t["label"], "active": t["active"], "own_users": t["own_users"], "hint": t["hint"], "last_test_ok": t["last_test_ok"],
+                "token": await asyncio.to_thread(accounts.token_value, t["id"])} for t in tokens]
+    if default:
+        sources.append({"id": None, "label": "Server default (.env)", "active": not any(t["active"] for t in tokens), "own_users": 0, "hint": default[-4:],
+                        "last_test_ok": None, "token": default})
+    results = await asyncio.gather(*(asyncio.to_thread(claude_limits.limits_for, s["token"], refresh) if s["token"] else asyncio.sleep(0, None) for s in sources))
+    for source, limits in zip(sources, results):
+        status, score = claude_limits.health(limits)
+        rows.append({"id": source["id"], "label": source["label"], "active": source["active"], "own_users": source["own_users"], "hint": source["hint"],
+                     "status": status, "health": score, "five_hour": (limits or {}).get("five_hour"), "seven_day": (limits or {}).get("seven_day"),
+                     "checked_at": (limits or {}).get("checked_at")})
+    active = next((r for r in rows if r["active"]), None)
+    known = [r for r in rows if r["status"] != "Unknown"]
+    room = lambda r: max((r[k] or {}).get("used_percent", 0) for k in ("five_hour", "seven_day"))
+    best = min((r for r in known if not r["active"]), key=room, default=None)
+    suggestion = None
+    if active and active["status"] in ("Warning", "Critical") and best and room(best) < room(active):
+        suggestion = f"{active['label']} is getting full. {best['label']} has the most room left."
+    return {"accounts": rows, "using": active["label"] if active else None, "suggestion": suggestion, "switch_at_percent": 90}
+
+
 @router.post("/claude/tokens", status_code=201, summary="Add a Claude token",
     description=(
         "Saves a new labelled Claude token for the team and returns its id. Admin only; the token must be a single string without spaces or newlines (422)."

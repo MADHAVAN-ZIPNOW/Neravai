@@ -1,5 +1,6 @@
 import type { DashboardModule } from '../registry';
 import { ClaudeAccessPage } from './pages/claude-access-page';
+import { ClaudeMonitorPage } from './pages/claude-monitor-page';
 import { UsersPage } from './pages/users-page';
 
 /** A shield with a key: the Admin area's icon, in the same soft-tint Fluent style as the other modules. */
@@ -37,10 +38,12 @@ export const adminModule: DashboardModule = {
   adminOnly: true,
   pages: [
     { path: '/admin/claude', label: 'Claude access', color: 'violet', icon: <ClaudeGlyph />, exact: true },
+    { path: '/admin/monitor', label: 'Claude Monitor', color: 'cyan', icon: <ClaudeGlyph /> },
     { path: '/admin/users', label: 'Users', color: 'indigo', icon: <UsersGlyph /> },
   ],
   routes: [
     { path: '/admin/claude', element: <ClaudeAccessPage /> },
+    { path: '/admin/monitor', element: <ClaudeMonitorPage /> },
     { path: '/admin/users', element: <UsersPage /> },
   ],
 };

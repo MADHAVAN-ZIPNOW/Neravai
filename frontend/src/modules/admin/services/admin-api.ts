@@ -75,3 +75,20 @@ export const adminApi = {
   deleteUser: (username: string) => apiRequest<unknown>(`/api/admin/users/${encodeURIComponent(username)}`, { method: 'DELETE' }),
   changeOwnPassword: (current_password: string, new_password: string) => apiRequest<unknown>('/api/admin/password', post({ current_password, new_password })),
 };
+
+export interface LimitWindow { used_percent: number; resets_at: number | null }
+export interface MonitorAccount {
+  id: number | null;
+  label: string;
+  active: boolean;
+  own_users: number;
+  hint: string;
+  status: 'Healthy' | 'Warning' | 'Critical' | 'Unknown';
+  health: number;
+  five_hour: LimitWindow | null;
+  seven_day: LimitWindow | null;
+  checked_at: number | null;
+}
+export interface ClaudeMonitor { accounts: MonitorAccount[]; using: string | null; suggestion: string | null; switch_at_percent: number }
+
+export const fetchClaudeMonitor = (refresh = false) => apiRequest<ClaudeMonitor>(`/api/admin/claude/monitor${refresh ? '?refresh=true' : ''}`);
