@@ -1,0 +1,43 @@
+# Production override for the Azure VM. Use together with the main file:
+#   docker compose -f docker-compose.yml -f deploy/azure/docker-compose.prod.yml --profile "" up -d --build \
+#       caddy dashboard api watcher worker worker-ocr worker-embed worker-index
+# Only Caddy is reachable from outside (ports 80/443). Everything else stays on the Docker network.
+# Needs Docker Compose v2.24+ (for !reset / !override).
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}   # ":80" = plain http on the IP; set a domain (lawyerai.example.com) for automatic https
+    volumes:
+      - ./deploy/azure/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - dashboard
+
+  dashboard:
+    build:
+      context: ./frontend
+      target: prod          # built bundle instead of the vite dev server
+    image: lawyer-ai-dashboard:prod
+    ports: !reset []        # not published; Caddy reaches it as dashboard:5173
+    volumes: !reset []      # no live-edit mount in production
+
+  api:
+    ports: !reset []
+    environment:
+      APP_ENV: ${APP_ENV:-production}   # production = only approved petition templates; set APP_ENV=development in .env to allow drafts
+
+  postgres:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:
