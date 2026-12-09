@@ -92,7 +92,7 @@ def test_a_cached_answer_is_served_after_revalidation_and_never_after_its_versio
                          orchestrator=ConcurrentOrchestrator(config, embed=lambda text: topic_vector(0)), visibility=PostgresChunkVisibility())
     request = RagRequest(question="court fee refund")
     first, second = service.answer(request, scope()), service.answer(request, scope())
-    assert first.status == "answered" and second.model_dump(exclude={"trace_id"}) == first.model_dump(exclude={"trace_id"})
+    assert first.status == "answered" and second.model_dump(exclude={"trace_id", "from_cache"}) == first.model_dump(exclude={"trace_id", "from_cache"})
     assert len(llm.calls) == 1 and metrics.registry.value("rag_cache_lookups_total", cache="answer", outcome="hit") == 1
     outsider = service.answer(request, scope(access=KUMAR_ONLY))
     assert all(c.chunk_id not in (search_db["ids"]["fee"], search_db["ids"]["judgment"]) for c in outsider.citations)

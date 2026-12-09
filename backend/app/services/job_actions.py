@@ -7,6 +7,7 @@ from app.db.connection import db
 from app.db.documents_repo import get_version, update_page, update_version
 from app.db.jobs_repo import add_event, audit, get_job, update_job
 from app.pipeline.stage_names import STAGE_NAMES
+from app.services import cache_hooks
 
 DROPPED_META = ("warnings", "chunk_tag", "structure", "reuse_version_id")
 ALLOWED_DPI = (400, 600)
@@ -128,3 +129,4 @@ def delete_document(document_id: int, actor: str) -> None:
             "(SELECT id FROM document_versions WHERE document_id = %s)", (document_id,))
         conn.execute("DELETE FROM documents WHERE id = %s", (document_id,))
         audit(conn, actor, "document_delete", f"document:{document_id}", {"file_name": document["file_name"]})
+    cache_hooks.document_deleted(document_id)  # after the commit: cached answers and retrievals that used this document go (never raises)

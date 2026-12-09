@@ -10,7 +10,7 @@ from app.rag.observability.tracing import span
 from app.rag.refusals import refuse, retrieval_info
 from app.rag.settings import RagSettings
 from app.rag.verification.citations import ChunkVisibility, PostgresChunkVisibility, check_citations
-from app.rag.verification.compose import answer_text, build_citations, final_confidence, number_markers, valid_conflicts
+from app.rag.verification.compose import answer_text, build_citations, clean_follow_ups, final_confidence, number_markers, valid_conflicts
 from app.rag.verification.conflicts import code_conflict_citations
 from app.rag.verification.grounding import GroundedClaim, check_grounding
 
@@ -103,5 +103,6 @@ class VerifyStage:
         return RagAnswer(answer=answer_text(claims, markers, conflicts, ctx.request.question), status="conflicting" if conflicts else "answered",
                          confidence=confidence, partial=partial, citations=build_citations(list(claims) + [GroundedClaim("", (c,)) for c in forced], markers, items),
                          retrieval=retrieval_info(ctx), verdict=verdict, grounding=info,
+                         follow_up_questions=clean_follow_ups(output.follow_up_questions, ctx.request.question),
                          model=ModelInfo(model=generation.model, prompt_version=generation.prompt_version, prompt_tokens=generation.prompt_tokens,
                                          output_tokens=generation.output_tokens), trace_id=ctx.trace_id)

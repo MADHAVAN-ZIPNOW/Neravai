@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
+import { ArtifactCard } from '../modules/assistant/components/artifact-card';
+import { parseArtifactInfo } from '../modules/assistant/lib/artifacts';
 
 /**
  * Shows Claude's formatted text (Markdown subset: headings, bold, italic, inline code, bullet and numbered lists, links, tables as
- * plain rows). Built from React elements only, never raw HTML, so text in a reply can never inject markup.
+ * plain rows, fenced code). Built from React elements only, never raw HTML, so text in a reply can never inject markup. A fenced block that opens with
+ * ```artifact (a page, tool, diagram, slides, document, email or code Claude made) becomes an ArtifactCard; its page content only ever runs in a sandboxed frame.
  */
 const INLINE = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)<]+)/g;
 
@@ -20,11 +23,25 @@ function inline(line: string): ReactNode[] {
   });
 }
 
-type Block = { kind: 'p' | 'h' | 'ul' | 'ol' | 'table'; lines: string[]; level?: number };
+type Block = { kind: 'p' | 'h' | 'ul' | 'ol' | 'table' | 'code'; lines: string[]; level?: number; info?: string; closed?: boolean };
 
 function blocks(source: string): Block[] {
   const out: Block[] = [];
+  let fence: Block | null = null;
   for (const raw of source.replace(/\r/g, '').split('\n')) {
+    if (fence) {
+      if (/^\s*```\s*$/.test(raw)) {
+        fence.closed = true;
+        fence = null;
+      } else fence.lines.push(raw);
+      continue;
+    }
+    const opening = /^\s*```(.*)$/.exec(raw);
+    if (opening) {
+      fence = { kind: 'code', lines: [], info: opening[1].trim(), closed: false };
+      out.push(fence);
+      continue;
+    }
     const line = raw.trimEnd();
     const last = out[out.length - 1];
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
@@ -46,6 +63,12 @@ export function RichText({ text }: { text: string }) {
   return (
     <div className="space-y-2.5 break-words text-sm leading-6 text-[#201f1e]">
       {blocks(text).map((block, index) => {
+        if (block.kind === 'code') {
+          const info = parseArtifactInfo(block.info ?? '');
+          const source = block.lines.join('\n');
+          return info ? <ArtifactCard key={index} info={info} source={source} closed={block.closed === true} renderText={(value) => <RichText text={value} />} />
+            : <pre key={index} className="overflow-x-auto rounded-lg bg-[#f3f2f1] p-3 text-[13px] leading-5"><code>{source}</code></pre>;
+        }
         if (block.kind === 'h') {
           return <p key={index} className={`font-semibold text-[#201f1e] ${block.level === 1 ? 'text-base' : 'text-[15px]'}`}>{inline(block.lines[0])}</p>;
         }

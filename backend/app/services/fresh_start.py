@@ -13,6 +13,7 @@ from app.core.queueing import purge_all
 from app.core.redis_client import get_redis
 from app.db.connection import db
 from app.db.jobs_repo import audit
+from app.services import cache_hooks
 from app.services.job_actions import ActionError
 from app.services.pipeline_control import unfinished_job_count
 
@@ -112,6 +113,7 @@ def start_fresh(confirm: str, actor: str) -> dict:
         conn.execute("TRUNCATE TABLE " + ", ".join(TABLES) + " RESTART IDENTITY")
         audit(conn, actor, "pipeline_start_fresh", "pipeline",
               {"archive": stamp, **{key: before[key] for key in ("documents", "pages", "chunks", "vectors", "jobs")}})
+    cache_hooks.everything_changed("start_fresh")  # ids restart from 1: no cached answer may outlive the data it came from (never raises)
     archived = archive_files(stamp)
     clear_redis_markers()
     purged = purge_all()

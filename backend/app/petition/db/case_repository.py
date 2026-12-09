@@ -59,7 +59,10 @@ class CaseRepository:
         return message
 
     def list_messages(self, chat_id: uuid.UUID) -> list[ChatMessage]:
-        stmt = select(ChatMessage).where(ChatMessage.chat_session_id == chat_id).order_by(ChatMessage.id)
+        """The drafting conversation: user and assistant messages. Role 'system' rows are Answer History records (app/services/answer_history.py);
+        the drafting assistant never writes one, and they must never reach its screen, its prompts or its fact extraction."""
+        stmt = (select(ChatMessage).where(ChatMessage.chat_session_id == chat_id, ChatMessage.role != "system")
+                .order_by(ChatMessage.id))
         return list(self.session.execute(stmt).scalars().all())
 
     def clear_messages(self, chat_id: uuid.UUID) -> None:

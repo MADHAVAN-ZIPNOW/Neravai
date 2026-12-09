@@ -67,3 +67,121 @@ def test_the_endpoint_needs_a_login_and_returns_the_intent():
     assert client.post("/api/chat/intent", json={"message": "x"}).status_code == 401
     response = client.post("/api/chat/intent", json={"message": "I need a divorce petition.", "drafting": False}, headers=headers)
     assert response.status_code == 200 and response.json() == {"intent": "draft", "source": "rules"}
+
+
+# ---- conversation context reaches the router (Phase 1) ---------------------------------------------------------------------------------------
+CONTEXT = [{"role": "user", "content": "Who opposed the refund petition?"}, {"role": "assistant", "content": "The first accused, Rajan, opposed it."}]
+
+
+def test_the_router_sees_the_recent_turns_only_when_there_are_some():
+    seen = []
+    classify("and the second accused?", False, ask_model=lambda prompt: seen.append(prompt) or "ASK", context=CONTEXT)
+    assert seen[0].startswith("Recent conversation:\nUser: Who opposed the refund petition?\nAssistant: The first accused, Rajan, opposed it.")
+    assert seen[0].endswith("Message:\nand the second accused?")
+    seen.clear()
+    classify("hii", False, ask_model=lambda prompt: seen.append(prompt) or "CHAT")  # first turn: the prompt is exactly what it was
+    assert seen[0] == "Petition in progress: no.\nMessage:\nhii"
+    seen.clear()
+    classify("hii", False, ask_model=lambda prompt: seen.append(prompt) or "CHAT", context=[])
+    assert seen[0] == "Petition in progress: no.\nMessage:\nhii"
+
+
+def test_a_follow_up_is_told_apart_from_chat_by_the_model_and_the_rules_ignore_the_context():
+    answers = {True: "ASK", False: "CHAT"}  # a fake router that says ASK only when the last answer was about their files
+    router = lambda prompt: answers["Rajan" in prompt]  # noqa: E731
+    assert classify("and the second accused?", False, ask_model=router, context=CONTEXT) == ("ask", "model")
+    assert classify("thanks!", False, ask_model=lambda p: "CHAT", context=CONTEXT) == ("chat", "model")
+    assert classify("hii", False, context=CONTEXT) == ("chat", "rules")  # no Claude: the fixed rules decide, as before
+    assert classify("Who signed it?", False, ask_model=lambda p: "maybe", context=CONTEXT) == ("ask", "default")
+
+
+def test_the_context_is_cut_short_and_never_logged(caplog):
+    seen = []
+    long = [{"role": "assistant", "content": "x" * 5000 + " Brontide"}] * 6
+    classify("and then?", False, ask_model=lambda prompt: seen.append(prompt) or "ASK", context=long)
+    assert seen[0].count("Assistant:") == 4 and "Brontide" not in seen[0] and "Brontide" not in caplog.text
+
+
+def endpoint_client(monkeypatch, router, context, calls):
+    import base64
+
+    from app.api import chat_intent as api
+    from app.api.auth import USERS
+    from app.api.main import app
+    from tests.asgi_client import Client
+    monkeypatch.setattr(api, "claude_router", lambda: router)
+    monkeypatch.setattr(api.answer_history, "recent_context", lambda *args: calls.append(args) or context)
+    admin = next(name for name, user in USERS.items() if user["role"] == "admin")
+    headers = {"Authorization": "Basic " + base64.b64encode(f"{admin}:test-password-not-default".encode()).decode()}
+    return Client(app), headers, admin
+
+
+def test_the_intent_api_reads_the_callers_own_saved_conversation(monkeypatch):
+    seen, calls = [], []
+    client, headers, admin = endpoint_client(monkeypatch, lambda prompt: seen.append(prompt) or "ASK", CONTEXT, calls)
+    body = {"message": "and the second accused?", "conversation_id": "12"}
+    assert client.post("/api/chat/intent", json=body, headers=headers).json() == {"intent": "ask", "source": "model"}
+    assert calls[0][0] == admin and calls[0][1] == "12" and calls[0][3] == 2 and "Rajan" in seen[0]  # username, id from the request, 2 turns
+
+
+def test_no_conversation_id_or_the_flag_off_means_the_old_behaviour(monkeypatch):
+    seen, calls = [], []
+    client, headers, _ = endpoint_client(monkeypatch, lambda prompt: seen.append(prompt) or "CHAT", CONTEXT, calls)
+    client.post("/api/chat/intent", json={"message": "hii"}, headers=headers)
+    monkeypatch.setenv("CHAT_CONVERSATION_CONTEXT", "false")
+    client.post("/api/chat/intent", json={"message": "hii", "conversation_id": "12"}, headers=headers)
+    assert calls == [] and all("Recent conversation" not in prompt for prompt in seen)  # the history was never even read
+
+
+def test_a_conversation_that_is_not_the_callers_adds_no_context(monkeypatch):
+    seen, calls = [], []
+    client, headers, _ = endpoint_client(monkeypatch, lambda prompt: seen.append(prompt) or "CHAT", [], calls)  # recent_context gives [] for a stranger's chat
+    assert client.post("/api/chat/intent", json={"message": "hii", "conversation_id": "99"}, headers=headers).status_code == 200
+    assert "Recent conversation" not in seen[0]
+    assert client.post("/api/chat/intent", json={"message": "hii", "conversation_id": "x" * 65}, headers=headers).status_code == 422
+
+
+def test_the_reply_api_prefers_the_saved_conversation_and_falls_back_to_what_the_browser_sent(monkeypatch):
+    from app.api import chat_intent as api
+    sent = []
+    client, headers, _ = endpoint_client(monkeypatch, None, CONTEXT, [])
+    monkeypatch.setattr(api, "reply", lambda message, history, petition: sent.append(history) or "ok")
+    monkeypatch.setattr(api.answer_history, "record_turn", lambda *args, **kwargs: True)
+    browser = [{"role": "user", "content": "from the browser"}]
+    body = {"message": "thanks", "conversation_id": "12", "history": browser}
+    assert client.post("/api/chat/reply", json=body, headers=headers).status_code == 200 and sent[-1] == CONTEXT
+    monkeypatch.setattr(api.answer_history, "recent_context", lambda *args: [])  # nothing saved yet (or not theirs)
+    client.post("/api/chat/reply", json=body, headers=headers)
+    assert sent[-1] == [{"role": "user", "content": "from the browser"}]
+    monkeypatch.setattr(api.answer_history, "recent_context", lambda *args: CONTEXT)
+    monkeypatch.setenv("CHAT_CONVERSATION_CONTEXT", "false")
+    client.post("/api/chat/reply", json=body, headers=headers)
+    assert sent[-1] == browser  # disabled: exactly what it was before
+
+
+# ---- Claude Ability: creating things is chat, and a changed artifact is recognised ----------------------------------------------------------
+@pytest.mark.parametrize("message", [
+    "Create a landing page for a made-up tea shop", "build me a tip calculator", "Write a python function to reverse a list",
+    "Create a presentation about bail for new advocates", "make a PPT on cheque bounce basics", "draw an architecture diagram for a blog site",
+    "generate a bar chart of these numbers", "Write a follow-up email to a client about a hearing", "Prepare a project report for the demo",
+    "Research recent papers on retrieval augmented generation", "compare studies on legal text summarisation"])
+def test_without_claude_the_fixed_rules_send_creation_requests_to_chat(message):
+    assert by_rules(message, False) == ("chat", "chat")
+    assert classify(message, False) == ("chat", "rules")
+
+
+@pytest.mark.parametrize("message", ["I need a divorce petition", "Please prepare an anticipatory bail application for my client",
+                                     "Draft a petition for maintenance", "மனு தயார் செய்யுங்கள்"])
+def test_petition_requests_are_still_drafts(message):
+    assert classify(message, False)[0] == "draft"
+
+
+def test_the_router_prompt_knows_about_creation_requests_and_shows_a_generated_artifact_by_its_type_only():
+    from app.services.chat_intent import CLASSIFY_SYSTEM, with_context
+    for needle in ("web page", "presentation", "diagram", "chart", "report", "email", "papers", "make it blue"):
+        assert needle in CLASSIFY_SYSTEM
+    seen = []
+    code = [{"role": "user", "content": "make a calculator"}, {"role": "assistant", "content": "Here it is.\n```artifact tool \"Tip\"\n<script>SECRET_CODE()</script>\n```"}]
+    classify("make it blue", False, ask_model=lambda prompt: seen.append(prompt) or "CHAT", context=code)
+    assert "Assistant: [generated a tool]" in seen[0] and "SECRET_CODE" not in seen[0] and seen[0].endswith("Message:\nmake it blue")
+    assert with_context("p", [{"role": "assistant", "content": "plain text"}]).startswith("Recent conversation:\nAssistant: plain text")  # Phase 1 unchanged

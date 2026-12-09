@@ -65,6 +65,19 @@ not used yet), `options.as_of` (refused with 422: not supported yet). Response: 
 quotes, source_url:null}]`, `retrieval`, `verdict`, `refusal`, `grounding` (counts), `model` (name, prompt version, token counts), `trace_id`.
 `GET /api/v1/rag/metrics` (admin): counts by status, refusal code and confidence, tokens, claims, p50/p95 latency per stage. No text anywhere.
 
+### Follow-up questions in a saved chat (conversation context)
+
+With `conversation_id` (one of the caller's own chats), a short follow-up such as "and the second accused?" is first rewritten into a standalone
+question from the earlier turns **saved on the server** (ownership and document access are rechecked; an answer whose source is no longer open
+to the user contributes only its question; `history` sent by the client is still ignored). The standalone question goes through the normal pipeline
+and the answer cache (the cache key is the standalone question alone, so the same follow-up asked again, or the same question typed in full, is a
+cache hit and never calls the answer model). Answer History saves the question as typed. A first question, a specific question, a chat with no saved
+turns, a failed or unsafe rewrite, or `CHAT_CONVERSATION_CONTEXT=false` leaves the request exactly as before.
+
+**Latency:** the rewrite is one extra, tool-free Claude call (low effort, 25 s limit) made before the cache lookup, only for a follow-up in a saved
+chat, so a cache hit on a follow-up still costs that one call (typically a few seconds) but not the answer generation. Two runs of the rewrite can
+word the question differently, which is a cache miss for the second one; nothing else is cached for it (no separate rewrite cache).
+
 ## Settings (`RAG_*`)
 
 `LLM_MODEL`, `LLM_BASE_URL` (else `OLLAMA_BASE_URL`), `LLM_NUM_CTX`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_TIMEOUT_S`, `LLM_SEED`, `LLM_MAX_CONCURRENT`,

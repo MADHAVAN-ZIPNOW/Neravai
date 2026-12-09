@@ -51,7 +51,8 @@ function Working({ label }: { label: string }) {
 }
 
 /** Petition messages (stored) and document answers (this tab) in one timeline, oldest first, newest scrolled into view. */
-export function Timeline({ messages, askTurns, working }: { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null }) {
+export function Timeline({ messages, askTurns, working, follow = true, onFollowUp, followUpDisabled = false }:
+  { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; follow?: boolean; onFollowUp?: (question: string) => void; followUpDisabled?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...messages.map((message): Item => ({ kind: 'message', at: message.created_at, message })),
@@ -59,7 +60,7 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    if (follow) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); // a read-only shared page starts at the top instead
   }, [items.length, working, askTurns.map((t) => (t.answer || t.reply || t.error ? 1 : 0)).join('')]);
 
   return (
@@ -77,7 +78,11 @@ export function Timeline({ messages, askTurns, working }: { messages: ChatMessag
             {item.turn.reply !== null ? (
               <Assistant><ChatReply content={item.turn.reply} /></Assistant>
             ) : item.turn.answer || item.turn.error ? (
-              <Assistant><AnswerCard answer={item.turn.answer} error={item.turn.error} /></Assistant>
+              <Assistant>
+                {/* suggestions only under the newest turn: older ones are history */}
+                <AnswerCard answer={item.turn.answer} error={item.turn.error} followUpDisabled={followUpDisabled}
+                  onFollowUp={item.turn === askTurns[askTurns.length - 1] ? onFollowUp : undefined} />
+              </Assistant>
             ) : <Working label={text(CHAT.thinking)} />}
           </div>
         ),

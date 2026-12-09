@@ -69,5 +69,7 @@ class RagAnswer(Frozen):
     grounding: Optional[GroundingInfo] = None
     model: Optional[ModelInfo] = None
     trace_id: str
+    follow_up_questions: List[str] = Field(default_factory=list)  # 0-4 suggested next questions (written by the answering call, not checked against the sources)
+    from_cache: bool = False  # True only on an answer returned from the answer cache (the screen marks it); a fresh answer is always False
 
 

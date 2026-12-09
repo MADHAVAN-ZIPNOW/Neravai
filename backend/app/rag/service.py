@@ -24,7 +24,7 @@ from app.rag.metrics import METRICS, RagMetrics
 from app.rag.models import RagAnswer, RagContext, RagRequest, UserScope
 from app.rag.observability.annotate import annotate_request, config_fingerprint
 from app.rag.observability.exporters import LogExporter, RingBufferExporter
-from app.rag.observability.tracing import Tracer, current_trace
+from app.rag.observability.tracing import Tracer, current_trace, span
 from app.rag.pipeline import PipelineError, StageRunner
 from app.rag.prompting.assemble import PromptAssembler
 from app.rag.prompting.registry import load_prompt
@@ -54,6 +54,8 @@ from app.rag.verification.stage import VerifyStage
 logger = logging.getLogger("rag.service")
 # (contexts the answer came from, the answer, the cache outcome). Called after the answer is final; it cannot change it.
 Observer = Callable[[Tuple[RagContext, ...], RagAnswer, str], None]
+# (verified answer) -> (the answer in its final wording, whether that wording may be cached). The API passes Claude's wording step here.
+Finalizer = Callable[[RagAnswer], Tuple[RagAnswer, bool]]
 
 
 class RagService:
@@ -110,16 +112,31 @@ class RagService:
             logger.error("rag.service tokenizer_missing: answers will be refused as unavailable")
             return None
 
-    def answer(self, request: RagRequest, scope: UserScope, request_id: Optional[str] = None) -> RagAnswer:
+    def _finalize(self, answer: RagAnswer, finalize: Optional[Finalizer]) -> Tuple[RagAnswer, bool]:
+        """(the answer in its final wording, whether that wording may be cached). `finalize` is the caller's last step on a verified answer (the API's
+        Claude wording); without one the answer is final as it is. A failing finalizer never fails the request: the verified answer is returned
+        as it was, and not cached."""
+        if finalize is None:
+            return answer, True
+        try:
+            with span("rag.answer_writer"):
+                return finalize(answer)
+        except Exception as error:  # noqa: BLE001 - the answer was already verified; only its wording is lost
+            logger.error("rag.service trace=%s finalize_failed error=%s", answer.trace_id, type(error).__name__)
+            return answer, False
+
+    def answer(self, request: RagRequest, scope: UserScope, request_id: Optional[str] = None, finalize: Optional[Finalizer] = None) -> RagAnswer:
         """One question in, one RagAnswer out. A compound question may be split (decomposition, off by default): each sub-question runs
-        the whole pipeline with the same filters and scope, and only verified sub-answers are combined."""
+        the whole pipeline with the same filters and scope, and only verified sub-answers are combined.
+        `finalize` (optional) puts the verified answer into its final wording BEFORE it is cached, so a cache hit returns the finished answer and
+        costs no model call; a wording that fell back (finalize says it is not cacheable) is returned but never stored."""
         started = self.clock()
         active = current_trace()  # the API already opened the trace: the answer carries the same id
         ctx = RagContext(request=request, scope=scope, usage=QueryUsage(started_at=time.monotonic()), **({"trace_id": active.trace_id} if active else {}))
         with self.tracer.request(ctx.trace_id, request_id, name="rag.answer") as root:
             lookup = self.answer_cache.lookup(request, scope) if self.answer_cache is not None else Lookup("off")
             if lookup.outcome == "hit" and lookup.answer is not None:
-                answer = lookup.answer.model_copy(update={"trace_id": ctx.trace_id})
+                answer = lookup.answer.model_copy(update={"trace_id": ctx.trace_id, "from_cache": True})  # the only place an answer is marked as cached
                 hit_ctx = ctx.but(analysis=QueryAnalysis(language=detect_query_language(request.question)))
                 self._finish(root, hit_ctx, answer, started, "hit")
                 return answer
@@ -130,12 +147,13 @@ class RagService:
                 logger.error("rag.service trace=%s decomposition_failed error=%s", ctx.trace_id, type(error).__name__)
             if subs:  # a combined answer is never cached
                 runs = [self._run(request.model_copy(update={"question": sub}), scope, cacheable=False) for sub in subs]
-                answer = combine(ctx.trace_id, subs, [a for _, a in runs])
+                answer, _ = self._finalize(combine(ctx.trace_id, subs, [a for _, a in runs]), finalize)
                 final = runs[0][0].but(trace_id=ctx.trace_id, stop_reason=None if answer.answer else runs[0][0].stop_reason)
                 self._finish(root, final, answer, started, "bypass" if lookup.outcome != "off" else "off", len(subs), [c for c, _ in runs])
                 return answer
             ctx, answer = self._run(request, scope, ctx)
-            if self.answer_cache is not None:
+            answer, cacheable = self._finalize(answer, finalize)
+            if self.answer_cache is not None and cacheable:
                 self.answer_cache.write(lookup, ctx, answer)
             self._finish(root, ctx, answer, started, lookup.request_outcome)
             return answer
@@ -147,6 +165,8 @@ class RagService:
             annotate_request(root, ctx, answer, cache, self.settings, self.fingerprint)
             root.set(rag__sub_questions=sub_questions_count)
             self.metrics.record(ctx, answer, total_ms, cache=cache, sub_questions=sub_questions_count)
+            if cache != "off":  # one plain line per request: the cache outcome (hit | miss | bypass | error), codes only
+                logger.info("rag.cache request trace=%s outcome=%s status=%s latency_ms=%d", ctx.trace_id, cache, answer.status, total_ms)
         except Exception as error:  # noqa: BLE001 - observability never changes an answer
             logger.error("rag.service trace=%s observability_failed error=%s", ctx.trace_id, type(error).__name__)
         if self.observer is not None:

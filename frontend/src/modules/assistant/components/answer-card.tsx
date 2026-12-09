@@ -53,7 +53,8 @@ function AnswerLines({ answer, graphMarkers }: { answer: string; graphMarkers: S
 
 /** A document answer inside the conversation: the checked text, numbered source chips, and each source's exact quote on demand.
  *  Sources the knowledge graph found or confirmed carry a yellow line and a KG tag, so RAG-only and graph-supported evidence can be told apart. */
-export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error: string | null }) {
+export function AnswerCard({ answer, error, onFollowUp, followUpDisabled = false }:
+  { answer: RagAnswer | null; error: string | null; onFollowUp?: (question: string) => void; followUpDisabled?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
   if (error) {
     return (
@@ -78,8 +79,12 @@ export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error:
   const anyGraph = graphCitations.length > 0;
   const graphMarkers = new Set(graphCitations.map((c) => c.marker));
   const hasMarkers = /\[\d+\]/.test(answer.answer);
+  const cached = answer.from_cache === true; // served from the server's cache: drawn in light red so it can be told apart from a fresh answer
   return (
-    <div className="rounded-xl border border-[#e1dfdd] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+    <div
+      title={cached ? 'Served from cache' : undefined}
+      className={`rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${cached ? 'border-[#f1bbbc] bg-[#fde7e9]' : 'border-[#e1dfdd] bg-white'}`}
+    >
       <div className="flex flex-wrap items-center gap-1.5 border-b border-[#f3f2f1] px-4 py-2">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-[#605e5c]">📚 {text(CHAT.fromDocs)}</span>
         {anyGraph && <Badge label={`🟡 ${text(CHAT.kgUsed)}`} tone="bg-[#fff4ce] text-[#835b00]" />}
@@ -126,6 +131,18 @@ export function AnswerCard({ answer, error }: { answer: RagAnswer | null; error:
               “{quote}”
             </blockquote>
           ))}
+        </div>
+      )}
+      {onFollowUp && (answer.follow_up_questions ?? []).length > 0 && (
+        <div className="border-t border-[#f3f2f1] px-4 py-2.5">
+          <div className="flex flex-wrap gap-1.5">
+            {(answer.follow_up_questions ?? []).map((question) => (
+              <button key={question} type="button" disabled={followUpDisabled} onClick={() => onFollowUp(question)}
+                className="rounded-full border border-[#e1dfdd] px-3 py-1 text-left text-xs text-[#0f6cbd] transition hover:bg-[#eff6fc] disabled:cursor-not-allowed disabled:opacity-50">
+                {question}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.auth import require_admin
+from app.api import rag_answers
 from app.api.rag_answers import endpoint_enabled, get_service
 from app.rag.metrics import METRICS
 from app.rag.service import RagService
@@ -26,14 +27,36 @@ class InvalidateRequest(BaseModel):
     version_ids: List[int] = Field(default_factory=list, max_length=1000)
 
 
+def cache_services(default: RagService) -> List[RagService]:
+    """The default service and every per-model service built so far. Each answers with its own model and, on the memory backend, holds its own caches, so the
+    admin view and invalidation must cover all of them (the web app always names a model, so the default service alone would show nothing)."""
+    with rag_answers._services_lock:
+        others = list(rag_answers._services.values())
+    return [s for s in [default, *others] if s.cache is not None]
+
+
+def merged_stats(services: List[RagService]) -> dict:
+    """Per cache: the sizes and counters summed over the services (memory), or taken once (Redis: every service reads the one shared store)."""
+    merged: dict = {}
+    for service in services:
+        for name, stats in (service.cache_stats() or {}).items():
+            if name not in merged:
+                merged[name] = dict(stats)
+            elif stats.get("backend") != "redis":
+                for key in ("entries", "evictions", "expirations"):
+                    merged[name][key] = merged[name].get(key, 0) + stats.get(key, 0)
+    return merged
+
+
 @router.get("/cache",
         summary="Show RAG cache state",
         description="Shows whether each cache is on, with its size, TTL, evictions and expirations. Admin only: 403 for other roles, 401 if not signed in, and 404 while the RAG endpoint is switched off.",
         responses={"401": {"description": "Sign-in missing or invalid"}, "403": {"description": "Admin role required"}, "404": {"description": "RAG endpoint is switched off"}})
 def cache_state(_admin: dict = Depends(require_admin), service: RagService = Depends(get_service)) -> dict:
-    """Whether each cache is on, its size, TTL, evictions and expirations."""
-    stats = service.cache_stats()
-    return {"enabled": stats is not None, "caches": stats or {}}
+    """Whether each cache is on, its backend, size, TTL, evictions and expirations, over every model's service."""
+    services = cache_services(service)
+    stats = merged_stats(services)
+    return {"enabled": bool(services), "caches": stats, "services": len(services)}
 
 
 @router.post("/cache/invalidate",
@@ -41,13 +64,27 @@ def cache_state(_admin: dict = Depends(require_admin), service: RagService = Dep
         description="Drops cached entries: everything (default), one cache (query or answer), or the entries that depend on the given document or version ids. Always safe, and the action is audit-logged. Admin only: 403 for other roles, 401 if not signed in, 404 while the RAG endpoint is switched off, and 422 for an invalid body.",
         responses={"401": {"description": "Sign-in missing or invalid"}, "403": {"description": "Admin role required"}, "404": {"description": "RAG endpoint is switched off"}, "422": {"description": "Invalid request body"}})
 def cache_invalidate(body: InvalidateRequest, admin: dict = Depends(require_admin), service: RagService = Depends(get_service)) -> dict:
-    """Drop cached entries: everything (default), one cache, or the entries that depend on given documents or versions. Always safe."""
-    if service.cache is None:
+    """Drop cached entries: everything (default), one cache, or the entries that depend on given documents or versions. Always safe. Reaches every model's service;
+    a shared Redis store is invalidated once. A cache that fails (Redis down) is reported by error class, the others still run."""
+    services = cache_services(service)
+    if not services:
         return {"enabled": False, "invalidated": {}}
-    counts = service.cache.invalidate(body.cache, body.document_ids, body.version_ids)
-    audit.info("rag.audit cache_invalidate user=%s cache=%s documents=%d versions=%d removed=%s", admin["username"], body.cache,
-               len(body.document_ids), len(body.version_ids), counts)
-    return {"enabled": True, "invalidated": counts}
+    counts: dict = {}
+    errors: List[str] = []
+    shared_done = False
+    for each in services:
+        if each.cache.backend == "redis":
+            if shared_done:
+                continue
+            shared_done = True
+        try:
+            for name, removed in each.cache.invalidate(body.cache, body.document_ids, body.version_ids).items():
+                counts[name] = counts.get(name, 0) + removed
+        except Exception as error:  # noqa: BLE001 - reported by class name only
+            errors.append(type(error).__name__)
+    audit.info("rag.audit cache_invalidate user=%s cache=%s documents=%d versions=%d removed=%s errors=%s", admin["username"], body.cache,
+               len(body.document_ids), len(body.version_ids), counts, errors)
+    return {"enabled": True, "invalidated": counts, **({"errors": errors} if errors else {})}
 
 
 @router.get("/traces",

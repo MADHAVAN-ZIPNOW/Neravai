@@ -16,7 +16,7 @@ MESSAGES = [{"role": "system", "content": "rules"}, {"role": "user", "content": 
 
 def test_the_schema_fixes_the_reply_shape_and_the_order_the_model_fills_it_in():
     schema = answer_schema(["S1", "S2"], settings())
-    assert schema["required"] == ["status", "refusal_reason", "claims", "conflicting_source_ids", "confidence"] and schema["additionalProperties"] is False
+    assert schema["required"] == ["status", "refusal_reason", "claims", "conflicting_source_ids", "confidence", "follow_up_questions"] and schema["additionalProperties"] is False
     assert list(schema["properties"])[:3] == ["status", "refusal_reason", "claims"]  # the model decides the status before it writes claims
     assert json.loads(json.dumps(schema)) == schema  # plain JSON: it is sent to the model as it is
 
@@ -91,3 +91,28 @@ def test_the_model_text_is_never_logged_even_when_it_is_invalid(caplog):
         ask(service(TWO_SOURCES, FakeLlm('{"claims": "Rajan secret 99,999"}')), "What about Rajan confidential matter?")
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert "Rajan" not in logged and "99,999" not in logged and SOURCE_1[:20] not in logged
+
+
+# ---- suggested follow-up questions: written in the same reply as the answer (no second model call) ----
+
+def test_the_schema_asks_for_up_to_four_short_suggestions_in_the_same_reply():
+    schema = answer_schema(["S1"], settings())
+    assert schema["properties"]["follow_up_questions"]["maxItems"] == 4 and schema["properties"]["follow_up_questions"]["items"]["type"] == "string"
+    assert not schema_errors(schema, json.loads(model_json([claim("t", ["S1"], "twelve chars!")], follow_ups=["Who appeared for the respondent?"])))
+
+
+def test_suggestions_come_from_the_one_model_call_and_reach_the_answer_cleaned():
+    llm = FakeLlm(model_json([GOOD_CLAIM], confidence="high", follow_ups=["Who is the respondent? [1]", "  Which   court?  ", "which court?", QUESTION, "", "A?", "B?", "C?"]))
+    answer = ask(service(TWO_SOURCES, llm))
+    assert answer.status == "answered"
+    assert answer.follow_up_questions == ["Who is the respondent?", "Which court?", "A?", "B?"]  # markers, repeats, the asked question and empties removed; four at most
+    assert len(llm.calls) == 1  # the suggestions cost no extra call
+
+
+def test_a_reply_without_suggestions_still_gives_an_answer():
+    assert ask(service(TWO_SOURCES, FakeLlm(model_json([GOOD_CLAIM])))).follow_up_questions == []
+
+
+def test_a_refusal_never_carries_suggestions():
+    answer = ask(service(TWO_SOURCES, FakeLlm(model_json(status="insufficient_evidence", reason="not_in_sources", confidence="low", follow_ups=["Anything?"]))))
+    assert answer.answer is None and answer.follow_up_questions == []

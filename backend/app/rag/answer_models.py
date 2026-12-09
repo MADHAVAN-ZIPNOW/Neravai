@@ -57,6 +57,7 @@ class ModelOutput(Frozen):
     claims: Tuple[ModelClaim, ...] = ()
     conflicting_source_ids: Tuple[str, ...] = ()
     confidence: Literal["high", "medium", "low"] = "low"
+    follow_up_questions: Tuple[str, ...] = ()  # suggested next questions, written in the same reply; unverified, shown only under a verified answer
 
 
 class Generation(Frozen):

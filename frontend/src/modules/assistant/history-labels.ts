@@ -1,0 +1,88 @@
+import type { Label } from '../ask/labels';
+import type { KindFilter, TurnKind } from './history-types';
+
+/** Text of Answer History (sidebar, search, actions, sharing), in English and Tamil. */
+export const H = {
+  search: { en: 'Search chats', ta: 'உரையாடல்களைத் தேடு' },
+  searchTitle: { en: 'Search conversations', ta: 'உரையாடல்களில் தேடு' },
+  searchPlaceholder: { en: 'Search titles, questions and answers…', ta: 'தலைப்புகள், கேள்விகள், பதில்களில் தேடுங்கள்…' },
+  clearSearch: { en: 'Clear search', ta: 'தேடலை அழி' },
+  close: { en: 'Close', ta: 'மூடு' },
+  pinned: { en: 'Pinned', ta: 'பின் செய்தவை' },
+  recent: { en: 'Recent', ta: 'சமீபத்தியவை' },
+  morePinned: { en: 'more pinned', ta: 'மேலும் பின் செய்தவை' },
+  yesterday: { en: 'Yesterday', ta: 'நேற்று' },
+  noHistory: { en: 'No conversations yet', ta: 'உரையாடல்கள் இல்லை' },
+  noMatches: { en: 'No conversations match', ta: 'பொருந்தும் உரையாடல்கள் இல்லை' },
+  noMatchesHint: { en: 'Try other words, or clear a filter or the dates.', ta: 'வேறு சொற்களை முயலுங்கள், அல்லது வடிகட்டி அல்லது தேதிகளை நீக்குங்கள்.' },
+  loadFailed: { en: 'The conversations could not be loaded', ta: 'உரையாடல்களை ஏற்ற முடியவில்லை' },
+  retry: { en: 'Try again', ta: 'மீண்டும் முயற்சி' },
+  results: { en: 'Results', ta: 'முடிவுகள்' },
+  matchedTitle: { en: 'Title', ta: 'தலைப்பு' },
+  matchedQuestion: { en: 'Question', ta: 'கேள்வி' },
+  matchedAnswer: { en: 'Answer', ta: 'பதில்' },
+
+  filters: { en: 'Filter conversations', ta: 'உரையாடல்களை வடிகட்டு' },
+  fAll: { en: 'All conversations', ta: 'அனைத்து உரையாடல்கள்' },
+  fAsk: { en: 'Document Q&A', ta: 'ஆவண கேள்வி-பதில்' },
+  fChat: { en: 'General AI Chat', ta: 'பொது AI உரையாடல்' },
+  fDraft: { en: 'Petition Drafting', ta: 'மனு வரைவு' },
+  fPinned: { en: 'Pinned', ta: 'பின் செய்தவை' },
+  from: { en: 'From', ta: 'தொடக்கம்' },
+  to: { en: 'To', ta: 'முடிவு' },
+  clearDates: { en: 'Clear dates', ta: 'தேதிகளை நீக்கு' },
+  badRange: { en: 'The start date is after the end date.', ta: 'தொடக்கத் தேதி முடிவுத் தேதிக்குப் பிறகு உள்ளது.' },
+
+  actions: { en: 'Conversation options', ta: 'உரையாடல் விருப்பங்கள்' },
+  rename: { en: 'Rename', ta: 'மறுபெயரிடு' },
+  share: { en: 'Share', ta: 'பகிர்' },
+  pin: { en: 'Pin', ta: 'பின் செய்' },
+  unpin: { en: 'Unpin', ta: 'பின் நீக்கு' },
+  delete: { en: 'Delete', ta: 'நீக்கு' },
+
+  renameTitle: { en: 'Rename conversation', ta: 'உரையாடலுக்கு மறுபெயரிடு' },
+  renameLabel: { en: 'Conversation title', ta: 'உரையாடல் தலைப்பு' },
+  save: { en: 'Save', ta: 'சேமி' },
+  saving: { en: 'Saving…', ta: 'சேமிக்கிறது…' },
+  cancel: { en: 'Cancel', ta: 'ரத்து' },
+  deleteTitle: { en: 'Delete conversation', ta: 'உரையாடலை நீக்கு' },
+  deleteMessage: { en: 'will be removed from your history. This cannot be undone.', ta: 'உங்கள் வரலாற்றிலிருந்து நீக்கப்படும். இதைத் திரும்பப் பெற முடியாது.' },
+
+  shareTitle: { en: 'Share conversation', ta: 'உரையாடலைப் பகிர்' },
+  shareIntro: { en: 'Create a read-only link to this conversation. People who have the link can read it, as it is now.', ta: 'இந்த உரையாடலுக்கு படிக்க மட்டும் இணைப்பை உருவாக்குங்கள். இணைப்பு உள்ளவர்கள் இப்போதுள்ளபடி அதைப் படிக்கலாம்.' },
+  shareWarn: { en: 'Anyone who has the link can read this conversation without signing in. Petition drafting messages (names and facts you typed) are included. Share it only with people who may see it.',
+    ta: 'இணைப்பு உள்ள எவரும் உள்நுழையாமல் இந்த உரையாடலைப் படிக்கலாம். மனு வரைவு செய்திகள் (நீங்கள் தட்டச்சு செய்த பெயர்கள், விவரங்கள்) சேர்க்கப்படும். பார்க்க அனுமதியுள்ளவர்களுடன் மட்டும் பகிருங்கள்.' },
+  shareSafeguards: { en: 'What the link shows', ta: 'இணைப்பு எதைக் காட்டும்' },
+  shareP1: { en: 'The questions, answers and the names of the cited sources, as they are now.', ta: 'கேள்விகள், பதில்கள், மேற்கோள் ஆதாரங்களின் பெயர்கள் — இப்போதுள்ளபடி.' },
+  shareP2: { en: 'Never your case documents, the quotes taken from them, or links to them.', ta: 'உங்கள் வழக்கு ஆவணங்கள், அவற்றிலிருந்து எடுத்த மேற்கோள்கள், அவற்றுக்கான இணைப்புகள் ஒருபோதும் காட்டப்படாது.' },
+  shareP3: { en: 'Nothing from other users.', ta: 'மற்ற பயனர்களின் எதுவும் இல்லை.' },
+  shareP4: { en: 'Messages you add later are not included. Update the link to include them; the old link then stops working.', ta: 'பின்னர் சேர்க்கும் செய்திகள் சேர்க்கப்படாது. அவற்றைச் சேர்க்க இணைப்பைப் புதுப்பிக்கவும்; பழைய இணைப்பு செயலிழக்கும்.' },
+  shareCreate: { en: 'Create link', ta: 'இணைப்பை உருவாக்கு' },
+  shareCreating: { en: 'Creating…', ta: 'உருவாக்குகிறது…' },
+  shareChecking: { en: 'Checking…', ta: 'சரிபார்க்கிறது…' },
+  shareActive: { en: 'This conversation is shared', ta: 'இந்த உரையாடல் பகிரப்பட்டுள்ளது' },
+  shareCreatedOn: { en: 'Link made', ta: 'இணைப்பு உருவாக்கியது' },
+  shareLink: { en: 'Link', ta: 'இணைப்பு' },
+  shareCopy: { en: 'Copy link', ta: 'இணைப்பை நகலெடு' },
+  shareCopied: { en: 'Copied', ta: 'நகலெடுக்கப்பட்டது' },
+  shareUpdate: { en: 'Update link', ta: 'இணைப்பைப் புதுப்பி' },
+  shareStop: { en: 'Stop sharing', ta: 'பகிர்வை நிறுத்து' },
+  shareStopped: { en: 'Sharing stopped. The link no longer works.', ta: 'பகிர்வு நிறுத்தப்பட்டது. இணைப்பு இனி செயல்படாது.' },
+  sharedHeading: { en: 'Shared conversation', ta: 'பகிரப்பட்ட உரையாடல்' },
+  sharedNote: { en: 'A read-only copy. Source documents and the quotes taken from them are not included.', ta: 'படிக்க மட்டும் உள்ள நகல். ஆவணங்களும் அவற்றிலிருந்து எடுத்த மேற்கோள்களும் சேர்க்கப்படவில்லை.' },
+  sharedOn: { en: 'Shared on', ta: 'பகிர்ந்த நாள்' },
+  sharedGone: { en: 'This link is not available. It may have been stopped, or it never existed.', ta: 'இந்த இணைப்பு கிடைக்கவில்லை. இது நிறுத்தப்பட்டிருக்கலாம், அல்லது இருந்ததே இல்லை.' },
+
+  openChats: { en: 'Open chats', ta: 'உரையாடல்களைத் திற' },
+  chats: { en: 'Chats', ta: 'உரையாடல்கள்' },
+} satisfies Record<string, Label>;
+
+export const KIND_LABEL: Record<TurnKind, Label> = { ask: H.fAsk, chat: H.fChat, draft: H.fDraft };
+
+export const FILTERS: { id: KindFilter; label: Label }[] = [
+  { id: 'all', label: H.fAll },
+  { id: 'ask', label: H.fAsk },
+  { id: 'chat', label: H.fChat },
+  { id: 'draft', label: H.fDraft },
+  { id: 'pinned', label: H.fPinned },
+];

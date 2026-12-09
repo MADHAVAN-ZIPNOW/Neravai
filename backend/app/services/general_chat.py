@@ -5,14 +5,23 @@ Claude sees the recent conversation (last turns only), so it replies to the mome
 own client files come only from the document answers (the RAG route, with checked quotes), never from here. Web search is enabled ONLY
 in this route (never for petitions or document answers), and Claude is told never to put client names or case facts into a search.
 Nothing sent or received is logged.
+
+This module also holds the one other small Claude call that touches a document question: standalone_question() rewrites a short follow-up
+("and the second accused?") into a question that stands alone, from the earlier turns of the user's own saved chat. It has no tools and no
+web, it never answers, it is only used to process the question (the answer, the retrieval and the cache key), and any failure returns the
+question as typed. It adds one short Claude call (up to REWRITE_TIMEOUT_S) before retrieval, and only for a follow-up in a saved chat.
+CHAT_CONVERSATION_CONTEXT=false turns off everything that reads the saved conversation.
 """
 import os
+import re
 from typing import Dict, List, Optional, Tuple
 
 from app.core.claude_subscription import ClaudeCallError, RunQuery, final_result, run_sync, sdk_query, subscription_options
 from app.petition.services.claude_petition_client import current_model
 from app.petition.services.petition_llm_client import PetitionLlmBadResponse, PetitionLlmError, PetitionLlmUnavailable
 from app.services.web_sources import consulted_pages, number_citations
+from app.rag.query.safety import query_problem
+from app.rag.query.terms import content_terms
 
 MAX_TURNS = 12
 MAX_TURN_CHARS = 2000
@@ -20,25 +29,55 @@ TIMEOUT_S = 180.0
 WEB_TURNS = 20
 # Context only, no scripted behaviour: Claude decides how to talk and what to do.
 SYSTEM = ("You are Claude, the assistant inside Lawyer AI, an app used by advocates in Tamil Nadu, India. Below is the recent "
-          "conversation. The app separately answers questions about the user's own case files from their documents and drafts petitions.")
+          "conversation. The app separately answers questions about the user's own case files from their documents and drafts petitions. "
+          "Be friendly and natural, keep replies concise, and use the conversation so far so the user never has to repeat themselves.")
 WEB_RULES = (" You can search and read the web. Keep client and party names out of search queries (they are confidential). "
              "For any question about law, a case, a judgment, a statute, a deadline, a person, a place or an event, search the web first and answer from what "
              "you read, with sources; skip the search only for greetings, thanks or help with wording. Write like a research assistant: begin with a direct answer in one or two sentences, then, if there is more to say, "
              "short sections with a bold heading or bullet points, never a wall of text. Cite every factual claim by putting the source link right after "
              "it as a markdown link, [short site name](full url), using only pages you actually read; the app turns these into numbered citations. "
              "Do not add a list of sources at the end.")
+# What Claude may create in the chat. Each deliverable is ONE fenced block that the screen (ui/rich-text.tsx, artifact-card.tsx) turns into a card;
+# the text is saved in Answer History like any reply, so it reopens and shares with the conversation. Nothing here is run on the server.
+ARTIFACT_RULES = (" When the user asks you to create something, put each deliverable in ONE fenced block that opens with ```artifact TYPE \"TITLE\" "
+                  "(for code also the language after the title) and closes with ```, with one short plain sentence before it and no second copy of "
+                  "it after. TYPE is: page (web page, landing page, UI layout), tool (calculator, converter, generator) or app (small prototype): "
+                  "one complete self-contained HTML document with inline CSS and JavaScript, and no external file, library, font, image URL, "
+                  "network call, form post, cookie or storage; code: a snippet in the language asked; diagram (architecture, API flow, sequence, "
+                  "database, deployment, flowchart, process) or chart (bar, line, pie, comparison): one standalone SVG with a title, labels and "
+                  "a legend and no script; slides: Markdown with the first slide as the title slide, '# Slide title' then '- bullet' lines, "
+                  "slides separated by a line of ---; document (report, summary, comparison, meeting report): "
+                  "Markdown with # headings, lists and tables; email: a first line 'Subject: ...', a blank line, then the body. An email is only a "
+                  "draft: never say it was sent. When the user asks to change something you made earlier, return the complete updated block. "
+                  "Use only the data and facts the user gave for charts and diagrams, never invent numbers. In documents, never invent legal "
+                  "facts, sections, case law or citations: write [to be confirmed] where something is not known.")
+ARTIFACT_FENCE = "```artifact"  # the same marker as answer_history.ARTIFACT_FENCE (kept apart so this module needs no database)
+ARTIFACT_TURN_CHARS = 24000  # the newest artifact is kept whole so "make it blue" can be answered; every other turn is cut to MAX_TURN_CHARS
 
 
 def web_search_enabled() -> bool:
     return (os.environ.get("CHAT_WEB_SEARCH") or "true").strip().lower() not in ("0", "false", "no", "off")
 
 
+def conversation_context_enabled() -> bool:
+    """CHAT_CONVERSATION_CONTEXT=false (same style as CHAT_WEB_SEARCH, on by default) turns off everything that reads the saved conversation (the follow-up rewrite, the routing context, the server-side
+    chat history): the app then behaves exactly as it did before."""
+    return (os.environ.get("CHAT_CONVERSATION_CONTEXT") or "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+def turn_lines(history: List[Dict[str, str]]) -> List[str]:
+    """The recent turns as 'User: ...' / 'Assistant: ...' lines (the last MAX_TURNS, each cut to MAX_TURN_CHARS; the newest turn that holds an
+    artifact is cut to ARTIFACT_TURN_CHARS instead)."""
+    recent = history[-MAX_TURNS:]
+    newest = max((i for i, turn in enumerate(recent) if ARTIFACT_FENCE in str(turn.get("content", ""))), default=-1)
+    return [f"{'User' if turn.get('role') == 'user' else 'Assistant'}: {str(turn.get('content', ''))[:ARTIFACT_TURN_CHARS if i == newest else MAX_TURN_CHARS]}"
+            for i, turn in enumerate(recent)]
+
+
 def transcript(history: List[Dict[str, str]], message: str, petition: Optional[str]) -> str:
     """The prompt: a note about the petition in progress (if any), the recent turns, then the new message."""
     lines = [f"[Petition in progress: {petition}]"] if petition else []
-    for turn in history[-MAX_TURNS:]:
-        speaker = "User" if turn.get("role") == "user" else "Assistant"
-        lines.append(f"{speaker}: {str(turn.get('content', ''))[:MAX_TURN_CHARS]}")
+    lines.extend(turn_lines(history))
     lines.append(f"User: {message}")
     lines.append("Assistant:")
     return "\n\n".join(lines)
@@ -48,7 +87,7 @@ def reply_with_sources(message: str, history: List[Dict[str, str]], petition: Op
     """The answer, with its links turned into [n] markers, and the ordered list of pages behind them (empty when Claude did not search)."""
     web = web_search_enabled()
     model = current_model()
-    options = subscription_options(model, SYSTEM + (WEB_RULES if web else ""), os.environ.get("PETITION_CLAUDE_EFFORT") or "medium",
+    options = subscription_options(model, SYSTEM + ARTIFACT_RULES + (WEB_RULES if web else ""), os.environ.get("PETITION_CLAUDE_EFFORT") or "medium",
                                    tools=("WebSearch", "WebFetch") if web else (), max_turns=WEB_TURNS if web else 2)
     try:
         received = run_sync(run_query or sdk_query, transcript(history, message, petition), options, TIMEOUT_S)
@@ -66,3 +105,52 @@ def reply_with_sources(message: str, history: List[Dict[str, str]], petition: Op
 def reply(message: str, history: List[Dict[str, str]], petition: Optional[str] = None, run_query: Optional[RunQuery] = None) -> str:
     """Just the answer text (links kept as [n] markers); callers that need the sources use reply_with_sources."""
     return reply_with_sources(message, history, petition, run_query)[0]
+
+
+# ---- follow-up questions: make a short, context-dependent message stand on its own ---------------------------------------------------------------
+FOLLOW_UP_MAX_WORDS = 12
+MAX_STANDALONE_CHARS = 500
+REWRITE_TIMEOUT_S = 25.0
+FOLLOW_UP_CUES = re.compile(
+    r"^\s*(and|also|then|so|but|what about|how about|what else)\b"
+    r"|\b(he|she|they|him|her|them|his|hers|their|theirs|it|its|this|that|these|those|the same|the other|"
+    r"the (first|second|third|last|latter|former) (one|accused|petitioner|respondent|party|document|order|notice))\b"
+    r"|\b(above|earlier|previous|previously|mentioned)\b"
+    r"|அவர்|அவன்|அவள்|இவர்|அது|இது|அதை|இதை|அதன்|இதன்", re.I)
+REWRITE_SYSTEM = ("You rewrite the last message of a conversation between an advocate and an assistant as ONE standalone question that makes "
+                  "sense without the conversation. Use only what the conversation itself says: never add a name, date, number, section, case "
+                  "number or any other fact that is not already in it, and never answer the question. Keep the language of the message "
+                  "(English, Tamil or mixed). If the message already makes sense on its own, or the conversation does not show what it refers "
+                  "to, return it exactly as written. Reply with the question only.")
+
+
+def looks_like_follow_up(message: str) -> bool:
+    """A short message that leans on what was said before ("and the second accused?", "when was it sent?", "why?"): it has a reference word, or too
+    few content words to be understood alone. A longer or fully specific question is never treated as a follow-up (so it costs no extra call)."""
+    words = message.split()
+    if not words or len(words) > FOLLOW_UP_MAX_WORDS:
+        return False
+    return bool(FOLLOW_UP_CUES.search(message)) or len(content_terms(message)) < 3
+
+
+def standalone_question(question: str, context: List[Dict[str, str]], model: str, run_query: Optional[RunQuery] = None) -> str:
+    """The question rewritten to stand on its own, using only the earlier turns in `context`; the ORIGINAL question whenever there is no context,
+    Claude fails, the answer is empty, unchanged, or the code check (rag.query.safety.query_problem, the one every generated search query passes)
+    finds a number, a name, a court, a section or a judgment word that the conversation did not contain. This text is only ever used to process
+    the question: what the user typed is what gets saved. Nothing sent or received is logged."""
+    if not context:
+        return question
+    prompt = "\n\n".join(["Conversation so far:", *turn_lines(context), f"Last message to rewrite:\n{question}"])
+    try:
+        options = subscription_options(model, REWRITE_SYSTEM, "low", tools=(), max_turns=2)
+        result = final_result(run_sync(run_query or sdk_query, prompt, options, REWRITE_TIMEOUT_S))
+    except Exception:  # noqa: BLE001 - Claude not connected, timed out or errored: a failed rewrite never fails the question
+        return question
+    raw = result.result if isinstance(result.result, str) else ""
+    candidate = " ".join(raw.split()).strip('"“”')
+    if getattr(result, "stop_reason", None) == "refusal" or not candidate or len(candidate) > MAX_STANDALONE_CHARS:
+        return question
+    known = "\n".join([str(turn.get("content", "")) for turn in context[-MAX_TURNS:]] + [question])  # everything the rewrite may draw on
+    if query_problem(known, candidate):
+        return question
+    return candidate

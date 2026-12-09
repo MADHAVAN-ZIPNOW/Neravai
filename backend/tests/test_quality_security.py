@@ -82,5 +82,5 @@ def test_the_response_contract_is_unchanged_and_exposes_no_compressed_or_rendere
     long = "Filler one here. The encroachment notice was sent to the respondent on 12.03.2023. Filler two here. Filler three here."
     llm = FakeLlm(model_json([claim("The notice was sent on 12.03.2023.", ["S1"], "The encroachment notice was sent to the respondent on 12.03.2023.")]))
     body = json.loads(ask(service((raja(1, long),), llm, config=ALL_ON), QUESTION).model_dump_json())
-    assert set(body) == {"answer", "status", "confidence", "partial", "citations", "retrieval", "verdict", "refusal", "grounding", "model", "trace_id", "opinion"}
+    assert set(body) == {"answer", "status", "confidence", "partial", "citations", "retrieval", "verdict", "refusal", "grounding", "model", "trace_id", "opinion", "follow_up_questions", "from_cache"}
     assert "[...]" not in json.dumps(body) and "Filler" not in json.dumps(body) and body["confidence"] in ("medium", "low")

@@ -67,7 +67,7 @@ def test_a_degraded_retrieval_lowers_confidence_and_is_reported():
 
 def test_the_answer_object_has_the_documented_json_shape():
     body = json.loads(ask(answered()).model_dump_json())
-    assert set(body) == {"answer", "status", "confidence", "partial", "citations", "retrieval", "verdict", "refusal", "grounding", "model", "trace_id", "opinion"}
+    assert set(body) == {"answer", "status", "confidence", "partial", "citations", "retrieval", "verdict", "refusal", "grounding", "model", "trace_id", "opinion", "from_cache", "follow_up_questions"}
     assert set(body["citations"][0]) == {"marker", "chunk_id", "document_id", "version", "page_start", "page_end", "section", "quotes", "source_url", "found_by"}
 
 

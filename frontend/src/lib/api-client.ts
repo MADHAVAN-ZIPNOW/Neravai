@@ -57,11 +57,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   return (await response.json()) as T;
 }
 
-/** Fetches a file with the login header (an iframe/img tag cannot send it) and returns it as a blob. */
-export async function apiBlob(path: string): Promise<Blob> {
+/** Fetches a file with the login header (an iframe/img tag cannot send it) and returns it as a blob. With `init` it can also POST (a file made from a JSON body). */
+export async function apiBlob(path: string, init?: { method: 'POST'; body: string }): Promise<Blob> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
+    const headers = new Headers(authHeaders());
+    if (init) headers.set('Content-Type', 'application/json');
+    response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(0, 'Cannot reach the API. Is the backend running?');
   }

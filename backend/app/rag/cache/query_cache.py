@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 from app.rag.cache.keys import API_CONTRACT_VERSION, CacheKey
+from app.rag.cache.kg_state import kg_cache_part
 from app.rag.cache.manager import CacheManager, LiveStateUnavailable
 from app.rag.cache.sealing import SealError, open_sealed, seal
 from app.rag.cache.store import EntryMeta
@@ -38,6 +39,15 @@ def filters_part(filters: Optional[SearchFilters]) -> Any:
 def plan_part(plan: RetrievalPlan) -> Dict[str, Any]:
     return {"queries": [[q.query_id, q.text] for q in plan.queries], "methods": list(plan.methods), "top_k": plan.top_k,
             "hard_filters": filters_part(plan.hard_filters), "metadata_filters": filters_part(plan.metadata_filters)}
+
+
+def key_extra(plan: RetrievalPlan) -> Dict[str, Any]:
+    """The plan, and, when the plan searches the knowledge graph, the graph's settings and revision: the cached lists then hold graph results, so they
+    must not outlive a change of graph data. Raises GraphRevisionUnavailable (the caller then does not use the cache) when the revision cannot be read."""
+    extra: Dict[str, Any] = {"plan": plan_part(plan)}
+    if "kg" in plan.methods:
+        extra.update(kg_cache_part() or {})
+    return extra
 
 
 def bypass_reason(ctx: RagContext) -> Optional[str]:
@@ -91,7 +101,7 @@ class CachedRetrievalStage:
             language = ctx.analysis.language if ctx.analysis else "unknown"
             try:
                 state = self.manager.current_state()
-                key = self.manager.keys.key_for(NAME, ctx.request, ctx.scope, language, state, {"plan": plan_part(ctx.plan)})
+                key = self.manager.keys.key_for(NAME, ctx.request, ctx.scope, language, state, key_extra(ctx.plan))
                 entry = self.store.get(key.key)
             except LiveStateUnavailable:
                 traced.mark("failure", "live_state_unavailable")

@@ -19,7 +19,7 @@ def test_the_default_rag_search_plan_is_unchanged():
 
 
 def test_only_the_known_hooks_import_the_kg_and_only_lazily():
-    allowed = {"rag/retrieval/retrievers.py", "rag/retrieval/planner.py", "rag/retrieval/fusion_stage.py", "rag/cache/answer_cache.py", "api/kg.py", "api/rag_answers.py", "api/main.py"}
+    allowed = {"rag/retrieval/retrievers.py", "rag/retrieval/planner.py", "rag/retrieval/fusion_stage.py", "rag/cache/answer_cache.py", "rag/cache/kg_state.py", "api/kg.py", "api/rag_answers.py", "api/main.py"}
     offenders = []
     for folder in ("rag", "search", "api", "services", "pipeline", "workers"):
         for path in (APP / folder).rglob("*.py"):

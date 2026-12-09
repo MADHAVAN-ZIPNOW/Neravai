@@ -7,6 +7,7 @@ import { ConnectionIndicator } from './connection-indicator';
 import { ErrorBoundary } from './error-boundary';
 import { AccountMenu } from './account-menu';
 import { LanguageSwitch } from './language-switch';
+import { NotificationBell } from './notification-bell';
 import { PageButtons } from './page-buttons';
 import { Sidebar } from './sidebar';
 
@@ -28,6 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ConnectionIndicator />
           <div className="flex min-w-0 items-center gap-3">
             <LanguageSwitch />
+            <NotificationBell />
             <AccountMenu username={credentials?.username ?? ''} role={role ?? null} onSignOut={logout} />
           </div>
         </header>

@@ -55,7 +55,7 @@ def test_a_hit_returns_the_same_verified_answer_after_revalidation_without_calli
     svc, db, manager, metrics, llm = answer_service()
     first, second = ask(svc), ask(svc)
     assert first.status == "answered" and len(llm.calls) == 1 and lookups(metrics, "miss") == 1 and lookups(metrics, "hit") == 1
-    assert second.model_dump(exclude={"trace_id"}) == first.model_dump(exclude={"trace_id"}) and second.trace_id != first.trace_id
+    assert second.model_dump(exclude={"trace_id", "from_cache"}) == first.model_dump(exclude={"trace_id", "from_cache"}) and second.trace_id != first.trace_id
     pairs, filters = db.checks[-1]  # the read was revalidated against the database, with this user's scope
     assert {p[0] for p in pairs} == {c.chunk_id for c in first.citations} and filters.access == user().access
 
@@ -222,3 +222,30 @@ def test_a_decomposed_answer_is_never_cached():
     svc, db, manager, _, _ = answer_service(config=config)
     ask(svc, question="When did Zephyrine Quillfeather file the Brontide petition? Who opposed the Brontide petition at Marrowvale?")
     assert len(manager.stores[NAME]) == 0
+
+
+# ---- conversation context and the answer cache (Phase 1) -------------------------------------------------------------------------------------
+
+def test_a_repeated_follow_up_is_answered_from_the_cache_and_first_turn_keys_are_unchanged(monkeypatch):
+    from app.api import rag_answers
+    from app.rag.models import HistoryTurn
+    monkeypatch.setattr(rag_answers.answer_history, "recent_context", lambda *args: [{"role": "user", "content": "earlier"}])
+    monkeypatch.setattr(rag_answers, "standalone_question", lambda question, context, model: SECRET_QUESTION)  # the rewrite (a separate, earlier call)
+    svc, db, manager, metrics, llm = answer_service()
+    who = user()
+
+    def follow_up(**changes):
+        request = RagRequest(question="and when was it filed?", conversation_id="7", history=[HistoryTurn(role="user", content="sent by the browser")], **changes)
+        return svc.answer(rag_answers.standalone_request(request, {"username": "asha"}, who, svc.settings), who)
+    first, second = follow_up(), follow_up()
+    assert first.status == "answered" and len(llm.calls) == 1 and lookups(metrics, "miss") == 1 and lookups(metrics, "hit") == 1  # the 2nd one never reaches Claude
+    ask(svc)  # the same question typed in full shares the entry: the key is the standalone question alone (the history is dropped)
+    assert len(llm.calls) == 1 and lookups(metrics, "hit") == 2
+    # a normal first-turn request (no conversation id, or not a follow-up) is passed through untouched, so its key is what it always was
+    builder = keys_for(cache_config(ops=ANSWER_ONLY))
+    plain = RagRequest(question=SECRET_QUESTION, history=[HistoryTurn(role="user", content="hello")])
+    assert rag_answers.standalone_request(plain, {"username": "asha"}, who, svc.settings) is plain
+    typed = RagRequest(question="and when was it filed?", history=[HistoryTurn(role="user", content="hello")])
+    assert rag_answers.standalone_request(typed, {"username": "asha"}, who, svc.settings) is typed  # no conversation_id: no rewrite
+    key = lambda request: builder.key_for("answer", request, who, "english", "s").key  # noqa: E731
+    assert key(plain) != key(RagRequest(question=SECRET_QUESTION))  # the history is still part of the key, as before
