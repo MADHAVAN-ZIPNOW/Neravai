@@ -1,8 +1,8 @@
 import type { TimeseriesPoint } from '../types';
 
 const SERIES = [
-  { key: 'questions', label: 'Questions', color: '#0f6cbd' },
-  { key: 'documents', label: 'Documents', color: '#7b4fb8' },
+  { key: 'questions', label: 'Questions', color: '#22d3ee', to: '#2563eb' },
+  { key: 'documents', label: 'Documents', color: '#e879f9', to: '#7c3aed' },
 ] as const;
 const MAX_GROUPS = 14;
 
@@ -33,7 +33,7 @@ export function TrendBars({ points }: { points: TimeseriesPoint[] }) {
       <div className="mb-2 flex justify-end gap-4 text-sm text-[#323130]">
         {SERIES.map((s) => (
           <span key={s.key} className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: `linear-gradient(135deg, ${s.color}, ${s.to})` }} />
             {s.label}
           </span>
         ))}
@@ -47,7 +47,7 @@ export function TrendBars({ points }: { points: TimeseriesPoint[] }) {
             <div key={g.date} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${shortDate(g.date)}: ${g.questions} questions, ${g.documents} documents`}>
               <div className="flex flex-1 items-end justify-center gap-0.5">
                 {SERIES.map((s) => (
-                  <div key={s.key} className="w-full max-w-3 rounded-t" style={{ height: `${(g[s.key] / max) * 100}%`, minHeight: g[s.key] ? 2 : 0, background: s.color }} />
+                  <div key={s.key} className="w-full max-w-3 rounded-t" style={{ height: `${(g[s.key] / max) * 100}%`, minHeight: g[s.key] ? 2 : 0, background: `linear-gradient(180deg, ${s.color}, ${s.to})` }} />
                 ))}
               </div>
               <span className="h-6 truncate pt-1 text-center text-[10px] text-[#616161]">{shortDate(g.date)}</span>

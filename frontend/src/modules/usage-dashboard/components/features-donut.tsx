@@ -1,6 +1,6 @@
 import type { FeatureShare } from '../types';
 
-const COLORS = ['#0f6cbd', '#7b4fb8', '#107c10', '#ca5010', '#038387'];
+const COLORS = ['#22d3ee', '#a78bfa', '#34d399', '#fbbf24', '#fb7185'];
 
 export function FeaturesDonut({ features }: { features: FeatureShare[] }) {
   const radius = 62;
@@ -8,8 +8,8 @@ export function FeaturesDonut({ features }: { features: FeatureShare[] }) {
   const top = features[0];
   let offset = 0;
   return (
-    <div className="flex h-full flex-wrap content-center items-center justify-center gap-6">
-      <svg viewBox="0 0 160 160" role="img" aria-label="Share of usage by feature" className="h-40 w-40 shrink-0 -rotate-90">
+    <div className="flex h-full items-center justify-center gap-5">
+      <svg viewBox="0 0 160 160" role="img" aria-label="Share of usage by feature" className="h-full max-h-44 w-auto shrink-0 -rotate-90">
         {features.map((feature, index) => {
           const length = (feature.percent / 100) * circumference;
           const circle = (

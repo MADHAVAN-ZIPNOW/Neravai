@@ -165,3 +165,27 @@ select:disabled { background-color: #fafafa; color: #bdbdbd; cursor: not-allowed
 .dark .kpi-documents{background:linear-gradient(135deg,#7a4a0b,#2e1a08)!important;border-color:#e8a33d!important}
 .dark .kpi-questions .text-\[\#0e700e\],.dark .kpi-petitions .text-\[\#0e700e\],.dark .kpi-voice .text-\[\#0e700e\],.dark .kpi-documents .text-\[\#0e700e\]{color:#34e0a1!important}
 .dark button.bg-white{background:#14246a!important}
+
+/* ---------- Dark mode, part 2: slate text, hovers and disabled buttons (nothing may turn white) ---------- */
+.dark .text-slate-900,.dark .text-slate-800,.dark .text-slate-700{color:#f1f5ff!important}
+.dark .text-slate-600,.dark .text-slate-500,.dark .text-slate-400,.dark .text-slate-300{color:#9fb0dc!important}
+.dark .bg-slate-100,.dark .bg-slate-200,.dark .bg-slate-300{background:#14246a!important}
+.dark .border-slate-100,.dark .border-slate-200,.dark .border-slate-300{border-color:#1f3283!important}
+.dark .hover\:bg-\[\#f3f2f1\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#f5f5f5\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#eff6fc\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#edebe9\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#deecf9\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#fde7e9\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#fff4ce\]:hover{background:#1f3395!important}
+.dark .hover\:bg-\[\#fdf3f4\]:hover{background:#1f3395!important}
+.dark .hover\:bg-slate-100:hover{background:#1f3395!important}
+.dark .hover\:bg-slate-50:hover{background:#1f3395!important}
+.dark .hover\:bg-slate-200:hover{background:#1f3395!important}
+.dark .active\:bg-\[\#e0e0e0\]:active{background:#2a40a8!important}
+.dark .disabled\:bg-\[\#f0f0f0\]:disabled,.dark .disabled\:bg-\[\#c8c6c4\]:disabled{background:#101c5c!important;color:#6b7bb0!important}
+.dark .disabled\:text-\[\#bdbdbd\]:disabled{color:#6b7bb0!important}
+.dark button.border{background-color:#0f1d5c}
+.dark button.border:hover:not(:disabled){background-color:#1f3395!important}
+.dark .hover\:bg-transparent:hover{background:transparent!important}
+.dark input::placeholder{color:#6b7bb0}

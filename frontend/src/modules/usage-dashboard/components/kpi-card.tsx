@@ -1,5 +1,5 @@
 import type { Kpi, KpiKey } from '../types';
-import { Sparkline } from './sparkline';
+import { KpiChart } from './kpi-chart';
 
 const STYLE: Record<KpiKey, { icon: string; chip: string; color: string }> = {
   questions: { icon: '💬', chip: 'bg-[#deecf9]', color: '#0f6cbd' },
@@ -28,7 +28,7 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
           {kpi.changePct}%
         </p>
         <div className="min-w-0 flex-1">
-          <Sparkline values={kpi.series} color={style.color} id={kpi.key} />
+          <div className="h-12"><KpiChart kind={kpi.key} values={kpi.series} /></div>
         </div>
       </div>
     </div>

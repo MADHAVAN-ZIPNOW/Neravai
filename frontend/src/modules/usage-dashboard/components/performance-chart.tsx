@@ -23,11 +23,12 @@ export function PerformanceChart({ points }: { points: TimeseriesPoint[] }) {
         </g>
       ))}
       {DAYS.map((d, i) => <text key={d} x={x(i)} y={H - 5} textAnchor="middle" fontSize="9" fill="#616161">{d}</text>)}
-      <path d={`${line} L${x(6)},${y(0)} L${x(0)},${y(0)} Z`} fill="#0f6cbd" opacity="0.08" />
-      <path d={line} fill="none" stroke="#0f6cbd" strokeWidth="2.2" strokeLinejoin="round" />
-      {sums.map((v, i) => <circle key={DAYS[i]} cx={x(i)} cy={y(v)} r="2.8" fill="#fff" stroke="#0f6cbd" strokeWidth="1.6" />)}
+      <defs><linearGradient id="perfFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#34d399" stopOpacity="0.5" /><stop offset="1" stopColor="#34d399" stopOpacity="0" /></linearGradient><linearGradient id="perfLine" x1="0" x2="1"><stop offset="0" stopColor="#22d3ee" /><stop offset="1" stopColor="#a78bfa" /></linearGradient></defs>
+      <path d={`${line} L${x(6)},${y(0)} L${x(0)},${y(0)} Z`} fill="url(#perfFill)" />
+      <path d={line} fill="none" stroke="url(#perfLine)" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
+      {sums.map((v, i) => <circle key={DAYS[i]} cx={x(i)} cy={y(v)} r="2.8" fill="#fff" stroke="#22d3ee" strokeWidth="1.8" />)}
       <g transform={`translate(${x(peak)} ${y(sums[peak]) - 9})`}>
-        <rect x="-10" y="-9" width="20" height="14" rx="3" fill="#0f6cbd" />
+        <rect x="-10" y="-9" width="20" height="14" rx="3" fill="#7c3aed" />
         <text y="2" textAnchor="middle" fontSize="9" fontWeight="700" fill="#fff">{sums[peak]}</text>
       </g>
     </svg>
