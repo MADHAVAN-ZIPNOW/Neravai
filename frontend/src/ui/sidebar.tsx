@@ -65,11 +65,12 @@ export function Sidebar({ activeId }: { activeId: string }) {
           })}
         </ul>
       </nav>
-      <div className="mt-auto hidden overflow-hidden rounded-xl bg-[#04123a] lg:block">
-        <img src="/lady-justice.png" alt="Lady Justice" className="block w-full" />
+      <div className="mt-auto hidden overflow-hidden rounded-xl lg:block dark:bg-[#04123a]">
+        <img src="/lady-justice-light.png" alt="Lady Justice" className="block w-full dark:hidden" />
+        <img src="/lady-justice.png" alt="Lady Justice" className="hidden w-full dark:block" />
         <div className="px-3 pb-3 pt-1">
-          <p className="text-base font-semibold leading-tight text-white">Smarter Legal Answers</p>
-          <p className="text-xs text-[#b9c6e8]">Powered by Your Knowledge</p>
+          <p className="text-base font-semibold leading-tight text-[#201f1e] dark:text-white">Smarter Legal Answers</p>
+          <p className="text-xs text-[#605e5c] dark:text-[#b9c6e8]">Powered by Your Knowledge</p>
         </div>
       </div>
       <p className="hidden items-center gap-2 rounded-lg border border-[#e1dfdd] bg-white px-3 py-2 text-xs text-[#323130] lg:flex">

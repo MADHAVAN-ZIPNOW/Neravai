@@ -19,6 +19,7 @@ const magenta = ramp(['#faf0fb', '#f5e1f7', '#f1d0f4', '#e3a8e8', '#cd6ed6', '#b
 
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
