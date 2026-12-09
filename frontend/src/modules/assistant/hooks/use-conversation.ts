@@ -36,9 +36,10 @@ interface Turn { role: 'user' | 'assistant'; content: string }
 interface Stamped { at: string; turns: Turn[] }
 const HISTORY_TURNS = 12;
 
-function replyToChat(message: string, history: Turn[], petition: string | null, model: string, conversationId: string | null, fast: boolean): Promise<{ reply: string; source?: 'web' | 'model' }> {
+/** documentChatId: answer from the documents attached in that chat (read as text by the server; no search, no web). */
+function replyToChat(message: string, history: Turn[], petition: string | null, model: string, conversationId: string | null, fast: boolean, documentChatId: string | null = null): Promise<{ reply: string; source?: 'web' | 'model' }> {
   return apiRequest<{ reply: string; source?: 'web' | 'model' }>('/api/chat/reply', {
-    method: 'POST', body: JSON.stringify({ message, history, petition, model, fast, ...(conversationId ? { conversation_id: String(conversationId) } : {}) }),
+    method: 'POST', body: JSON.stringify({ message, history, petition, model, fast, ...(conversationId ? { conversation_id: String(conversationId) } : {}), ...(documentChatId !== null ? { chat_id: documentChatId } : {}) }),
   });
 }
 
@@ -67,7 +68,9 @@ function toAskTurn(turn: StoredTurn): AskTurn {
  * One conversation, no modes: every message is routed (POST /api/chat/intent) to petition drafting or to a document answer, and both
  * kinds of reply appear in the same timeline. A message sent before any chat exists first creates one, so every question has a conversation to be saved in.
  */
-export function useConversation(chat: ReturnType<typeof useChat>, activeId: string | null, createChat: () => Promise<string | null>, model: string) {
+export function useConversation(chat: ReturnType<typeof useChat>, activeId: string | null, createChat: () => Promise<string | null>, model: string,
+  /** Set while this chat has an attached document and the answer is limited to it: questions are answered by Claude from the document's text. */
+  documentChatId: string | null = null) {
   const [askTurns, setAskTurns] = useState<Record<string, AskTurn[]>>({});
   const [routing, setRouting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -106,14 +109,16 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     };
   }, [activeId]);
 
-  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null, chosen: string, chatId: string | null, fast: boolean) => {
+  const ask = useCallback(async (question: string, chatKey: string, kind: 'ask' | 'chat', history: Turn[], petition: string | null, chosen: string, chatId: string | null, fast: boolean, scopeChatId: string | null) => {
     const id = `${Date.now()}`;
+    const fromDocument = scopeChatId !== null;  // an attached document: Claude answers from its text, so it is shown as a reply, not a search answer
+    if (fromDocument) kind = 'chat';
     const turn: AskTurn = { id, kind, question, at: new Date().toISOString(), answer: null, reply: null, source: null, error: null };
     setAskTurns((all) => ({ ...all, [chatKey]: [...(all[chatKey] ?? []), turn] }));
         let done: AskTurn;
     try {
       if (kind === 'chat') {
-        const result = await replyToChat(question, history, petition, chosen, chatId, fast);
+        const result = await replyToChat(question, history, petition, chosen, chatId, fast, scopeChatId);
         done = { ...turn, reply: result.reply, source: result.source ?? 'model' };
       } else {
         done = { ...turn, answer: await askDocuments(question, chosen, chatId) };
@@ -170,7 +175,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     }
     if (intent === 'ask' || intent === 'chat') {
       const turnKey = chatId !== null ? String(chatId) : key;
-      void ask(text, turnKey, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, chatId, fast);
+      void ask(text, turnKey, intent, recentHistory(chat.messages, askTurns[key] ?? []), view?.petition_type ?? null, model, chatId, fast, documentChatId);
       return;
     }
     if (activeId !== null) {
@@ -179,7 +184,7 @@ export function useConversation(chat: ReturnType<typeof useChat>, activeId: stri
     }
     const created = await createChat();
     if (created !== null) setPending(text);
-  }, [routing, loadingSaved, chat, drafting, ask, work, key, activeId, createChat, askTurns, view, model]);
+  }, [routing, loadingSaved, chat, drafting, ask, work, key, activeId, createChat, askTurns, view, model, documentChatId]);
 
   const turns = askTurns[key] ?? [];
   const asking = turns.some((t) => t.answer === null && t.reply === null && t.error === null);

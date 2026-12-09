@@ -2,6 +2,7 @@ import { apiBlob, apiRequest, buildQuery } from '../../../lib/api-client';
 import type {
   CaseChanges,
   CaseView,
+  ExportChatRequest,
   ChatDetail,
   ChatSummary,
   GenerateResponse,
@@ -14,7 +15,7 @@ import type {
 const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 
 /** Saves a blob through a temporary link; the file is fetched with the login header, never from a public URL. */
-function saveBlob(blob: Blob, fileName: string): void {
+export function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -46,6 +47,11 @@ export const assistantApi = {
   selectTemplate: (caseId: string, templateId: string) =>
     apiRequest<CaseView>(`/api/cases/${caseId}/select-template`, json({ template_id: templateId })),
   generate: (caseId: string) => apiRequest<GenerateResponse>(`/api/cases/${caseId}/generate`, json({})),
+  /** The server writes the PDF / Word / CSV file for the chat; the browser sends the conversation because document answers are not stored. */
+  exportChat: async (request: ExportChatRequest): Promise<void> => {
+    const blob = await apiBlob('/api/exports/chat', json(request));
+    saveBlob(blob, `lawyer-ai-chat-${new Date().toISOString().slice(0, 10)}.${request.format}`);
+  },
   downloadDocument: async (documentId: string, format: 'docx' | 'pdf' = 'docx'): Promise<void> => {
     saveBlob(await apiBlob(`/api/generated-documents/${documentId}/download?format=${format}`), `petition_${documentId}.${format}`);
   },

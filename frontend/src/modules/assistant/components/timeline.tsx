@@ -63,8 +63,8 @@ function Working({ label }: { label: string }) {
 }
 
 /** Petition messages (stored) and document answers (this tab) in one timeline, oldest first, newest scrolled into view. */
-export function Timeline({ messages, askTurns, working, follow = true, onFollowUp, followUpDisabled = false }:
-  { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; follow?: boolean; onFollowUp?: (question: string) => void; followUpDisabled?: boolean }) {
+export function Timeline({ messages, askTurns, working, follow = true, onFollowUp, followUpDisabled = false, documentNames }:
+  { messages: ChatMessage[]; askTurns: AskTurn[]; working: string | null; follow?: boolean; onFollowUp?: (question: string) => void; followUpDisabled?: boolean; documentNames?: Record<number, string> }) {
   const end = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...messages.map((message): Item => ({ kind: 'message', at: message.created_at, message })),
@@ -93,7 +93,7 @@ export function Timeline({ messages, askTurns, working, follow = true, onFollowU
               <Assistant>
                 <Activity lines={item.turn.activity} />
                 {/* suggestions only under the newest turn: older ones are history */}
-                <AnswerCard answer={item.turn.answer} error={item.turn.error} followUpDisabled={followUpDisabled}
+                <AnswerCard answer={item.turn.answer} error={item.turn.error} followUpDisabled={followUpDisabled} documentNames={documentNames}
                   onFollowUp={item.turn === askTurns[askTurns.length - 1] ? onFollowUp : undefined} />
               </Assistant>
             ) : <Working label={item.turn.status ?? (item.turn.activity?.length ? `${item.turn.activity[item.turn.activity.length - 1]}…` : text(CHAT.thinking))} />}

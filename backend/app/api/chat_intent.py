@@ -1,8 +1,10 @@
 """The single Lawyer AI chat:
 - POST /api/chat/intent  what one message wants: draft a petition, ask the documents, or general conversation (no mode switch);
-- POST /api/chat/reply   a general reply from Claude that sees the recent conversation (greetings, follow-ups, legal knowledge);
+- POST /api/chat/reply   a general reply from Claude that sees the recent conversation (greetings, follow-ups, legal knowledge) and, with chat_id,
+                         the documents the user attached in that chat (read as text; no ingestion, no search);
 - POST /api/chat/export  a .pptx or .docx made locally from the text of a slides or document artifact Claude wrote in that reply.
 """
+import uuid
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -15,6 +17,7 @@ from app.petition.services.petition_llm_client import PetitionLlmError
 from app.search.access import scope_for_user
 from app.services import answer_history
 from app.services import artifact_export
+from app.services import chat_uploads
 from app.services.chat_intent import claude_router, classify
 from app.services.general_chat import conversation_context_enabled, reply_full
 
@@ -52,6 +55,7 @@ class ReplyRequest(BaseModel):
     model: Optional[Literal["sonnet", "opus", "haiku"]] = None
     conversation_id: Optional[str] = Field(None, max_length=64, description="one of the caller's own conversations (see /api/v1/history): the reply is saved in it")
     fast: bool = Field(False, description="voice mode: a short spoken-style reply with low effort and fewer web steps")
+    chat_id: Optional[uuid.UUID] = Field(None, description="answer from the documents attached in this chat (the caller's own chat only)")
 
 
 class Source(BaseModel):
@@ -102,11 +106,22 @@ def chat_reply(request: ReplyRequest, user: dict = Depends(current_user)) -> Rep
     use_model(request.model)
     # the saved conversation is the authority when there is one; the history the browser sent is only the fallback (no saved turns yet)
     history = server_context(user, request.conversation_id, REPLY_CONTEXT_TURNS) or [t.model_dump() for t in request.history]
+    documents = None
+    if request.chat_id is not None:  # a question about the documents attached in this chat: only the caller's own
+        try:
+            documents = chat_uploads.documents_for_prompt(user["username"], request.chat_id)
+        except chat_uploads.ChatNotFound:
+            raise HTTPException(404, "chat not found") from None
+        if not documents:
+            raise HTTPException(409, "No document is attached in this chat any more (attached documents are forgotten after a few hours). "
+                                     "Attach it again.")
     try:
-        answer, sources, source = reply_full(request.message, history, request.petition, fast=request.fast)
+        answer, sources, source = reply_full(request.message, history, request.petition, fast=request.fast, documents=documents)
     except PetitionLlmError as error:  # the Claude client raises the same error family the petition chat uses; no text in the message
         raise HTTPException(503, str(error)) from None
     record_event(user["username"], "question_asked")
+    if documents:
+        chat_uploads.record_question(user["username"], request.chat_id)
     answer_history.record_turn(user["username"], request.conversation_id, "chat", request.message, answer)  # Answer History; never raises
     return ReplyResponse(reply=answer, sources=[Source(**x) for x in sources], source=source)
 

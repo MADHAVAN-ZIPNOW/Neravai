@@ -36,7 +36,10 @@ def daily_counts(username: str, since: date, until: Optional[date] = None, featu
     return [(r["event_type"], r["feature"], r["day"], int(r["n"]), int(r["secs"])) for r in rows]
 
 
-def record_event(username: str, event_type: str, duration_seconds: Optional[int] = None) -> None:
+EXTRA_LABELS = {"document_used": ("Uploaded a document", "Asked about an uploaded document")}  # fixed phrases for chat uploads
+
+
+def record_event(username: str, event_type: str, duration_seconds: Optional[int] = None, label: Optional[str] = None) -> None:
     """Best effort: any failure (database down, table not migrated yet) is logged and swallowed."""
     feature = EVENT_FEATURE.get(event_type)
     if feature is None:
@@ -46,7 +49,7 @@ def record_event(username: str, event_type: str, duration_seconds: Optional[int]
         with db() as conn:
             conn.execute(
                 "INSERT INTO usage_events (username, event_type, feature, duration_seconds, label) VALUES (%s, %s, %s, %s, %s)",
-                (username, event_type, feature, duration_seconds, LABELS[event_type]),
+                (username, event_type, feature, duration_seconds, label if label in EXTRA_LABELS.get(event_type, ()) else LABELS[event_type]),
             )
     except Exception as exc:  # noqa: BLE001 - tracking is optional; the user's action already succeeded
         log.warning("could not record usage event %s: %s", event_type, type(exc).__name__)

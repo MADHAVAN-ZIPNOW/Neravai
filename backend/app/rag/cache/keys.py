@@ -133,7 +133,8 @@ def default_embedding_tag() -> str:
 def scope_part(scope: UserScope) -> Dict[str, Any]:
     access = scope.access
     return {"user": scope.username, "role": scope.role, "unrestricted": bool(access.unrestricted), "folders": sorted(access.folders),
-            "case_numbers": sorted(access.case_numbers), "document_ids": sorted(access.document_ids)}
+            "case_numbers": sorted(access.case_numbers), "document_ids": sorted(access.document_ids),
+            "private_owner": access.private_owner}
 
 
 class KeyBuilder:
