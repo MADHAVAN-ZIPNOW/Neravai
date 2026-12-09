@@ -1,0 +1,35 @@
+import type { TimeseriesPoint } from '../types';
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const W = 400;
+const H = 150;
+const PAD = { l: 26, r: 10, t: 14, b: 20 };
+
+/** Questions by day of the week over the chosen period. */
+export function PerformanceChart({ points }: { points: TimeseriesPoint[] }) {
+  const sums = DAYS.map(() => 0);
+  for (const p of points) sums[(new Date(`${p.date}T00:00:00`).getDay() + 6) % 7] += p.questions;
+  const max = Math.max(4, Math.ceil(Math.max(...sums) / 4) * 4);
+  const x = (i: number) => PAD.l + (i / 6) * (W - PAD.l - PAD.r);
+  const y = (v: number) => PAD.t + (1 - v / max) * (H - PAD.t - PAD.b);
+  const line = sums.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const peak = sums.indexOf(Math.max(...sums));
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Questions by day of the week" className="h-full w-full">
+      {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+        <g key={f}>
+          <line x1={PAD.l} x2={W - PAD.r} y1={y(max * f)} y2={y(max * f)} stroke="#edebe9" />
+          <text x={PAD.l - 5} y={y(max * f) + 3} textAnchor="end" fontSize="9" fill="#616161">{Math.round(max * f)}</text>
+        </g>
+      ))}
+      {DAYS.map((d, i) => <text key={d} x={x(i)} y={H - 5} textAnchor="middle" fontSize="9" fill="#616161">{d}</text>)}
+      <path d={`${line} L${x(6)},${y(0)} L${x(0)},${y(0)} Z`} fill="#0f6cbd" opacity="0.08" />
+      <path d={line} fill="none" stroke="#0f6cbd" strokeWidth="2.2" strokeLinejoin="round" />
+      {sums.map((v, i) => <circle key={DAYS[i]} cx={x(i)} cy={y(v)} r="2.8" fill="#fff" stroke="#0f6cbd" strokeWidth="1.6" />)}
+      <g transform={`translate(${x(peak)} ${y(sums[peak]) - 9})`}>
+        <rect x="-10" y="-9" width="20" height="14" rx="3" fill="#0f6cbd" />
+        <text y="2" textAnchor="middle" fontSize="9" fontWeight="700" fill="#fff">{sums[peak]}</text>
+      </g>
+    </svg>
+  );
+}

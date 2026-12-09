@@ -119,3 +119,49 @@ select:disabled { background-color: #fafafa; color: #bdbdbd; cursor: not-allowed
 .voice-orb-muted, .voice-orb-idle { transform: scale(.92); }
 .voice-ring { animation: voiceRing 2.4s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .voice-orb, .voice-ring { animation: none !important; } }
+
+/* ---------- Dark mode: the whole app, switched by the sun / moon button (class "dark" on <html>) ---------- */
+.dark{color-scheme:dark}
+.dark body{background:radial-gradient(1200px 600px at 70% -10%,#16277a 0%,transparent 60%),linear-gradient(180deg,#050d2b,#070f33);color:#e6ecff}
+.dark .bg-white,.dark .bg-slate-50{background:linear-gradient(160deg,#0c1a4d,#081240)!important}
+.dark .bg-\[\#faf9f8\],
+.dark .bg-\[\#f5f5f5\]{background:transparent!important}
+.dark .bg-\[\#f3f2f1\],
+.dark .bg-\[\#edebe9\],
+.dark .bg-\[\#e0e0e0\],
+.dark .bg-\[\#eff6fc\],
+.dark .bg-\[\#ebf3fc\]{background:#14246a!important}
+.dark .border-\[\#e1dfdd\],
+.dark .border-\[\#edebe9\],
+.dark .border-\[\#f3f2f1\],
+.dark .border-\[\#c8c6c4\],
+.dark .border-\[\#d1d1d1\]{border-color:#1f3283!important}
+.dark .text-\[\#242424\],
+.dark .text-\[\#201f1e\],
+.dark .text-\[\#323130\],
+.dark .text-\[\#424242\]{color:#f1f5ff!important}
+.dark .text-\[\#605e5c\],
+.dark .text-\[\#616161\],
+.dark .text-\[\#8a8886\],
+.dark .text-\[\#a19f9d\],
+.dark .text-\[\#bdbdbd\]{color:#9fb0dc!important}
+.dark .bg-\[\#deecf9\]{background:rgba(40,134,222,.28)!important}
+.dark .bg-\[\#dff6dd\]{background:rgba(16,185,129,.25)!important}
+.dark .bg-\[\#efe6fa\]{background:rgba(139,92,246,.30)!important}
+.dark .bg-\[\#fdf0e6\],
+.dark .bg-\[\#fff4ce\]{background:rgba(245,158,11,.28)!important}
+.dark .bg-\[\#fde7e9\]{background:rgba(239,68,68,.25)!important}
+.dark aside{background:linear-gradient(180deg,#060f35,#050c2a)!important;border-color:#1f3283!important}
+.dark header{background:rgba(6,15,53,.85)!important;border-color:#1f3283!important}
+.dark main{background:transparent!important}
+.dark input,.dark textarea,.dark select{background:#0a1747!important;color:#f1f5ff!important;border-color:#2a3f95!important}
+.dark svg text{fill:#a9b8e2}
+.dark svg line{stroke:#1f3283}
+.dark svg text[font-weight="700"]{fill:#fff}
+.dark section.rounded-lg,.dark .rounded-lg.border{box-shadow:0 0 0 1px rgba(60,90,210,.12),0 8px 24px rgba(2,8,40,.5)}
+.dark .kpi-questions{background:linear-gradient(135deg,#0d3a8f,#081a52)!important;border-color:#2f6fe0!important}
+.dark .kpi-petitions{background:linear-gradient(135deg,#0b5a4a,#06233a)!important;border-color:#16a37f!important}
+.dark .kpi-voice{background:linear-gradient(135deg,#4a1b9e,#1b0f55)!important;border-color:#8b5cf6!important}
+.dark .kpi-documents{background:linear-gradient(135deg,#7a4a0b,#2e1a08)!important;border-color:#e8a33d!important}
+.dark .kpi-questions .text-\[\#0e700e\],.dark .kpi-petitions .text-\[\#0e700e\],.dark .kpi-voice .text-\[\#0e700e\],.dark .kpi-documents .text-\[\#0e700e\]{color:#34e0a1!important}
+.dark button.bg-white{background:#14246a!important}

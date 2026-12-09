@@ -12,7 +12,7 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
   const style = STYLE[kpi.key];
   const up = kpi.changePct >= 0;
   return (
-    <div className="flex flex-col justify-between rounded-lg border border-[#e1dfdd] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+    <div className={`kpi-${kpi.key} flex flex-col justify-between rounded-lg border border-[#e1dfdd] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)]`}>
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl ${style.chip}`}>
           {style.icon}

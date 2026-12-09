@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-import { historyApi } from '../../assistant/services/history-api';
-import { NO_QUERY, type ConversationSummary, type TurnKind } from '../../assistant/history-types';
+import type { ConversationSummary, TurnKind } from '../../assistant/history-types';
 
 const KIND: Record<TurnKind, { icon: string; label: string; chip: string }> = {
   chat: { icon: '💬', label: 'Question asked', chip: 'bg-[#deecf9]' },
@@ -16,16 +14,12 @@ function ago(iso: string): string {
 }
 
 /** The latest saved conversations. */
-export function RecentActivity() {
-  const [items, setItems] = useState<ConversationSummary[] | null>(null);
-  useEffect(() => {
-    historyApi.list(NO_QUERY).then((r) => setItems(r.items.slice(0, 5))).catch(() => setItems([]));
-  }, []);
+export function RecentActivity({ items }: { items: ConversationSummary[] | null }) {
   if (!items) return <p className="text-sm text-[#616161]">Loading…</p>;
   if (!items.length) return <p className="text-sm text-[#616161]">No conversations yet.</p>;
   return (
     <ul className="space-y-3">
-      {items.map((item) => {
+      {items.slice(0, 5).map((item) => {
         const kind = KIND[item.kinds[0]] ?? KIND.chat;
         return (
           <li key={item.id} className="flex items-center gap-3">

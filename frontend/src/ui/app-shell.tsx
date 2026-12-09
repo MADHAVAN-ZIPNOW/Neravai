@@ -10,6 +10,7 @@ import { LanguageSwitch } from './language-switch';
 import { NotificationBell } from './notification-bell';
 import { PageButtons } from './page-buttons';
 import { Sidebar } from './sidebar';
+import { ThemeToggle } from './theme-toggle';
 
 /**
  * Exactly one viewport tall, and nothing scrolls: pages fit the window and page their content (Prev/Next). The page bar is
@@ -29,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ConnectionIndicator />
           <div className="flex min-w-0 items-center gap-3">
             <LanguageSwitch />
+            <ThemeToggle />
             <NotificationBell />
             <AccountMenu username={credentials?.username ?? ''} role={role ?? null} onSignOut={logout} />
           </div>

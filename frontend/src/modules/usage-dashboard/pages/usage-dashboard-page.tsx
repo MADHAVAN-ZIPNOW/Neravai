@@ -6,7 +6,14 @@ import { customRangeProblem, FilterBar } from '../components/filter-bar';
 import { FeaturesDonut } from '../components/features-donut';
 import { InsightsPanel } from '../components/insights-panel';
 import { KpiCard } from '../components/kpi-card';
+import { ActivityDistribution } from '../components/activity-distribution';
+import { AssistantBox } from '../components/assistant-box';
 import { FeatureBars } from '../components/feature-bars';
+import { PerformanceChart } from '../components/performance-chart';
+import { WorldMap } from '../components/world-map';
+import { Link } from 'react-router-dom';
+import { historyApi } from '../../assistant/services/history-api';
+import { NO_QUERY, type ConversationSummary } from '../../assistant/history-types';
 import { QuickActions } from '../components/quick-actions';
 import { RecentActivity } from '../components/recent-activity';
 import { TrendBars } from '../components/trend-bars';
@@ -23,11 +30,15 @@ export function UsageDashboardPage() {
     if (!invalidCustom) setApplied(query);
   }, [query, invalidCustom]);
   const { data, error, loading, reload } = useUsageDashboard(applied);
+  const [history, setHistory] = useState<ConversationSummary[] | null>(null);
+  useEffect(() => {
+    historyApi.list(NO_QUERY).then((r) => setHistory(r.items)).catch(() => setHistory([]));
+  }, []);
   // Any counted event gives a feature share, so a petition-only or voice-only filter still counts as data.
   const hasData = !!data && data.features.length > 0;
 
   return (
-    <div className="mx-auto flex h-full min-h-0 max-w-7xl flex-col gap-4">
+    <div className="mx-auto flex h-full min-h-0 max-w-[1500px] flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[#242424]">
@@ -44,30 +55,32 @@ export function UsageDashboardPage() {
         <EmptyView title="No activity in this period" hint="Try another date range, or ask a question or draft a petition." />
       )}
       {!error && data && hasData && (
-        <div className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto pb-2 pr-1 lg:grid-cols-3 ${loading ? 'opacity-60 transition-opacity' : ''}`} aria-busy={loading}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-3">
-            {data.kpis.map((kpi) => (
-              <KpiCard key={kpi.key} kpi={kpi} />
-            ))}
+        <div className={`grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1 xl:grid-cols-[minmax(0,1fr)_290px] ${loading ? 'opacity-60 transition-opacity' : ''}`} aria-busy={loading}>
+          <div className="grid min-w-0 content-start gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {data.kpis.map((kpi) => <KpiCard key={kpi.key} kpi={kpi} />)}
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[2fr_1fr]">
+              <Card title="📊 Usage Trend Overview"><div className="h-60"><TrendBars points={data.timeseries} /></div></Card>
+              <Card title="Question Sources"><div className="h-60"><FeaturesDonut features={data.features} /></div></Card>
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <Card title="Global Activity Map"><div className="h-44"><WorldMap /></div></Card>
+              <Card title="Top Features Used"><div className="h-44 overflow-hidden"><FeatureBars features={data.features} /></div></Card>
+              <Card title="Performance Overview"><div className="h-44"><PerformanceChart points={data.timeseries} /></div></Card>
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr]">
+              <Card title="💡 Insights & Highlights"><InsightsPanel kpis={data.kpis} /></Card>
+              <Card title="Activity Distribution"><div className="h-24"><ActivityDistribution items={history ?? []} /></div></Card>
+            </div>
           </div>
-          <Card title="📊 Usage Trend Overview" className="lg:col-span-2">
-            <div className="h-64"><TrendBars points={data.timeseries} /></div>
-          </Card>
-          <Card title="Recent Activity">
-            <RecentActivity />
-          </Card>
-          <Card title="Question Sources">
-            <FeaturesDonut features={data.features} />
-          </Card>
-          <Card title="🎯 Top Features Used">
-            <FeatureBars features={data.features} />
-          </Card>
-          <Card title="Quick Actions">
-            <QuickActions />
-          </Card>
-          <Card title="💡 Insights & Highlights" className="lg:col-span-3">
-            <InsightsPanel kpis={data.kpis} />
-          </Card>
+          <div className="grid min-w-0 content-start gap-3">
+            <Card title="Recent Activity" actions={<Link to="/assistant" className="text-xs font-medium text-[#0f6cbd]">View All →</Link>}>
+              <RecentActivity items={history} />
+            </Card>
+            <Card title="Quick Actions"><QuickActions /></Card>
+            <AssistantBox />
+          </div>
         </div>
       )}
     </div>
