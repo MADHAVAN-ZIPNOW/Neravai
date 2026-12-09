@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useRole } from '../hooks/role';
+import { LadyJustice } from './lady-justice';
 import { MsLogo } from './ms-logo';
 import { isPageActive, MODULES } from '../modules/registry';
 
@@ -65,6 +66,19 @@ export function Sidebar({ activeId }: { activeId: string }) {
           })}
         </ul>
       </nav>
+      <div className="mt-auto hidden min-h-0 flex-col overflow-hidden rounded-xl bg-gradient-to-b from-[#eaf4fb] to-[#dcebf7] lg:flex">
+        <svg viewBox="10 30 220 350" role="img" aria-label="Lady Justice" className="mx-auto min-h-0 w-full flex-1 px-4 pt-3" style={{ maxHeight: '15rem' }}>
+          <LadyJustice />
+        </svg>
+        <div className="px-3 pb-3">
+          <p className="text-base font-semibold leading-tight text-[#201f1e]">Smarter Legal Answers</p>
+          <p className="text-xs text-[#605e5c]">Powered by Your Knowledge</p>
+        </div>
+      </div>
+      <p className="hidden items-center gap-2 rounded-lg border border-[#e1dfdd] bg-white px-3 py-2 text-xs text-[#323130] lg:flex">
+        <span className="h-2 w-2 rounded-full bg-[#107c10]" />
+        <span><span className="block font-semibold">System Online</span>All services running</span>
+      </p>
     </aside>
   );
 }
