@@ -1,4 +1,5 @@
 """Notifications endpoints: who may call them and the HTTP contract. The service is replaced by fakes (the SQL is covered by test_notifications_db.py)."""
+import uuid
 import base64
 from datetime import datetime, timezone
 
@@ -32,11 +33,11 @@ def viewer(monkeypatch):
 
 
 def item(**extra):
-    return {"id": "7", "title": "Rent dispute", "kind": "ask", "question": "What is the rent?", "preview": "Rs. 18,500", "hidden": False, "at": NOW,
+    return {"id": "00000000-0000-7000-8000-000000000007", "title": "Rent dispute", "kind": "ask", "question": "What is the rent?", "preview": "Rs. 18,500", "hidden": False, "at": NOW,
             "unread": True, **extra}
 
 
-@pytest.mark.parametrize("method,url", [("GET", "/api/v1/notifications"), ("POST", "/api/v1/notifications/7/read"), ("POST", "/api/v1/notifications/read-all")])
+@pytest.mark.parametrize("method,url", [("GET", "/api/v1/notifications"), ("POST", "/api/v1/notifications/00000000-0000-7000-8000-000000000007/read"), ("POST", "/api/v1/notifications/read-all")])
 def test_every_route_needs_a_login(client, method, url):
     assert client.request(method, url, None).status_code == 401
 
@@ -54,11 +55,11 @@ def test_a_viewer_has_notifications_of_their_own_and_the_caller_decides_whose(cl
     monkeypatch.setattr(notifications, "unread_count", lambda session, user: 0)
     headers = basic(viewer)
     listed = client.get("/api/v1/notifications?limit=5", headers)
-    assert listed.status_code == 200 and listed.json()["unread"] == 1 and listed.json()["items"][0]["id"] == "7"
+    assert listed.status_code == 200 and listed.json()["unread"] == 1 and listed.json()["items"][0]["id"] == "00000000-0000-7000-8000-000000000007"
     assert seen["user"] == viewer and seen["limit"] == 5  # the login names the user: there is no way to name another one
-    assert client.post("/api/v1/notifications/7/read", headers=headers).json() == {"unread": 0}
+    assert client.post("/api/v1/notifications/00000000-0000-7000-8000-000000000007/read", headers=headers).json() == {"unread": 0}
     assert client.post("/api/v1/notifications/read-all", headers=headers).json() == {"unread": 0}
-    assert seen["read"] == (viewer, 7) and seen["all"] == viewer
+    assert seen["read"] == (viewer, uuid.UUID("00000000-0000-7000-8000-000000000007")) and seen["all"] == viewer
 
 
 def test_a_bad_or_foreign_id_is_not_found(client, viewer, monkeypatch):

@@ -1,5 +1,6 @@
 """Answer History endpoints and the two places that save into it. The service is replaced by fakes here (the SQL is covered by
 test_answer_history_db.py), so these tests are about the HTTP contract, who may call it, and that saving can never break an answer."""
+import uuid
 import base64
 import logging
 from contextlib import contextmanager
@@ -41,13 +42,13 @@ def viewer(monkeypatch):
 
 
 def summary(**extra):
-    return {"id": "7", "title": "Rent dispute", "kinds": ["ask"], "pinned": False, "updated_at": NOW, "snippet": None, "matched_in": None, **extra}
+    return {"id": "00000000-0000-7000-8000-000000000007", "title": "Rent dispute", "kinds": ["ask"], "pinned": False, "updated_at": NOW, "snippet": None, "matched_in": None, **extra}
 
 
 # ---- who may call it -------------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("method,url,body", [("GET", "/api/v1/history", None), ("POST", "/api/v1/history", None), ("GET", "/api/v1/history/7", None),
-                                              ("PATCH", "/api/v1/history/7", {"pinned": True}), ("DELETE", "/api/v1/history/7", None)])
+@pytest.mark.parametrize("method,url,body", [("GET", "/api/v1/history", None), ("POST", "/api/v1/history", None), ("GET", "/api/v1/history/00000000-0000-7000-8000-000000000007", None),
+                                              ("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", {"pinned": True}), ("DELETE", "/api/v1/history/00000000-0000-7000-8000-000000000007", None)])
 def test_every_route_needs_a_login(client, method, url, body):
     assert client.request(method, url, body).status_code == 401
 
@@ -60,7 +61,7 @@ def test_a_viewer_has_a_history_of_their_own(client, viewer, monkeypatch):
         return [summary()], 1
 
     monkeypatch.setattr(answer_history, "list_history", fake_list)
-    monkeypatch.setattr(chat_service, "create_chat", lambda session, user, title: SimpleNamespace(id=9, title="New chat", user=user))
+    monkeypatch.setattr(chat_service, "create_chat", lambda session, user, title: SimpleNamespace(id="00000000-0000-7000-8000-000000000009", title="New chat", user=user))
     monkeypatch.setattr(answer_history, "get_conversation", lambda session, user, chat_id, scope: {**summary(), "turns": []})
     monkeypatch.setattr(answer_history, "set_pinned", lambda *args: None)
     monkeypatch.setattr(answer_history, "delete_conversation", lambda *args: None)
@@ -68,10 +69,10 @@ def test_a_viewer_has_a_history_of_their_own(client, viewer, monkeypatch):
     listed = client.get("/api/v1/history", headers)
     assert listed.status_code == 200 and listed.json()["total"] == 1
     assert seen["user"] == viewer  # the caller's own name decides whose history it is: there is no way to name another user
-    assert client.post("/api/v1/history", headers=headers).json() == {"id": "9", "title": "New chat"}
-    assert client.get("/api/v1/history/7", headers).status_code == 200
-    assert client.request("PATCH", "/api/v1/history/7", {"pinned": True}, headers).status_code == 200
-    assert client.request("DELETE", "/api/v1/history/7", None, headers).status_code == 204
+    assert client.post("/api/v1/history", headers=headers).json() == {"id": "00000000-0000-7000-8000-000000000009", "title": "New chat"}
+    assert client.get("/api/v1/history/00000000-0000-7000-8000-000000000007", headers).status_code == 200
+    assert client.request("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", {"pinned": True}, headers).status_code == 200
+    assert client.request("DELETE", "/api/v1/history/00000000-0000-7000-8000-000000000007", None, headers).status_code == 204
 
 
 def test_the_petition_chat_routes_stay_closed_to_viewers(viewer, client):
@@ -102,7 +103,7 @@ def test_a_conversation_comes_back_with_its_stored_turns(client, monkeypatch):
     turn = {"id": "m1", "kind": "ask", "at": NOW, "question": "Rent?", "reply": None, "error": None,
             "answer": {"answer": "Rs. 18,500 [1]", "citations": [{"marker": 1, "document_id": 31, "page_start": 2, "page_end": 2, "quotes": ["Rs. 18,500"]}]}}
     monkeypatch.setattr(answer_history, "get_conversation", lambda session, user, chat_id, scope: {**summary(), "turns": [turn]})
-    body = client.get("/api/v1/history/7", basic(ADMIN)).json()
+    body = client.get("/api/v1/history/00000000-0000-7000-8000-000000000007", basic(ADMIN)).json()
     assert body["turns"][0]["answer"]["citations"][0]["document_id"] == 31 and body["kinds"] == ["ask"]
 
 
@@ -112,10 +113,10 @@ def test_a_stranger_or_unknown_id_is_not_found_and_never_forbidden(client, monke
     for name in ("get_conversation", "rename", "set_pinned", "delete_conversation"):
         monkeypatch.setattr(answer_history, name, not_found)
     headers = basic(ADMIN)
-    assert client.get("/api/v1/history/7", headers).status_code == 404
-    assert client.request("PATCH", "/api/v1/history/7", {"title": "x"}, headers).status_code == 404
-    assert client.request("PATCH", "/api/v1/history/7", {"pinned": True}, headers).status_code == 404
-    assert client.request("DELETE", "/api/v1/history/7", None, headers).status_code == 404
+    assert client.get("/api/v1/history/00000000-0000-7000-8000-000000000007", headers).status_code == 404
+    assert client.request("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", {"title": "x"}, headers).status_code == 404
+    assert client.request("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", {"pinned": True}, headers).status_code == 404
+    assert client.request("DELETE", "/api/v1/history/00000000-0000-7000-8000-000000000007", None, headers).status_code == 404
     assert client.get("/api/v1/history/not-a-number", headers).status_code == 404
     assert client.get("/api/v1/history/p-7", headers).status_code == 404
 
@@ -125,15 +126,15 @@ def test_rename_and_pin_are_separate_changes(client, monkeypatch):
     monkeypatch.setattr(answer_history, "rename", lambda session, user, chat_id, title: calls.append(("rename", user, chat_id, title)))
     monkeypatch.setattr(answer_history, "set_pinned", lambda session, user, chat_id, pinned: calls.append(("pin", user, chat_id, pinned)))
     monkeypatch.setattr(answer_history, "get_conversation", lambda session, user, chat_id, scope: {**summary(title="New title", pinned=True), "turns": []})
-    response = client.request("PATCH", "/api/v1/history/7", {"title": "New title"}, basic(ADMIN))
+    response = client.request("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", {"title": "New title"}, basic(ADMIN))
     assert response.status_code == 200 and "turns" not in response.json() and response.json()["title"] == "New title"
-    client.request("PATCH", "/api/v1/history/7", {"pinned": True}, basic(ADMIN))
-    assert calls == [("rename", ADMIN, 7, "New title"), ("pin", ADMIN, 7, True)]
+    client.request("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", {"pinned": True}, basic(ADMIN))
+    assert calls == [("rename", ADMIN, uuid.UUID("00000000-0000-7000-8000-000000000007"), "New title"), ("pin", ADMIN, uuid.UUID("00000000-0000-7000-8000-000000000007"), True)]
 
 
 @pytest.mark.parametrize("body", [{}, {"title": ""}, {"title": "   "}, {"title": "x" * 121}, {"pinned": "maybe"}, {"title": "ok", "extra": 1}])
 def test_a_bad_change_is_refused(client, body):
-    assert client.request("PATCH", "/api/v1/history/7", body, basic(ADMIN)).status_code == 422
+    assert client.request("PATCH", "/api/v1/history/00000000-0000-7000-8000-000000000007", body, basic(ADMIN)).status_code == 422
 
 
 # ---- saving from the answer endpoints --------------------------------------------------------------------------------------------------
@@ -153,10 +154,10 @@ def rag(monkeypatch):
 def test_a_document_answer_is_saved_in_the_callers_conversation(rag, monkeypatch):
     saved = []
     monkeypatch.setattr(answer_history, "record_turn", lambda *args: saved.append(args))
-    response = Client(app).post("/api/v1/rag/answers", {"question": QUESTION, "conversation_id": "12"}, basic(ADMIN))
+    response = Client(app).post("/api/v1/rag/answers", {"question": QUESTION, "conversation_id": "00000000-0000-7000-8000-000000000012"}, basic(ADMIN))
     assert response.status_code == 200 and response.json()["status"] == "answered"
     user, conversation, kind, question, text, answer = saved[0]
-    assert (user, conversation, kind, question) == (ADMIN, "12", "ask", QUESTION)
+    assert (user, conversation, kind, question) == (ADMIN, "00000000-0000-7000-8000-000000000012", "ask", QUESTION)
     assert text and answer.citations  # the whole answer, citations included
 
 
@@ -172,7 +173,7 @@ def test_a_failing_save_never_breaks_the_answer_and_logs_no_text(rag, monkeypatc
         raise RuntimeError(f"database down while saving {QUESTION}")
     monkeypatch.setattr(template_deps, "session_factory", broken)
     with caplog.at_level(logging.INFO):
-        response = Client(app).post("/api/v1/rag/answers", {"question": QUESTION, "conversation_id": "12"}, basic(ADMIN))
+        response = Client(app).post("/api/v1/rag/answers", {"question": QUESTION, "conversation_id": "00000000-0000-7000-8000-000000000012"}, basic(ADMIN))
     assert response.status_code == 200 and response.json()["answer"]
     lines = [r.getMessage() for r in caplog.records if r.name == "app.history"]
     assert lines == ["history.save failed kind=ask error=RuntimeError"]
@@ -189,18 +190,18 @@ def test_the_saved_copy_is_never_marked_as_served_from_the_cache(monkeypatch):
     monkeypatch.setattr(template_deps, "session_factory", lambda: (lambda: fake_session()))
     monkeypatch.setattr(answer_history, "save_turn", lambda session, user, chat_id, kind, question, text, payload: captured.update(payload=payload, chat_id=chat_id) or True)
     answer = SimpleNamespace(model_dump=lambda mode: {"answer": "x", "from_cache": True, "citations": []})
-    assert answer_history.record_turn("u", "12", "ask", "q", "x", answer) is True
-    assert captured["chat_id"] == 12 and captured["payload"]["from_cache"] is False
+    assert answer_history.record_turn("u", "00000000-0000-7000-8000-000000000012", "ask", "q", "x", answer) is True
+    assert str(captured["chat_id"]) == "00000000-0000-7000-8000-000000000012" and captured["payload"]["from_cache"] is False
 
 
 def test_a_general_reply_is_saved_and_a_failure_to_save_does_not_matter(client, monkeypatch):
     saved = []
-    monkeypatch.setattr(chat_intent, "reply", lambda message, history, petition: "One month.")
+    monkeypatch.setattr(chat_intent, "reply_full", lambda message, history, petition, **kw: ("One month.", [], "model"))
     monkeypatch.setattr(answer_history, "record_turn", lambda *args: saved.append(args))
-    body = {"message": "Limitation period?", "conversation_id": "12"}
-    assert client.post("/api/chat/reply", body, basic(ADMIN)).json() == {"reply": "One month."}
-    assert saved == [(ADMIN, "12", "chat", "Limitation period?", "One month.")]
+    body = {"message": "Limitation period?", "conversation_id": "00000000-0000-7000-8000-000000000012"}
+    assert client.post("/api/chat/reply", body, basic(ADMIN)).json()["reply"] == "One month."
+    assert saved == [(ADMIN, "00000000-0000-7000-8000-000000000012", "chat", "Limitation period?", "One month.")]
     monkeypatch.undo()
-    monkeypatch.setattr(chat_intent, "reply", lambda message, history, petition: "One month.")
+    monkeypatch.setattr(chat_intent, "reply_full", lambda message, history, petition, **kw: ("One month.", [], "model"))
     monkeypatch.setattr(template_deps, "session_factory", lambda: (_ for _ in ()).throw(RuntimeError("down")))
     assert client.post("/api/chat/reply", body, basic(ADMIN)).status_code == 200

@@ -200,10 +200,10 @@ def test_the_reply_endpoint_says_where_the_answer_came_from(monkeypatch):
     app.dependency_overrides[current_user] = lambda: {"name": "tester", "username": "tester", "role": "admin"}
     try:
         client = Client(app)
-        monkeypatch.setattr(chat_intent, "reply_with_source", lambda *a, **k: ("From the web", "web"))
+        monkeypatch.setattr(chat_intent, "reply_full", lambda *a, **k: ("From the web", [], "web"))
         response = client.post("/api/chat/reply", json={"message": "latest BNSS change?"})
-        assert response.status_code == 200 and response.json() == {"reply": "From the web", "source": "web"}
-        monkeypatch.setattr(chat_intent, "reply_with_source", lambda *a, **k: ("Hello", "model"))
+        assert response.status_code == 200 and response.json()["reply"] == "From the web" and response.json()["source"] == "web"
+        monkeypatch.setattr(chat_intent, "reply_full", lambda *a, **k: ("Hello", [], "model"))
         assert client.post("/api/chat/reply", json={"message": "hi"}).json()["source"] == "model"
     finally:
         app.dependency_overrides.pop(current_user, None)
@@ -215,7 +215,7 @@ def test_fast_mode_asks_for_a_short_spoken_answer_with_low_effort_and_fewer_web_
     seen = []
     reply_with_source("What changed in the BNSS?", [], run_query=fake(result("ok"), seen=seen), fast=True)
     _, options = seen[0]
-    assert "read aloud" in options.system_prompt and options.max_turns == 6 and options.effort == "low"
+    assert "read aloud" in options.system_prompt and options.max_turns == 2 and options.effort == "low"  # voice: no web steps at all
     seen.clear()
     reply_with_source("What changed in the BNSS?", [], run_query=fake(result("ok"), seen=seen))
     assert "read aloud" not in seen[0][1].system_prompt and seen[0][1].max_turns == 20

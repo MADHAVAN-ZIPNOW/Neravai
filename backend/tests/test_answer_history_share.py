@@ -1,5 +1,6 @@
 """Sharing a conversation by a read-only link: the pure rules, the HTTP contract (fakes), and the database behaviour (rolled-back transactions, see
 test_answer_history_db.py). A share is one 'system' row in the chat; nothing else is stored."""
+import uuid
 import base64
 import os
 from datetime import datetime, timezone
@@ -33,8 +34,8 @@ def basic(user: str) -> dict:
 
 def test_a_share_row_is_found_by_its_prefix_and_a_token_has_one_strict_shape():
     assert h.envelope("share", t="abc", upto=5).startswith(h.SHARE_LIKE.rstrip("%"))
-    assert h.TOKEN_PATTERN.match("12." + "a" * 22) and h.TOKEN_PATTERN.match("1.A_-" + "b" * 14)
-    for bad in ("", "12", "12.", "12.short", "x.aaaaaaaaaaaaaaaaaaaaaa", "12." + "a" * 22 + "/", "12." + "a" * 65, "1" * 19 + "." + "a" * 22, "../etc/passwd"):
+    assert h.TOKEN_PATTERN.match("00000000-0000-7000-8000-000000000012." + "a" * 22) and h.TOKEN_PATTERN.match("00000000-0000-7000-8000-000000000007.A_-" + "b" * 14)
+    for bad in ("", "00000000-0000-7000-8000-000000000012", "00000000-0000-7000-8000-000000000012.", "00000000-0000-7000-8000-000000000012.short", "x.aaaaaaaaaaaaaaaaaaaaaa", "00000000-0000-7000-8000-000000000012." + "a" * 22 + "/", "00000000-0000-7000-8000-000000000012." + "a" * 65, "1" * 19 + "." + "a" * 22, "../etc/passwd"):
         assert not h.TOKEN_PATTERN.match(bad), bad
 
 
@@ -78,7 +79,7 @@ def viewer(monkeypatch):
 
 @pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
 def test_making_checking_or_stopping_a_share_needs_a_login(client, method):
-    assert client.request(method, "/api/v1/history/7/share", None).status_code == 401
+    assert client.request(method, "/api/v1/history/00000000-0000-7000-8000-000000000007/share", None).status_code == 401
 
 
 def test_the_shared_link_itself_needs_no_login_and_names_no_owner(client, monkeypatch):
@@ -108,14 +109,14 @@ def test_every_bad_link_is_the_same_plain_404(client, monkeypatch):
 
 def test_a_viewer_can_share_their_own_conversation_and_the_owner_is_the_caller(client, viewer, monkeypatch):
     seen = []
-    monkeypatch.setattr(h, "create_share", lambda session, user, chat_id: seen.append((user, chat_id)) or {"shared": True, "token": "7.abc", "shared_at": NOW})
+    monkeypatch.setattr(h, "create_share", lambda session, user, chat_id: seen.append((user, chat_id)) or {"shared": True, "token": "00000000-0000-7000-8000-000000000007.abc", "shared_at": NOW})
     monkeypatch.setattr(h, "share_status", lambda session, user, chat_id: {"shared": False, "token": None, "shared_at": None})
     monkeypatch.setattr(h, "revoke_share", lambda session, user, chat_id: seen.append(("revoked", user, chat_id)))
     headers = basic(viewer)
-    assert client.post("/api/v1/history/7/share", headers=headers).json()["token"] == "7.abc"
-    assert client.get("/api/v1/history/7/share", headers).json() == {"shared": False, "token": None, "shared_at": None}
-    assert client.request("DELETE", "/api/v1/history/7/share", None, headers).status_code == 204
-    assert seen == [(viewer, 7), ("revoked", viewer, 7)]
+    assert client.post("/api/v1/history/00000000-0000-7000-8000-000000000007/share", headers=headers).json()["token"] == "00000000-0000-7000-8000-000000000007.abc"
+    assert client.get("/api/v1/history/00000000-0000-7000-8000-000000000007/share", headers).json() == {"shared": False, "token": None, "shared_at": None}
+    assert client.request("DELETE", "/api/v1/history/00000000-0000-7000-8000-000000000007/share", None, headers).status_code == 204
+    assert seen == [(viewer, uuid.UUID("00000000-0000-7000-8000-000000000007")), ("revoked", viewer, uuid.UUID("00000000-0000-7000-8000-000000000007"))]
 
 
 def test_sharing_someone_elses_or_an_empty_conversation_is_refused(client, monkeypatch):
@@ -124,12 +125,12 @@ def test_sharing_someone_elses_or_an_empty_conversation_is_refused(client, monke
     for name in ("create_share", "share_status", "revoke_share"):
         monkeypatch.setattr(h, name, not_found)
     headers = basic(ADMIN)
-    assert [client.request(m, "/api/v1/history/7/share", None, headers).status_code for m in ("GET", "POST", "DELETE")] == [404, 404, 404]
+    assert [client.request(m, "/api/v1/history/00000000-0000-7000-8000-000000000007/share", None, headers).status_code for m in ("GET", "POST", "DELETE")] == [404, 404, 404]
 
     def empty(*args):
         raise h.NothingToShare()
     monkeypatch.setattr(h, "create_share", empty)
-    assert client.post("/api/v1/history/7/share", headers=headers).status_code == 422
+    assert client.post("/api/v1/history/00000000-0000-7000-8000-000000000007/share", headers=headers).status_code == 422
 
 
 # ---- the database ----------------------------------------------------------------------------------------------------------------------

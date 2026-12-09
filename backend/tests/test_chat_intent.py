@@ -148,7 +148,7 @@ def test_the_reply_api_prefers_the_saved_conversation_and_falls_back_to_what_the
     from app.api import chat_intent as api
     sent = []
     client, headers, _ = endpoint_client(monkeypatch, None, CONTEXT, [])
-    monkeypatch.setattr(api, "reply", lambda message, history, petition: sent.append(history) or "ok")
+    monkeypatch.setattr(api, "reply_full", lambda message, history, petition, **kw: sent.append(history) or ("ok", [], "model"))
     monkeypatch.setattr(api.answer_history, "record_turn", lambda *args, **kwargs: True)
     browser = [{"role": "user", "content": "from the browser"}]
     body = {"message": "thanks", "conversation_id": "12", "history": browser}
