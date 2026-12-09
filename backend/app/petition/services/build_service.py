@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
@@ -122,6 +123,9 @@ def _after_build(build_id: int) -> None:
         log.error("template build %s: batch follow-up failed: %s", build_id, type(exc).__name__)
 
 
+_clock = time.monotonic  # one name for the timer, so a test can control the elapsed time
+
+
 def _event_writer(build_id: int, factory) -> Callable[[str, str, str, int], None]:
     def write(stage: str, status: str, detail: str, duration_ms: int) -> None:
         with factory() as session, session.begin():
@@ -157,9 +161,11 @@ def run_build(build_id: int, llm: Optional[Callable[[], PetitionLlmClient]] = pe
                 return
             path, name = row.source_path, row.source_name
             repo.set_progress(build_id, "running", 2, "extract")
-        write("extract", "started", "", 0)
+        write("extract", "started", "Reading the text from the uploaded file", 0)
+        extract_start = _clock()
         extracted = extract(source_storage.read(path))
-        write("extract", "done", f"{extracted.page_count} page(s), {len(extracted.paras)} paragraphs, {extracted.method}", 0)
+        write("extract", "done", f"{extracted.page_count} page(s), {len(extracted.paras)} paragraphs, {extracted.method}",
+              int((_clock() - extract_start) * 1000))
         notes = _register_text(factory, build_id, name, extracted)
         with factory() as session:
             names = BuildRepository(session).existing_names()

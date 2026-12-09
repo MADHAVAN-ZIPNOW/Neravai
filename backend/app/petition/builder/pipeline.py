@@ -36,10 +36,14 @@ class BuildOutcome:
     fingerprints: list[str] = field(default_factory=list)  # hashes of the masked sentences, for comparing a batch
 
 
-def _timed(progress: Progress, stage: str):
-    start = time.monotonic()
-    progress(stage, "started", "", 0)
-    return lambda status="done", detail="": progress(stage, status, detail, int((time.monotonic() - start) * 1000))
+_clock = time.monotonic  # one name for the timer, so a test can control the elapsed time
+
+
+def _timed(progress: Progress, stage: str, starting: str = ""):
+    """`starting` is the message of the "started" event, so that row is not left empty in the log."""
+    start = _clock()
+    progress(stage, "started", starting, 0)
+    return lambda status="done", detail="": progress(stage, status, detail, int((_clock() - start) * 1000))
 
 
 def _text_of(segments, kinds: tuple[str, ...]) -> str:
@@ -83,20 +87,20 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
                    repairer: Optional[Callable[[str, list, list[str]], Optional["claude_repair.Repair"]]] = None) -> BuildOutcome:
     """`extra_known` says whether a sentence is wording that the other petitions of this batch share. `reviewer` is Claude finishing the
     template from the original text and the rules draft (claude_review.review); its work is applied, then checked like everything else."""
-    done = _timed(progress, "segment")
+    done = _timed(progress, "segment", "Splitting the text into sections")
     segments = split_sections(extracted.paras)
     if not segments:
         done("failed", "No sections could be found in the text.")
         raise ValueError("No sections could be found in the text.")
     done("done", f"{len(segments)} sections")
 
-    done = _timed(progress, "find_facts")
+    done = _timed(progress, "find_facts", "Finding names, dates, amounts and other case facts")
     registry = Registry()
     hits = collect(segments, registry)
     flags = propagate(segments, hits, registry)
     done("done", f"{len(registry.facts)} facts found")
 
-    done = _timed(progress, "build_template")
+    done = _timed(progress, "build_template", "Building the template from the sections")
     # What kind of petition is this, and what standard wording do stored templates of that kind already hold?
     title = _text_of(segments, ("title",))
     heading = _text_of(segments, ("court_heading",))
@@ -111,7 +115,7 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
 
     claude: Optional[Review] = None
     if reviewer is not None:
-        done = _timed(progress, "claude_review")
+        done = _timed(progress, "claude_review", "Claude is reviewing the draft template")
         draft = [{"section_id": s.section_id, "name": s.name, "section_type": s.section_type, "text": s.text} for s in sections]
         try:
             claude = reviewer("\n".join(p.text for p in extracted.paras), draft, sorted(set(KNOWN) | set(registry.specs)))
@@ -126,7 +130,7 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
              f"{len(sections)} sections, {len(claude.removed_facts)} facts removed, audit found {len(claude.leftovers)}"
              if claude is not None else "Claude not used")
 
-    done = _timed(progress, "verify")
+    done = _timed(progress, "verify", "Checking the template for left-over facts and rule failures")
     checks = verify.run_all(sections, registry, extracted.warnings, [p.text for p in extracted.paras])
     checks.append(claude_apply.check_claude_facts(sections, claude, registry))
     if any(c.status == "fail" for c in checks):  # remove again: a second pass takes out what the checks still found
@@ -140,6 +144,7 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
         problems = claude_repair.failed_problems(checks, sections, claude_apply.facts_still_left(sections, claude, registry))
         if not problems:
             break
+        repair_start = _clock()
         progress("claude_repair", "started", f"{len(problems)} problem(s) sent to Claude", 0)
         fixed = repairer("\n".join(p.text for p in extracted.paras), sections, problems)
         if fixed is None:
@@ -153,7 +158,7 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
         checks.append(claude_apply.check_claude_facts(sections, claude, registry))
         checks = claude_repair.adjust_checks(checks, sections, claude, kept)
         flags.append(Flag("info", "claude_repaired", f"Claude fixed {len(problems)} problem(s) the checks found; everything was checked again."))
-        progress("claude_repair", "done", "fixed and re-checked", 0)
+        progress("claude_repair", "done", "fixed and re-checked", int((_clock() - repair_start) * 1000))
     pairs =[(s.section_id, s.text) for s in sections]
     suggestion: Suggestion = suggest(pairs, found)
     name, version = resolve(suggestion.decision if suggestion.decision != "duplicate" else "new_template", identity,
@@ -173,7 +178,7 @@ def build_template(extracted: ExtractedDocument, source_id: str, ask: Optional[C
         flags.append(Flag("blocker", "duplicate_template", suggestion.reason))
     done("done" if ok else "failed", "; ".join(f"{c.name}: {c.details}" for c in checks if c.status == "fail")[:300])
 
-    done = _timed(progress, "compare")
+    done = _timed(progress, "compare", "Comparing with the stored templates")
     done("done", suggestion.decision)
     blocked = (not ok) or any(f.severity == "blocker" for f in flags)
     report = {
